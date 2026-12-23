@@ -15,6 +15,7 @@ export const registry: Record<string, () => Promise<AnyAlgorithm>> = {
   'trees': () => import('./trees.ts').then((m) => m.trees as AnyAlgorithm),
   'trie': () => import('./trie.ts').then((m) => m.trie as AnyAlgorithm),
   'heap': () => import('./heap.ts').then((m) => m.heap as AnyAlgorithm),
+  'backtracking': () => import('./backtracking.ts').then((m) => m.backtracking as AnyAlgorithm),
 };
 
 export function hasAlgorithm(id: string): boolean {
