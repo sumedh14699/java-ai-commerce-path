@@ -750,3 +750,109 @@ a.roadmap-lesson__title {
   min-height: 2.25rem;
   padding: 0.3rem 0.7rem;
 }
+
+/* ------------------------------------------------------------ diagrams */
+.diagram {
+  margin: 1.5rem 0;
+  padding: 1rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: var(--jacp-radius);
+  background: var(--sl-color-gray-7, var(--sl-color-black));
+  max-width: var(--jacp-measure);
+}
+.diagram__label {
+  margin: 0 0 0.5rem;
+  font-weight: 600;
+  font-size: var(--sl-text-sm);
+}
+.diagram__label:not(:first-child) {
+  margin-top: 1rem;
+}
+.diagram figcaption {
+  margin-top: 1rem;
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-gray-2);
+}
+.hm-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+}
+.hm-steps li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--jacp-main-border);
+  border-radius: var(--jacp-radius);
+  background: var(--jacp-main-bg);
+}
+.hm-steps li + li::before {
+  content: 'then';
+  font-size: var(--sl-text-xs);
+  color: var(--sl-color-gray-3);
+}
+.hm-value {
+  font-family: var(--sl-font-mono);
+  font-weight: 600;
+  color: var(--jacp-main-fg);
+}
+.hm-buckets {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.25rem 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--sl-font-mono);
+  font-size: var(--sl-text-sm);
+}
+@media (min-width: 40rem) {
+  .hm-buckets {
+    grid-template-columns: 1fr 1fr;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(8, auto);
+  }
+}
+.hm-bucket {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.75rem;
+}
+.hm-index {
+  display: inline-block;
+  min-width: 2ch;
+  text-align: right;
+  color: var(--sl-color-gray-3);
+}
+.hm-empty {
+  color: var(--sl-color-gray-3);
+  font-style: italic;
+}
+.hm-chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+.hm-node {
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: var(--jacp-radius);
+  color: var(--sl-color-white);
+}
+.hm-node--focus {
+  border: 2px solid var(--jacp-main-border);
+  font-weight: 700;
+}
+.hm-bucket--chain .hm-node {
+  border-style: dashed;
+}
+.hm-arrow {
+  color: var(--sl-color-gray-2);
+}

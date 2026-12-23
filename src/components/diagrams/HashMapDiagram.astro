@@ -1,0 +1,70 @@
+---
+/**
+ * How HashMap picks a bucket, computed from real String hash codes
+ * (src/lib/hashmap-demo.ts, checked against JDK 21 output in a unit test).
+ */
+import { bucketIndex, fillBuckets, javaStringHash, spreadHash } from '../../lib/hashmap-demo.ts';
+
+const TABLE_SIZE = 16;
+const keys = ['RUN-9', 'BAG-2', 'CAP-1', 'SOCK-7', 'BOT-8', 'HAT-6', 'MAT-5'];
+const buckets = fillBuckets(keys, TABLE_SIZE);
+const example = 'RUN-9';
+const h = javaStringHash(example);
+const spread = spreadHash(h);
+const index = bucketIndex(spread, TABLE_SIZE);
+const used = buckets.filter((b) => b.keys.length > 0).length;
+const chained = buckets.filter((b) => b.keys.length > 1);
+const fmt = (n: number) => String(n);
+---
+
+<figure class="diagram hm not-content" aria-labelledby="hm-caption">
+  <p class="diagram__label">1. From key to bucket, for <code>"{example}"</code></p>
+  <ol class="hm-steps">
+    <li><code>"{example}".hashCode()</code><span class="hm-value">{fmt(h)}</span></li>
+    <li><code>h ^ (h &gt;&gt;&gt; 16)</code><span class="hm-value">{fmt(spread)}</span></li>
+    <li><code>hash &amp; ({TABLE_SIZE} - 1)</code><span class="hm-value">bucket {index}</span></li>
+  </ol>
+
+  <p class="diagram__label">2. The table after putting {keys.length} keys ({TABLE_SIZE} buckets)</p>
+  <ol class="hm-buckets" start="0">
+    {
+      buckets.map((b) => (
+        <li class:list={['hm-bucket', { 'hm-bucket--empty': b.keys.length === 0, 'hm-bucket--chain': b.keys.length > 1 }]}>
+          <span class="hm-index"><span class="visually-hidden">Bucket </span>{b.index}<span class="visually-hidden">:</span></span>
+          {b.keys.length === 0 ? (
+            <span class="hm-empty">empty</span>
+          ) : (
+            <span class="hm-chain">
+              {b.keys.map((k, i) => (
+                <>
+                  {i > 0 && (
+                    <>
+                      <span class="hm-arrow" aria-hidden="true">→</span>
+                      <span class="visually-hidden">, then </span>
+                    </>
+                  )}
+                  <span class:list={['hm-node', { 'hm-node--focus': k === example }]}>{k}</span>
+                </>
+              ))}
+            </span>
+          )}
+        </li>
+      ))
+    }
+  </ol>
+
+  <figcaption id="hm-caption">
+    <code>"{example}"</code> has hash code {fmt(h)}. HashMap mixes its high bits into its low bits, then keeps the low 4
+    bits, because the table has {TABLE_SIZE} buckets. That gives bucket {index}. The {keys.length} keys fill {used} of
+    the {TABLE_SIZE} buckets.
+    {
+      chained.map((b) => (
+        <>
+          {' '}
+          {b.keys.join(' and ')} land in the same bucket, {b.index}, so they form a chain: a lookup for{' '}
+          {b.keys[b.keys.length - 1]} compares hashes and calls <code>equals</code> along it.
+        </>
+      ))
+    }
+  </figcaption>
+</figure>

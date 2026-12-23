@@ -1,0 +1,280 @@
+---
+title: Java collections
+description: How HashMap finds a key, how to choose a collection, and the equality mistakes that lose data in production.
+lastVerified: 2026-12-24
+sources:
+  - title: HashMap (Java SE 21 API)
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/HashMap.html
+    checked: 2026-12-24
+  - title: HashMap.java source, OpenJDK jdk21u
+    url: https://github.com/openjdk/jdk21u/blob/master/src/java.base/share/classes/java/util/HashMap.java
+    checked: 2026-12-24
+  - title: "JEP 180: Handle Frequent HashMap Collisions with Balanced Trees"
+    url: https://openjdk.org/jeps/180
+    checked: 2026-12-24
+  - title: Object.equals and Object.hashCode (Java SE 21 API)
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html
+    checked: 2026-12-24
+  - title: LinkedHashMap (Java SE 21 API)
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/LinkedHashMap.html
+    checked: 2026-12-24
+  - title: TreeMap (Java SE 21 API)
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/TreeMap.html
+    checked: 2026-12-24
+  - title: "JEP 431: Sequenced Collections"
+    url: https://openjdk.org/jeps/431
+    checked: 2026-12-24
+  - title: ArrayDeque (Java SE 21 API)
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ArrayDeque.html
+    checked: 2026-12-24
+  - title: ConcurrentHashMap (Java SE 21 API)
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ConcurrentHashMap.html
+    checked: 2026-12-24
+  - title: BigDecimal (Java SE 21 API)
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/math/BigDecimal.html
+    checked: 2026-12-24
+  - title: List, unmodifiable lists (Java SE 21 API)
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html
+    checked: 2026-12-24
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import HashMapDiagram from '../../../components/diagrams/HashMapDiagram.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+Almost every Java service keeps data in collections: a product catalogue in a map, a cart as a list of lines, the
+recently viewed items as a small cache. When a key's `equals` and `hashCode` disagree, a map quietly loses entries,
+and no exception tells you. Interviewers ask about `HashMap` internals because the answer shows whether you know what
+your code costs.
+
+## Core idea
+
+### How HashMap finds a key
+
+A `HashMap` is an array of *buckets*. Each bucket holds the entries whose keys hash to it. To find a key, the map
+works out which bucket it belongs in, then looks only there. It never scans the whole map.
+
+Choosing the bucket takes three steps:
+
+1. Call the key's `hashCode()`. This gives a 32-bit `int`.
+2. *Spread* it: `h ^ (h >>> 16)`. This mixes the high 16 bits into the low 16 bits.
+3. Keep the low bits: `hash & (n - 1)`, where `n` is the table size. The table size is always a power of two, so this
+   is the same as `hash % n` for a non-negative hash, but faster.
+
+Step 2 exists because step 3 throws the high bits away. Without it, keys whose hash codes differ only in the high bits
+would all land in the same bucket.
+
+<HashMapDiagram />
+
+Inside one bucket, the map compares the stored hash first and calls `equals` only when the hashes match. When two
+different keys land in the same bucket, this is called a *collision*. They form a short linked list, a chain.
+
+**Growing.** The table starts empty and is created on the first `put`, with 16 buckets by default. The *load factor*,
+0.75 by default, sets how full it may get. Once the map holds more than 16 × 0.75 = 12 entries, it doubles the table
+to 32 buckets and moves every entry. Each entry either stays at index `j` or moves to `j + 16`, depending on one bit
+of its hash, so the map never has to call `hashCode` again.
+
+**Crowded buckets.** Since Java 8 (JEP 180), a bucket that holds more than 8 entries turns into a small balanced tree,
+but only if the table has at least 64 buckets. A smaller table is resized instead. A tree bucket turns back into a
+list when a resize leaves it with 6 or fewer entries. The tree keeps lookups at O(log n) when many keys share a bucket,
+as long as the keys have different hash codes or are `Comparable`. Keys with the same hash code that are not
+`Comparable` can still be slow.
+
+The result: `get` and `put` take constant time on average, *provided the hash codes spread well*. All of this depends
+on one rule from `Object`: **if two objects are equal by `equals`, they must have the same `hashCode`.** A key that
+breaks it is looked for in the wrong bucket.
+
+### Choosing a collection
+
+Start from what the code needs to do, not from habit.
+
+| You need | Use | Why |
+|---|---|---|
+| Look up a value by key | `HashMap` | Constant time on average |
+| Keys in insertion order, or a small LRU cache | `LinkedHashMap` | Keeps entries in a linked list, optionally in access order |
+| Keys kept sorted, or range queries such as "prices from ₹500 to ₹1,000" | `TreeMap` | O(log n), with `floorKey`, `ceilingKey` and `subMap` |
+| A list you append to and read by position | `ArrayList` | Constant time `get(i)`, amortised constant `add` |
+| A stack or a queue | `ArrayDeque` | Its documentation says it is likely to be faster than `Stack` and `LinkedList` |
+| Always take the smallest or largest next | `PriorityQueue` | O(log n) add and remove; see <LessonLink id="dsa-heap" /> |
+| Many threads reading and writing one map | `ConcurrentHashMap` | Reads usually do not block; `merge` and `compute` are atomic |
+| Keys that are `enum` constants | `EnumMap`, `EnumSet` | Stored internally as arrays |
+| A fixed group of values that never changes | `List.of`, `Set.of`, `Map.of` | Unmodifiable, and they reject `null` |
+
+Two smaller points help in practice. `LinkedList` is rarely the best choice, because `ArrayDeque` covers queues and
+`ArrayList` covers lists. And since Java 21, ordered collections share the *sequenced* interfaces from JEP 431, so
+`LinkedHashMap`, `TreeMap`, `ArrayList` and `ArrayDeque` all offer `getFirst()`, `getLast()` and `reversed()`.
+
+## Working example
+
+A small catalogue for a shoe shop. The examples are in the
+[examples project](https://github.com/sumedh14699/java-ai-commerce-path/tree/main/examples), and each file has tests.
+
+**A safe key.** A `record` gets `equals` and `hashCode` from its fields, and its fields cannot change. The compact
+constructor normalises the code once, so `" run-9 "` and `"RUN-9"` are the same key everywhere.
+
+<JavaExample file="java/collections/Sku.java" region="sku" />
+
+**Building an index.** `HashMap.newHashMap(n)`, new in Java 19, makes a map big enough for `n` entries, so it never
+grows while being filled. `putIfAbsent` returns the existing value, so a duplicate SKU is reported instead of quietly
+replacing the first product. The finished map is wrapped as unmodifiable.
+
+<JavaExample file="java/collections/Catalogue.java" region="build" />
+
+**Looking up many SKUs.** The tempting version loops over the cart and, inside it, over the whole catalogue: O(cart ×
+catalogue). With the map, each lookup is constant time on average, so the whole thing is O(cart).
+
+<JavaExample file="java/collections/Catalogue.java" region="lookup" />
+
+**A sorted view.** A `TreeMap` keeps the categories in alphabetical order without a separate sort step.
+
+<JavaExample file="java/collections/Catalogue.java" region="categories" />
+
+**Recently viewed products.** A `LinkedHashMap` created with `accessOrder = true` moves an entry to the end each time
+it is read or written. Overriding `removeEldestEntry` drops the oldest entry once the map is full. Together they make
+a small LRU (least recently used) cache in a few lines. `sequencedKeySet().reversed()` is from Java 21.
+
+<JavaExample file="java/collections/RecentlyViewed.java" region="recently-viewed" />
+
+**Money as a key.** `BigDecimal` counts the scale, the number of digits after the point, as part of `equals`. Give
+every amount the same scale where it enters the system. `RoundingMode.UNNECESSARY` throws instead of rounding, so no
+money is lost silently.
+
+<JavaExample file="java/collections/Money.java" region="normalise" />
+
+## What goes wrong
+
+Each of these is pinned down by a test, so the page cannot drift from what the JDK does.
+
+**`BigDecimal` keys.** `499.0` and `499.00` are equal by `compareTo` but not by `equals`. A `HashSet` keeps both. A
+`TreeSet` uses `compareTo`, so it keeps one. The same price shows up twice or once depending on the collection.
+
+<JavaExample file="java/collections/EqualityPitfallsTest.java" region="bigdecimal" test />
+
+**Changing a key after putting it in.** The entry stays in the bucket for its old hash. Looking it up by the new value
+checks the wrong bucket. Looking it up by the old value finds the bucket, but `equals` fails. The entry is still in
+the map, using memory, but nothing can reach it. Use immutable keys, such as records.
+
+<JavaExample file="java/collections/EqualityPitfallsTest.java" region="mutable-key" test />
+
+**`equals` without `hashCode`.** Two equal objects get different identity hash codes, land in different buckets, and
+a set keeps both. The compiler can catch this: `javac -Xlint:overrides` warns about it, and this project's build
+treats warnings as errors.
+
+<JavaExample file="java/collections/EqualityPitfallsTest.java" region="no-hashcode" test />
+
+**Collections that look like lists but are not.** `List.of` cannot be changed and rejects `null`, even in
+`contains(null)`. `Map.of` throws if a key appears twice. `Arrays.asList` can be changed in place but cannot grow. An
+unmodifiable *view* still shows changes made to the list behind it; `List.copyOf` does not.
+
+<JavaExample file="java/collections/EqualityPitfallsTest.java" region="factories" test />
+
+**Removing inside a for-each loop.** Most iterators are *fail-fast*: if the collection changes during the loop, other
+than through the iterator itself, the next step throws `ConcurrentModificationException`. Use `removeIf`, or the
+iterator's own `remove`.
+
+<JavaExample file="java/collections/EqualityPitfallsTest.java" region="fail-fast" test />
+
+**Reading an access-ordered map during a loop.** In a `LinkedHashMap` in access order, even `get` changes the order,
+so it counts as a change. Calling `get` while looping over the keys throws.
+
+<JavaExample file="java/collections/EqualityPitfallsTest.java" region="access-order" test />
+
+**Check, then act, from several threads.** `map.put(k, map.get(k) + 1)` is two steps. Two threads can read the same
+old value, and one update is lost. `ConcurrentHashMap` does not fix this by itself. Use its atomic methods, such as
+`merge`. It also rejects `null` keys and values.
+
+<JavaExample file="java/collections/EqualityPitfallsTest.java" region="concurrent" test />
+
+Three more that tests cannot show well:
+
+- **Relying on `HashMap` order.** Its documentation promises no order, and the order can change as the map grows. A
+  test that compares JSON output built from a `HashMap` can pass for months and then fail. Use `LinkedHashMap` or
+  `TreeMap` when order matters.
+- **Sizing with the constructor.** `new HashMap<>(100)` sets the *capacity*, not the number of entries. The table gets
+  128 buckets and a threshold of 96, so it resizes while you add the last few entries. `HashMap.newHashMap(100)` does
+  the sum for you.
+- **Weak hash codes.** A hash code that returns the same value for many keys, such as one built only from the
+  category, puts them all in one bucket. Lookups then slow down from constant time to O(log n) or worse.
+
+## Interview questions
+
+<details class="qa">
+<summary>How does `HashMap.get` find a value?</summary>
+
+It calls `hashCode()` on the key, spreads the result with `h ^ (h >>> 16)`, and keeps the low bits with
+`hash & (n - 1)` to choose a bucket. In that bucket it compares stored hashes, and calls `equals` only when a hash
+matches. A bucket is normally a short linked list. When it holds more than 8 entries in a table of at least 64
+buckets, it is a balanced tree. On average this is constant time.
+
+</details>
+
+<details class="qa">
+<summary>What happens when a `HashMap` grows, and how do you avoid it?</summary>
+
+When the number of entries passes capacity × load factor (12 for the defaults), the table doubles. Every entry moves
+to either its old index or the old index plus the old capacity, decided by one bit of its stored hash. A resize costs
+O(n), so `put` is constant time amortised, not every time. If you know the size in advance, create the map with
+`HashMap.newHashMap(expectedSize)`.
+
+</details>
+
+<details class="qa">
+<summary>Why must `equals` and `hashCode` agree? What breaks when they do not?</summary>
+
+The map uses `hashCode` to choose the bucket and `equals` to find the entry inside it. If two equal objects have
+different hash codes, they are looked for in different buckets, so a set can hold "duplicates" and `get` returns
+`null` for a key that is present. The same thing happens when a key's fields change after it is inserted. Use
+immutable keys, and records where you can.
+
+</details>
+
+<details class="qa">
+<summary>When would you choose `LinkedHashMap`, `TreeMap` or `ConcurrentHashMap` over `HashMap`?</summary>
+
+`LinkedHashMap` when iteration order matters: insertion order, or access order for an LRU cache with
+`removeEldestEntry`. `TreeMap` when keys must stay sorted or you need range queries such as `floorKey` or `subMap`,
+at O(log n) per operation. `ConcurrentHashMap` when several threads update the map; use `merge` or `compute` for
+read-modify-write steps. Otherwise, `HashMap`.
+
+</details>
+
+<details class="qa">
+<summary>What is the worst case for `HashMap` lookups today?</summary>
+
+Before Java 8, a bucket was always a linked list, so many colliding keys made lookups O(n). Since Java 8, a crowded
+bucket becomes a balanced tree, so the worst case is O(log n) when the keys have different hash codes or are
+`Comparable`. Many keys with the same hash code that are not `Comparable` can still be slow. The real fix is a good
+`hashCode`.
+
+</details>
+
+## Exercise
+
+**Merge cart lines.** A cart arrives as a list of lines, each with a SKU code and a quantity. Shoppers add the same
+product more than once, and codes come in with mixed case and spaces. Write `CartLineMerger.merge(List<CartLine>)`
+in your own copy of the examples project. It returns one line per SKU with the quantities added up.
+
+You are done when your JUnit tests pass for all of these:
+
+1. An empty cart returns an empty list.
+2. One line returns that line unchanged.
+3. `run-9` × 1, `BAG-2` × 1 and `" RUN-9 "` × 2 become `RUN-9` × 3 and `BAG-2` × 1.
+4. The result keeps the order in which each SKU first appeared.
+5. A quantity of zero or less throws `IllegalArgumentException` and names the SKU.
+6. A total above 99 for one SKU throws, instead of overflowing or quietly capping.
+7. The returned list cannot be changed by the caller.
+8. 100,000 lines with 1,000 distinct SKUs merge in well under a second, because each line costs one map lookup.
+
+Hint: reuse the `Sku` record above as the key, and think about which map keeps first-seen order.
+
+## Quiz
+
+<Quiz id="java-collections" />
+
+## Sources
+
+<Sources />

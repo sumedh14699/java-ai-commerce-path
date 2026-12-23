@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.ConcurrentModificationException;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test;
  */
 class EqualityPitfallsTest {
 
+    // region bigdecimal
     @Test
     void bigDecimalEqualsComparesScaleButCompareToDoesNot() {
         BigDecimal a = new BigDecimal("499.0");
@@ -35,6 +37,7 @@ class EqualityPitfallsTest {
         assertThat(new TreeSet<>(List.of(a, b))).hasSize(1);  // uses compareTo
         assertThat(Money.distinctAmounts(List.of(a, b))).hasSize(1);
     }
+    // endregion bigdecimal
 
     @Test
     void normalisingRefusesToRoundAwayMoney() {
@@ -42,6 +45,7 @@ class EqualityPitfallsTest {
                 .isInstanceOf(ArithmeticException.class);
     }
 
+    // region mutable-key
     /** A key whose hash code depends on a field that can change. Do not do this. */
     static final class MutableKey {
         String code;
@@ -73,6 +77,35 @@ class EqualityPitfallsTest {
         assertThat(map.get(new MutableKey("RUN-9"))).isNull();
         assertThat(map).hasSize(1);  // still there, but unreachable by lookup
     }
+    // endregion mutable-key
+
+    // region no-hashcode
+    /** Overrides equals but not hashCode. javac -Xlint:overrides warns about exactly this. */
+    @SuppressWarnings("overrides")
+    static final class SkuWithoutHashCode {
+        final String code;
+
+        SkuWithoutHashCode(String code) {
+            this.code = code;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof SkuWithoutHashCode other && code.equals(other.code);
+        }
+    }
+
+    @Test
+    void equalsWithoutHashCodeBreaksHashSets() {
+        Set<SkuWithoutHashCode> skus = new HashSet<>();
+        skus.add(new SkuWithoutHashCode("RUN-9"));
+        skus.add(new SkuWithoutHashCode("RUN-9"));
+
+        assertThat(new SkuWithoutHashCode("RUN-9")).isEqualTo(new SkuWithoutHashCode("RUN-9"));
+        assertThat(skus).hasSize(2);  // two "equal" objects, two identity hash codes, two buckets
+        assertThat(skus.contains(new SkuWithoutHashCode("RUN-9"))).isFalse();
+    }
+    // endregion no-hashcode
 
     @Test
     void arraysUseIdentityEqualsSoTheyMakeBadKeys() {
@@ -89,6 +122,7 @@ class EqualityPitfallsTest {
         assertThat(Sku.of("run-9")).isEqualTo(Sku.of(" RUN-9")).hasSameHashCodeAs(Sku.of("RUN-9"));
     }
 
+    // region factories
     @Test
     void factoryCollectionsAreUnmodifiableAndRejectNulls() {
         assertThatThrownBy(() -> List.of("a").add("b")).isInstanceOf(UnsupportedOperationException.class);
@@ -114,7 +148,9 @@ class EqualityPitfallsTest {
         assertThat(view).containsExactly("a", "b");
         assertThat(copy).containsExactly("a");
     }
+    // endregion factories
 
+    // region fail-fast
     @Test
     void removingInsideAForEachLoopFailsFast() {
         List<String> skus = new ArrayList<>(List.of("A", "B", "C"));
@@ -129,7 +165,27 @@ class EqualityPitfallsTest {
         skus.removeIf(sku -> sku.equals("A"));
         assertThat(skus).containsExactly("B", "C");
     }
+    // endregion fail-fast
 
+    // region access-order
+    @Test
+    void readingAnAccessOrderedMapWhileIteratingFailsFast() {
+        Map<String, Integer> lru = new LinkedHashMap<>(16, 0.75f, true);
+        lru.put("A", 1);
+        lru.put("B", 2);
+        lru.put("C", 3);
+        assertThatThrownBy(() -> {
+            for (String key : lru.keySet()) {
+                lru.get(key);  // in access order, get moves the entry: a structural change
+            }
+        }).isInstanceOf(ConcurrentModificationException.class);
+
+        // The first get had already moved A to the newest end before the exception.
+        assertThat(lru.keySet()).containsExactly("B", "C", "A");
+    }
+    // endregion access-order
+
+    // region concurrent
     @Test
     void concurrentHashMapRejectsNullsAndMergeIsAtomic() throws InterruptedException {
         Map<String, Integer> counts = new ConcurrentHashMap<>();
@@ -148,6 +204,7 @@ class EqualityPitfallsTest {
         }
         assertThat(counts.get("views")).isEqualTo(8_000);
     }
+    // endregion concurrent
 
     @Test
     void duplicateElementsCollapseInASet() {
