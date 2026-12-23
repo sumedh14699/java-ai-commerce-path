@@ -1,0 +1,199 @@
+---
+title: Trees and BST
+description: Walk a tree depth-first in three orders or breadth-first by level, use the binary search tree rule, and build a category hierarchy from flat database rows.
+---
+
+import Visualizer from '../../../components/visualizers/Visualizer.tsx';
+import JavaExample from '../../../components/JavaExample.astro';
+import PracticeLadder from '../../../components/PracticeLadder.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+
+A **tree** is a set of nodes in which every node except one, the **root**, has exactly one **parent**. There are
+no loops, so there is exactly one path from the root to any node. A node with no children is a **leaf**. The
+**height** is the number of edges on the longest path from the root down to a leaf. In a **binary tree**, each node
+has at most two children, called left and right.
+
+A **binary search tree (BST)** adds one rule: every value in a node's left subtree is smaller than the node's value,
+and every value in its right subtree is larger. That rule lets a search drop half of what is left at every step, as
+binary search does on an array.
+
+Almost every tree problem is one of two walks:
+
+- **Depth-first search (DFS)** goes as deep as it can down one branch before backing up. Recursion does this
+  naturally. Pre-order, in-order and post-order only differ in *when* a node is visited.
+- **Breadth-first search (BFS)** visits the tree level by level, using a queue.
+
+## How to recognise it
+
+- The input is a `TreeNode root`, or data with a parent and children: categories, folders, org charts, nested
+  comments, JSON.
+- The question mentions **depth**, **height**, **level**, **ancestor**, **subtree** or a **path from the root**.
+- The answer for a node depends on the answers for its children: height, size, sum, diameter. That is post-order DFS.
+- It asks about **levels**: level order, the rightmost node of each level, the minimum depth. That is BFS.
+- The tree is a BST and the question says **sorted**, **kth smallest**, **range**, **closest value** or
+  **validate**. In-order visits a BST in sorted order.
+
+## Visualizer
+
+Pick a depth-first order to see the call stack grow and shrink, breadth-first to see the queue hold one level at a
+time, or the BST search and check. Trees are written in level order, root first, with `null` for a missing child.
+LeetCode uses the same format. On the drawing, the left and right arrow keys step, and Home and End jump.
+
+<Visualizer client:visible algorithm="trees" />
+
+What to watch:
+
+- In the three depth-first orders, the calls are identical. Only the moment of the visit moves: before the
+  children, between them, or after them. The `#` numbers on the drawing show the visit order.
+- In-order on a BST visits values from left to right on the drawing, which is ascending order.
+- In breadth-first, everything in the queue at the start of a level belongs to that level. Its children join the
+  back of the queue for the next level.
+- In the BST check, each node has to fit the range its ancestors allow, not only its parent.
+
+## Brute force first
+
+Check whether a tree is a BST by comparing every node with every value below it:
+
+<JavaExample file="dsa/trees/Trees.java" region="brute-force" />
+
+Each node scans its whole subtree. A node at depth d is scanned once by each of its d ancestors, so the cost is
+O(n·h), where h is the height. For a balanced tree, that is O(n log n). For a tree that is a single chain, it is O(n²).
+
+**The better idea.** Pass down the range each node must fit. The root may hold anything. Going left, the parent's
+value becomes the upper limit. Going right, it becomes the lower limit:
+
+<JavaExample file="dsa/trees/Trees.java" region="validate" />
+
+**Why it works.** A value belongs in a node exactly when it is greater than every ancestor whose right subtree holds
+the node, and less than every ancestor whose left subtree holds it. The tightest of those limits are the last
+right turn and the last left turn on the way down, which are what `low` and `high` carry. Each node is checked once
+against two numbers: O(n) time, and O(h) for the call stack.
+
+Checking each node against its parent alone is not enough. In the "45 is too big" preset, 45 is larger than its
+parent 20, which looks fine. But it sits in 40's left subtree, so it must be below 40.
+
+## Java template
+
+The node class used in these examples:
+
+<JavaExample file="dsa/trees/Trees.java" region="node" />
+
+**Depth-first, three orders.** One recursive walk. The line that visits the node moves:
+
+<JavaExample file="dsa/trees/Trees.java" region="dfs" />
+
+- **Pre-order** sees a parent before its children. Use it to copy or serialise a tree, because the root comes first.
+- **In-order** visits a BST in ascending order. Use it for sorted output and for kth smallest.
+- **Post-order** sees a node after its children. Use it when a node needs its children's answers, as when computing
+  height, subtree sizes or totals, or when freeing a tree from the leaves up.
+
+**Without recursion.** The recursion goes as deep as the tree is tall. A tree built by inserting sorted values into a
+plain BST is a single chain, so 100,000 nodes means 100,000 nested calls, which can throw `StackOverflowError` on a
+normal thread stack. An explicit stack keeps the same order on the heap instead:
+
+<JavaExample file="dsa/trees/Trees.java" region="iterative" />
+
+**Breadth-first, level by level.** The size of the queue at the start of a level is the size of that level:
+
+<JavaExample file="dsa/trees/Trees.java" region="bfs" />
+
+**BST search and insert.** One comparison per level decides which half to keep:
+
+<JavaExample file="dsa/trees/Trees.java" region="search" />
+
+**Kth smallest.** Stop an in-order walk after k visits:
+
+<JavaExample file="dsa/trees/Trees.java" region="kth" />
+
+The tests cover the empty tree, one node, duplicates, the extreme `int` values, 2,000 random trees checked against
+the brute force, 500 random BSTs checked against `TreeSet`, a balanced tree of a million nodes, and a chain 100,000
+levels deep for the iterative versions.
+
+## Complexity
+
+h is the height: about log₂ n when the tree is balanced, and up to n when it is a chain.
+
+| Method | Time | Space |
+|---|---|---|
+| Depth-first, any order | O(n) | O(h) for the stack, recursive or explicit |
+| Breadth-first | O(n) | O(w), where w is the widest level: up to about n/2 in a full tree |
+| BST search or insert | O(h) | O(1) as a loop |
+| Validate by brute force | O(n·h) | O(h) |
+| Validate with ranges | O(n) | O(h) |
+| Kth smallest | O(h + k) | O(h) |
+
+A plain BST is only fast while it stays balanced. `TreeMap` is a red-black tree, a BST that rebalances itself as it
+changes, and its documentation guarantees log(n) time for `get`, `put`, `remove` and `containsKey`. In Java code,
+reach for `TreeMap` or `TreeSet` rather than writing your own BST.
+
+## Practice ladder
+
+<PracticeLadder pattern="dsa-trees" />
+
+## Common mistakes
+
+- **Validating against the parent only.** A node must fit every ancestor's limit. Pass the range down.
+- **Using `Integer.MIN_VALUE` and `Integer.MAX_VALUE` as "no limit".** A tree that really holds those values is then
+  rejected. Use `null` for no limit, or `long` bounds.
+- **Adding null children to an `ArrayDeque`.** It does not accept `null` and throws `NullPointerException`. Check each
+  child before adding it.
+- **Reading `queue.size()` in the loop condition.** The size changes as children are added. Save it before the level
+  starts.
+- **Assuming the tree is balanced.** Sorted input turns a plain BST into a chain. Searches become O(n), and recursion
+  can run out of stack.
+- **Assuming a binary tree is a BST.** Many problems give a plain binary tree. The BST rule only holds when the
+  problem says so.
+- **Mixing up height and depth.** Depth counts edges from the root down to a node. Height counts edges from a node
+  down to its deepest leaf. Some problems count nodes instead of edges, so read the definition each time.
+
+## Engineering use
+
+**A category hierarchy.** A shop has categories such as Footwear › Running › Trail. Each category has one parent, so
+together they form a tree. In a database, it is usually a table where each row holds an id and a `parent_id`. A
+product page needs a breadcrumb. A category page needs every product in the category *and in its subcategories*. A
+menu needs product counts that include the subcategories.
+
+This tree is not binary, and the rows arrive flat, in any order. Build a map from each parent to its children once,
+then walk it:
+
+<JavaExample file="dsa/trees/CategoryTree.java" region="model" />
+
+<JavaExample file="dsa/trees/CategoryTree.java" region="build" />
+
+<JavaExample file="dsa/trees/CategoryTree.java" region="queries" />
+
+The product counts use the breadth-first order backwards. Breadth-first puts every parent before its children, so
+reading it backwards puts every child before its parent. Each category adds its finished total to its parent once:
+the post-order idea, without recursion.
+
+<JavaExample file="dsa/trees/CategoryTree.java" region="rollup" />
+
+<JavaExample file="dsa/trees/CategoryTreeTest.java" region="usage" test />
+
+Design notes:
+
+- **Check the data, not just the code.** Rows typed in by admins or imported from a file can point to a missing
+  parent, or form a loop, such as a category made its own grandparent. A recursive walk over a loop never ends. The
+  constructor rejects both, and the walk from the roots finds the loops: their rows are never reached.
+- **No recursion, on purpose.** Category trees are shallow in practice, but bad data is not, and the 100,000-level
+  test passes because every walk keeps its own stack or queue.
+- **Build once, read many times.** Categories change far less often than they are read. Build the tree at start-up or
+  on change, and share it. <LessonLink id="spring-caching" /> covers keeping such data fresh.
+- **The database can walk it too.** SQL databases such as PostgreSQL support recursive queries (`WITH RECURSIVE`)
+  over a `parent_id` column. Another option is to store each category's full path, such as `/all/footwear/running`,
+  so that "everything under footwear" becomes a prefix match.
+- **More than one parent is a graph.** Some catalogues let a category sit under two parents. Then the structure is no
+  longer a tree, and a walk needs a visited set, or it reaches shared subcategories twice and counts their products
+  twice. <LessonLink id="dsa-graphs" /> covers walking graphs.
+
+## Self-check
+
+Explain it aloud in 60 seconds, without notes:
+
+1. The difference between pre-order, in-order and post-order, and one use for each.
+2. Why breadth-first uses a queue, and how it knows where one level ends.
+3. Why checking each node against its parent does not validate a BST, and what to pass down instead.
+4. When recursion on a tree can fail, and how an explicit stack avoids it.
+5. How to total product counts over a category tree in one pass, without recursion.
+
+Then pick "Level by level, with gaps" and say the order in which the nodes leave the queue before you press Play.

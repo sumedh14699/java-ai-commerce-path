@@ -437,7 +437,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'LRU cache',
   },
   {
-    id: 'dsa-trees', track: 'dsa', phase: 2, week: 7, hours: 5, status: PLANNED,
+    id: 'dsa-trees', track: 'dsa', phase: 2, week: 7, hours: 5, status: P,
     title: 'Trees and BST',
     summary: 'Depth-first and breadth-first traversal, and binary search trees.',
     prerequisites: ['dsa-stack', 'dsa-linked-list'],
