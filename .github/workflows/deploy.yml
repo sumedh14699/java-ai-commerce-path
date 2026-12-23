@@ -1,13 +1,15 @@
 name: Deploy to GitHub Pages
 
-# Deploys a commit on main only after its CI run passed. It starts by itself
-# when CI finishes on main, and can also be started by hand; a manual run
-# checks that CI passed for the exact commit before building.
+# CI calls this after its checks pass on main, so every deploy is a commit
+# that passed CI. It can also be started by hand: a manual run first checks
+# that CI passed for the exact commit, and refuses to deploy otherwise.
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
+  workflow_call:
+    inputs:
+      after-ci:
+        description: Set by CI, whose own checks have just passed for this commit.
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -16,24 +18,16 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
 env:
   ASTRO_TELEMETRY_DISABLED: 1
 
 jobs:
   build:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       contains(fromJSON('["push", "workflow_dispatch"]'), github.event.workflow_run.event))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Require a passing CI run for this commit
-        if: github.event_name == 'workflow_dispatch'
+        if: ${{ !inputs.after-ci }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -45,8 +39,6 @@ jobs:
           fi
 
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - uses: actions/setup-node@v7
         with:
@@ -68,6 +60,10 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    # One deployment at a time; a newer one waits instead of cancelling.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

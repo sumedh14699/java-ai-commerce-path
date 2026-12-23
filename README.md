@@ -48,8 +48,12 @@ desktop width in both themes, into `test-results/screenshots/`.
 
 1. Push this repository to GitHub as `java-ai-commerce-path`.
 2. In the repository, open **Settings > Pages** and set **Source** to **GitHub Actions**.
-3. Push to `main`. The **CI** workflow runs every check; when it passes, the **Deploy to GitHub Pages** workflow builds
-   that commit and publishes it.
+3. Push to `main`. The **CI** workflow runs every check; when they pass on `main`, its last job calls the
+   **Deploy to GitHub Pages** workflow, which builds that commit and publishes it. Pull requests and other branches
+   are checked but never deployed.
+
+To redeploy without a new commit, run **CI** on `main` from the **Actions** tab (**Run workflow**). You can also run
+**Deploy to GitHub Pages** by hand. It deploys only if CI has already passed for that exact commit.
 
 The site is served from `https://<user>.github.io/<repo>/`. The user and repository names live in
 [src/data/site.ts](src/data/site.ts); `astro.config.mjs` reads `site` and `base` from there. If you fork or rename the
