@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ruleTokens, stack, traceBrackets, traceNextHigher, traceRule } from '../../../src/lib/algorithms/stack.ts';
+import { seededRandom } from './random.ts';
 import { expectWellFormed } from './trace-checks.ts';
 
 // Same cases as StacksTest.java and PromotionRuleTest.java.
@@ -25,8 +26,7 @@ describe('brackets', () => {
   });
 
   it('agrees with a counting check on random bracket strings', () => {
-    let seed = 5;
-    const rand = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const rand = seededRandom(5);
     for (let trial = 0; trial < 500; trial++) {
       const text = Array.from({ length: Math.floor(rand() * 10) }, () => '()[]'[Math.floor(rand() * 4)]).join('');
       // Reference: repeatedly delete adjacent matching pairs.
@@ -61,8 +61,7 @@ describe('days until a higher price', () => {
   });
 
   it('agrees with brute force and pushes and pops each day once', () => {
-    let seed = 13;
-    const rand = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const rand = seededRandom(13);
     for (let trial = 0; trial < 300; trial++) {
       const prices = Array.from({ length: Math.floor(rand() * 12) }, () => Math.floor(rand() * 6));
       const trace = traceNextHigher(prices);

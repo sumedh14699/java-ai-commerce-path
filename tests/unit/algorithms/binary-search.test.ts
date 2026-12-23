@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { binarySearch, traceFind, traceFirstAtLeast, traceTier } from '../../../src/lib/algorithms/binary-search.ts';
+import { seededRandom } from './random.ts';
 import { expectWellFormed } from './trace-checks.ts';
 
 // Same cases as BinarySearchTest.java and PriceTiersTest.java.
@@ -61,8 +62,7 @@ describe('first at least', () => {
   });
 
   it('agrees with a linear scan', () => {
-    let seed = 34;
-    const rand = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const rand = seededRandom(34);
     for (let trial = 0; trial < 300; trial++) {
       const values = Array.from({ length: Math.floor(rand() * 16) }, () => Math.floor(rand() * 20)).sort((a, b) => a - b);
       const target = Math.floor(rand() * 22) - 1;

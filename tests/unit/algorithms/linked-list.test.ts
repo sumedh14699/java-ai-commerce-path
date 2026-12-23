@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { linkedList, traceLru, traceMiddle, traceReverse } from '../../../src/lib/algorithms/linked-list.ts';
 import type { CacheOp } from '../../../src/lib/algorithms/linked-list.ts';
+import { seededRandom } from './random.ts';
 import { expectWellFormed } from './trace-checks.ts';
 
 // Same cases as LinkedListsTest.java and LruCacheTest.java.
@@ -77,8 +78,7 @@ describe('LRU cache', () => {
   });
 
   it('agrees with an insertion-ordered Map used as a reference LRU', () => {
-    let seed = 42;
-    const rand = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const rand = seededRandom(42);
     for (let trial = 0; trial < 300; trial++) {
       const capacity = 1 + Math.floor(rand() * 4);
       const sequence: CacheOp[] = Array.from({ length: Math.floor(rand() * 12) }, () => ({ op: rand() < 0.5 ? 'get' : 'put', key: 'ABCDEF'[Math.floor(rand() * 6)] ?? 'A' }));

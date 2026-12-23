@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { slidingWindow, traceFixed, traceRate, traceUnique } from '../../../src/lib/algorithms/sliding-window.ts';
+import { seededRandom } from './random.ts';
 import { expectWellFormed } from './trace-checks.ts';
 
 // Same cases as SlidingWindowTest.java and SlidingWindowRateLimiterTest.java.
@@ -29,8 +30,7 @@ describe('fixed window', () => {
   });
 
   it('agrees with brute force on random input', () => {
-    let seed = 42;
-    const rand = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const rand = seededRandom(42);
     for (let trial = 0; trial < 200; trial++) {
       const values = Array.from({ length: 1 + Math.floor(rand() * 16) }, () => Math.floor(rand() * 41) - 20);
       const k = 1 + Math.floor(rand() * values.length);

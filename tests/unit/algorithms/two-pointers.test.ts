@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { traceDedupe, traceMerge, tracePairSum, twoPointers } from '../../../src/lib/algorithms/two-pointers.ts';
+import { seededRandom } from './random.ts';
 import { expectWellFormed } from './trace-checks.ts';
 
 // Same cases as TwoPointersTest.java and PriceListMergerTest.java.
@@ -20,8 +21,7 @@ describe('pair sum', () => {
   });
 
   it('agrees with brute force on random sorted input', () => {
-    let seed = 9;
-    const rand = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const rand = seededRandom(9);
     for (let trial = 0; trial < 300; trial++) {
       const values = Array.from({ length: Math.floor(rand() * 12) }, () => Math.floor(rand() * 41) - 20).sort((a, b) => a - b);
       const target = Math.floor(rand() * 41) - 20;

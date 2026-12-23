@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hashing, idBucket, traceDuplicates, traceTwoSum, valueBucket } from '../../../src/lib/algorithms/hashing.ts';
+import { seededRandom } from './random.ts';
 import { expectWellFormed } from './trace-checks.ts';
 
 // Same cases as HashingTest.java and DuplicateEventFilterTest.java.
@@ -22,8 +23,7 @@ describe('two sum', () => {
   });
 
   it('agrees with brute force on random input', () => {
-    let seed = 5;
-    const rand = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const rand = seededRandom(5);
     for (let trial = 0; trial < 300; trial++) {
       const values = Array.from({ length: Math.floor(rand() * 12) }, () => Math.floor(rand() * 41) - 20);
       const target = Math.floor(rand() * 41) - 20;
