@@ -38,3 +38,13 @@ export function fillBuckets(keys: readonly string[], tableSize: number): Bucket[
   }
   return buckets;
 }
+
+/**
+ * Long.hashCode for whole numbers that fit in an int: (int) (v ^ (v >>> 32)).
+ * For v >= 0 the high word is 0, so the hash is v; for v < 0 it is all ones,
+ * so the hash is ~v.
+ */
+export function javaLongHash(v: number): number {
+  if (!Number.isInteger(v) || v < -2147483648 || v > 2147483647) throw new Error('only int-sized values are supported');
+  return v >= 0 ? v | 0 : ~(v | 0);
+}

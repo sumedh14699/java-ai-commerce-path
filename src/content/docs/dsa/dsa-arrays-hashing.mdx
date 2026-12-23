@@ -1,0 +1,155 @@
+---
+title: Arrays and hashing
+description: Trade memory for speed with hash maps and sets, for pair lookups, counting, prefix sums and dropping duplicate events.
+---
+
+import Visualizer from '../../../components/visualizers/Visualizer.tsx';
+import JavaExample from '../../../components/JavaExample.astro';
+import PracticeLadder from '../../../components/PracticeLadder.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+
+Many array problems ask the same question again and again: "have I seen this value before?", "where?" or "how many
+times?". Scanning the array to answer it each time costs O(n), so the whole solution becomes O(n²). A hash map or set
+answers it in constant time on average. You spend O(n) memory to save a factor of n in time.
+
+How the map does that, with buckets and hash codes, is covered in <LessonLink id="java-collections" />. This lesson is
+about using it.
+
+## How to recognise it
+
+- The brute force has an inner loop that **searches** for something: a partner value, an earlier copy, a matching key.
+- The problem says **pair**, **duplicate**, **seen before**, **count**, **frequency**, **group by** or **anagram**.
+- Order does not matter for the answer, or you can process left to right and only look backwards.
+- There is no useful sort order to exploit, or sorting would lose the original indices you must return.
+- The problem asks about runs (subarrays) that add up to a value, and the values can be **negative**. A sliding
+  window fails then; prefix sums in a map do not.
+
+Three shapes cover most problems:
+
+| Shape | Map holds | Example |
+|---|---|---|
+| Seen before | value → index, or a set of values | Two Sum, Contains Duplicate |
+| Counting | key → count | Anagrams, most frequent item |
+| Prefix sums | running total → how many times seen | Runs that add up to k |
+
+## Visualizer
+
+**Two values that add up to a target** shows a map from value to index filling up, bucket by bucket. **Skip repeated
+event IDs** shows a set dropping a second delivery of the same event. The bucket for each key is computed as Java's
+`HashMap` does: `hashCode()`, spread with `h ^ (h >>> 16)`, then the low bits. Java starts with 16 buckets; the
+drawing uses 8 so that it fits on a phone.
+
+<Visualizer client:visible algorithm="hashing" />
+
+What to watch:
+
+- Two Sum looks up the partner *before* adding the current value. That is why `[5]` with target 10 finds nothing: a
+  value cannot pair with itself.
+- In the "shared bucket" preset, `SOCK-7` and `BOT-8` land in the same bucket. They are still different keys: the set
+  compares them with `equals` and keeps both.
+
+## Brute force first
+
+Two Sum: return the indices of two values that add up to `target`. The brute force tries every pair:
+
+<JavaExample file="dsa/hashing/Hashing.java" region="brute-force" />
+
+That is n(n − 1)/2 pairs, so O(n²) time and O(1) space.
+
+**The better idea.** For each value, the only partner that works is `target - value`. Instead of searching for it,
+remember every value seen so far in a map, and ask the map:
+
+<JavaExample file="dsa/hashing/Hashing.java" region="two-sum" />
+
+**Why it works.** Any pair (i, j) with i < j is found when the loop reaches j, because by then `values[i]` is in the
+map. Each value is looked up once and stored at most once, so the work is O(n) on average, and the map uses O(n)
+memory. The partner is computed as a `long`: `target - values[i]` can overflow an `int`, and an overflowed partner
+can match the wrong value.
+
+## Java template
+
+**Seen before.** A `Set` is a map with no values. `Set.add` returns `false` when the element was already there, so
+the check and the insert are one call:
+
+<JavaExample file="dsa/hashing/Hashing.java" region="duplicates" />
+
+**Prefix sums.** To count the runs that add up to `target`, keep a running total. A run from just after position i up
+to position j adds up to `target` exactly when `prefix[j] - prefix[i] == target`. So at each j, count how many
+earlier prefixes equal `prefix[j] - target`:
+
+<JavaExample file="dsa/hashing/Hashing.java" region="prefix-count" />
+
+The starting entry `0 → 1` stands for the empty prefix, so runs that begin at index 0 are counted. This works with
+negative values and zeros, where the shrinking window in <LessonLink id="dsa-sliding-window" /> does not.
+
+**Counting.** For "group the anagrams" or "most frequent", the template is
+`counts.merge(key, 1, Integer::sum)`, with a key that is the same for everything that should be grouped together.
+For anagrams, that is the sorted letters.
+
+The tests cover empty input, one element, duplicates, negatives, overflow, a 200,000-element input and random
+inputs checked against the brute force.
+
+## Complexity
+
+| Method | Time | Space |
+|---|---|---|
+| Two Sum, brute force | O(n²) | O(1) |
+| Two Sum with a map | O(n) expected | O(n) |
+| First repeat with a set | O(n) expected | O(n) |
+| Runs adding up to `target` | O(n) expected | O(n) |
+
+"Expected" because map operations are constant time on average, when hash codes spread well. If memory is tight and
+the input can be sorted, sorting plus <LessonLink id="dsa-two-pointers" /> gives O(n log n) time with O(1) extra
+space instead.
+
+## Practice ladder
+
+<PracticeLadder pattern="dsa-arrays-hashing" />
+
+## Common mistakes
+
+- **Storing before checking.** In Two Sum, adding `values[i]` before looking up its partner lets a value pair with
+  itself: `[5]`, target 10, would wrongly succeed.
+- **Overflow in `target - value`.** With values near `Integer.MAX_VALUE`, compute in `long`.
+- **Forgetting the empty prefix.** Without `prefixCount.put(0L, 1)`, runs that start at index 0 are missed.
+- **Mutable or badly defined keys.** A key whose `hashCode` changes, or a class with `equals` but no `hashCode`,
+  loses entries. See the pitfalls in <LessonLink id="java-collections" />.
+- **Using `int[]` as a key.** Arrays use identity `equals`. Use a `List`, a `String` or a record.
+- **Reaching for a map when a small array will do.** For lowercase letters, `int[26]` is simpler and faster than a
+  `HashMap<Character, Integer>`.
+
+## Engineering use
+
+**SKU lookup.** Pricing or validating a cart means one lookup per line in a map from SKU to product, instead of a scan
+of the catalogue. <LessonLink id="dsa-complexity" /> shows the difference, and <LessonLink id="java-collections" />
+builds the `Catalogue` that does it.
+
+**Duplicate events.** Message brokers such as Kafka usually deliver *at least once*: after a consumer restarts or a
+network call times out, the same "order placed" event can arrive twice. Charging a customer or reserving stock twice
+is worse than doing it late. A consumer can remember the IDs it has processed and skip repeats:
+
+<JavaExample file="dsa/hashing/DuplicateEventFilter.java" region="filter" />
+
+What to know before relying on it:
+
+- **Memory is bounded on purpose.** The filter remembers the last `capacity` IDs only, using the `removeEldestEntry`
+  trick from <LessonLink id="java-collections" />. A repeat that arrives after more than `capacity` other events is
+  processed again. A plain `HashSet` that never forgets is a memory leak in a long-running consumer.
+- **It lives in one process.** After a restart the memory is empty, and another instance of the service has its own.
+  For real safety, record processed IDs in the database in the same transaction as the work. That is the
+  *idempotent consumer* in <LessonLink id="kafka-patterns" />.
+- **Use a real event ID.** Deduplicate on an ID the producer assigns, not on a hash of the message body, which can
+  differ between two deliveries of the same event if a timestamp is added on retry.
+
+## Self-check
+
+Explain it aloud in 60 seconds, without notes:
+
+1. Which words in a problem suggest a map or a set, and what the map should hold.
+2. Why Two Sum with a map is O(n) and why it looks up before it stores.
+3. How prefix sums count runs adding up to k, and why that works with negative values.
+4. What "expected O(1)" depends on.
+5. How a consumer drops duplicate events, and why an in-memory filter is not enough on its own.
+
+Then run the visualizer with your own values and a target, and say at which step it will find the pair, or that it
+will not, before you press End.
