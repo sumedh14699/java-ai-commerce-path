@@ -105,7 +105,7 @@ m is the length of the word or prefix, k the limit, and L the length of the long
 | Remove, with pruning | O(m) | |
 | The whole trie | | One node per distinct prefix: at most the total number of letters |
 | Brute force, per query | O(n·m), plus sorting the matches | O(matches) |
-| Sorted array, per query | O(m log n) to find the block, then O(k) | No extra space |
+| Sorted array, per query | O(m log n) to find the block, then O(k·m) to check each match | No extra space |
 
 Each step down is one child lookup. With `TreeMap` children, that is O(log σ), where σ is the number of different
 characters. A `HashMap` is O(1) on average, and an array of 26 is O(1) for lowercase English only.
@@ -150,13 +150,17 @@ per typed letter, and the answer is already waiting at the node:
 
 Design notes:
 
-- **Reads are cheap; writes and memory pay for it.** Each node holds up to k suggestions, and recording a search
-  updates every node on the term's path. Search boxes are read far more often than terms change, so that trade
-  usually suits them.
+- **Reads are cheap; writes and memory pay for it.** Each node holds up to k suggestions, and every call to `record`
+  updates every node on the term's path. So do not call it on every search as it happens. Count searches from the
+  logs, and record them in batches.
 - **This only works while counts go up.** When a count rises, `record` refreshes every list the term belongs to. If
   counts could fall, as with a "trending" score that fades, a term pushed out of a list could deserve to come back,
-  and nothing would put it back. Then rebuild from scratch on a schedule instead. Over 20,000 random updates, the test
-  checks the lists against a full scan every 50 updates.
+  and nothing would put it back. Over 20,000 random updates, the test checks the lists against a full scan every 50
+  updates.
+- **It is not thread-safe.** `record` changes the lists that `suggest` reads. A simple design that fixes this and the
+  falling counts together: build a fresh `Autocomplete` from the latest counts off to the side, then swap one shared
+  reference, for example an `AtomicReference`, to the new one. Readers then always see a complete trie, and the old
+  one is garbage collected.
 - **Normalise once, in one place.** "  Soap " and "soap" are the same search. The same rule must apply when
   recording and when suggesting.
 - **Search engines have this built in.** The [Elasticsearch

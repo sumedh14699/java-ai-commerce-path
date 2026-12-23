@@ -118,7 +118,7 @@ h is the height: about log₂ n when the tree is balanced, and up to n when it i
 | Depth-first, any order | O(n) | O(h) for the stack, recursive or explicit |
 | Breadth-first | O(n) | O(w), where w is the widest level: up to about n/2 in a full tree |
 | BST search or insert | O(h) | O(1) as a loop |
-| Validate by brute force | O(n·h) | O(h) |
+| Validate by brute force | O(n·h) | O(n): each node copies its subtree's values into a list |
 | Validate with ranges | O(n) | O(h) |
 | Kth smallest | O(h + k) | O(h) |
 
@@ -173,8 +173,8 @@ the post-order idea, without recursion.
 Design notes:
 
 - **Check the data, not just the code.** Rows typed in by admins or imported from a file can point to a missing
-  parent, or form a loop, such as a category made its own grandparent. A recursive walk over a loop never ends. The
-  constructor rejects both, and the walk from the roots finds the loops: their rows are never reached.
+  parent, or form a loop, such as a category made its own grandparent. Walking up the parents of a
+  category in a loop never ends, and a recursive walk down runs out of stack. The constructor rejects both, and the walk from the roots finds the loops: their rows are never reached.
 - **No recursion, on purpose.** Category trees are shallow in practice, but bad data is not, and the 100,000-level
   test passes because every walk keeps its own stack or queue.
 - **Build once, read many times.** Categories change far less often than they are read. Build the tree at start-up or
