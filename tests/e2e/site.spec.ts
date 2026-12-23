@@ -1,0 +1,73 @@
+import { expect, test } from '@playwright/test';
+import { lessons, phases } from '../../src/data/curriculum.ts';
+import { BASE } from '../../src/data/site.ts';
+import { allPages, clearProgress } from './helpers.ts';
+
+test.beforeEach(async ({ page }) => {
+  await clearProgress(page);
+});
+
+test('home page says what to study today', async ({ page }) => {
+  await page.goto('./');
+  await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+  await expect(page.getByTestId('next-main')).toBeVisible();
+  await expect(page.getByTestId('next-dsa')).toBeVisible();
+  await expect(page.getByTestId('today-due')).toContainText('Nothing is due today');
+  await expect(page.getByText('Progress is saved only in this browser')).toBeVisible();
+});
+
+test('roadmap shows every phase with both tracks', async ({ page }) => {
+  await page.goto('roadmap/');
+  for (const phase of phases) {
+    await expect(page.getByRole('heading', { level: 2, name: new RegExp(phase.title) })).toBeVisible();
+  }
+  const planned = lessons.filter((l) => l.status === 'planned').length;
+  await expect(page.locator('.status-label--planned')).toHaveCount(planned);
+  for (const lesson of lessons) {
+    await expect(page.locator('.roadmap-lesson__title', { hasText: lesson.title }).first()).toBeVisible();
+  }
+});
+
+test('DSA page lists all eighteen patterns', async ({ page }) => {
+  await page.goto('dsa/');
+  await expect(page.locator('.dsa-card')).toHaveCount(18);
+});
+
+test('fast path lists six weeks', async ({ page }) => {
+  await page.goto('fast-path/');
+  await expect(page.locator('.fast-path__week')).toHaveCount(6);
+});
+
+test('every internal link in the sidebar opens a page under the base path', async ({ page }) => {
+  await page.goto('./');
+  const hrefs = (
+    await page
+      .locator('nav[aria-label="Main"] a[href]')
+      .evaluateAll((links) => links.map((a) => a.getAttribute('href') ?? ''))
+  ).filter((href) => !/^https?:/.test(href));
+  expect(hrefs.length).toBeGreaterThan(3);
+  for (const href of hrefs) {
+    expect(href.startsWith(`${BASE}/`), href).toBe(true);
+    const response = await page.request.get(href);
+    expect(response.status(), href).toBe(200);
+  }
+});
+
+test('search is available', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one viewport is enough');
+  await page.goto('./');
+  const open = page.locator('button[data-open-modal]');
+  await expect(open).toBeEnabled();
+  await open.click();
+  const input = page.locator('dialog .pagefind-ui__search-input');
+  await input.fill('fast path');
+  await expect(page.locator('dialog .pagefind-ui__result-link').first()).toBeVisible({ timeout: 10_000 });
+});
+
+test('sitemap lists the expected pages', () => {
+  const pages = allPages();
+  for (const path of ['', 'roadmap/', 'fast-path/', 'dsa/', 'settings/']) expect(pages).toContain(path);
+  for (const lesson of lessons.filter((l) => l.status === 'published')) {
+    expect(pages).toContain(lesson.track === 'main' ? `learn/${lesson.id}/` : `dsa/${lesson.id}/`);
+  }
+});
