@@ -1,0 +1,32 @@
+---
+/**
+ * A base-aware link to a lesson by ID. Use it in MDX instead of writing a URL:
+ *   <LessonLink id="dsa-sliding-window" />
+ *   <LessonLink id="java-collections">the collections lesson</LessonLink>
+ * A planned lesson renders as text with "(planned)", so no link can 404.
+ * The build fails on an unknown ID.
+ */
+import { requireLesson } from '../data/curriculum.ts';
+import { lessonHref } from '../lib/paths.ts';
+
+interface Props {
+  id: string;
+  /** Section anchor on the target page, without the "#". */
+  hash?: string;
+}
+
+const { id, hash } = Astro.props;
+const lesson = requireLesson(id);
+const hasSlot = Astro.slots.has('default');
+const href = lessonHref(lesson) + (hash ? `#${hash}` : '');
+---
+
+{
+  lesson.status === 'published' ? (
+    <a href={href}>{hasSlot ? <slot /> : lesson.title}</a>
+  ) : (
+    <span class="lesson-link--planned">
+      {hasSlot ? <slot /> : lesson.title} <span class="planned-label">(planned)</span>
+    </span>
+  )
+}

@@ -1,0 +1,58 @@
+---
+/**
+ * Starlight's page title, plus a short "where am I" line on lesson pages:
+ * track, phase, week, study time, prerequisites and the date it was checked.
+ */
+import Default from '@astrojs/starlight/components/PageTitle.astro';
+import { getLesson, getPhase, lessonFromEntryId } from '../../data/curriculum.ts';
+import { lessonHref, withBase } from '../../lib/paths.ts';
+import TrackBadge from '../TrackBadge.astro';
+
+const route = Astro.locals.starlightRoute;
+const lesson = lessonFromEntryId(route.entry.id);
+const phase = lesson ? getPhase(lesson.phase) : undefined;
+const lastVerified = route.entry.data.lastVerified;
+const prerequisites = (lesson?.prerequisites ?? []).map((id) => getLesson(id)).filter((l) => l !== undefined);
+---
+
+<Default />
+{
+  lesson && phase && (
+    <div class="lesson-meta" data-track={lesson.track}>
+      <p class="lesson-meta__line">
+        <TrackBadge track={lesson.track} />
+        <a href={withBase(`/roadmap/#phase-${phase.number}`)}>Phase {phase.number}: {phase.title}</a>
+        <span aria-hidden="true">·</span>
+        <span>Week {lesson.week}</span>
+        <span aria-hidden="true">·</span>
+        <span>About {lesson.hours} hours</span>
+        {lastVerified && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span>
+              Checked <time datetime={lastVerified}>{lastVerified}</time>
+            </span>
+          </>
+        )}
+      </p>
+      {prerequisites.length > 0 && (
+        <p class="lesson-meta__prereq">
+          <span>Helps to know first:</span>{' '}
+          {prerequisites.map((p, i) => (
+            <>
+              {i > 0 && ', '}
+              {p.status === 'published' ? (
+                <a href={lessonHref(p)}>{p.title}</a>
+              ) : (
+                <span>
+                  {p.title} <span class="planned-label">(planned)</span>
+                </span>
+              )}
+            </>
+          ))}
+        </p>
+      )}
+      <p class="lesson-meta__status" data-progress-id={lesson.id} data-progress-kind="lesson" hidden></p>
+    </div>
+  )
+}

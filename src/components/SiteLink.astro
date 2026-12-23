@@ -1,0 +1,15 @@
+---
+/**
+ * A base-aware link to a site page, for use in MDX:
+ *   <SiteLink href="/practice/">the practice list</SiteLink>
+ */
+import { withBase } from '../lib/paths.ts';
+
+interface Props {
+  href: string;
+}
+
+const { href } = Astro.props;
+---
+
+<a href={withBase(href)}><slot /></a>

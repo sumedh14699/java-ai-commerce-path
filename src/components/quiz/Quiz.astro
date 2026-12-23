@@ -1,0 +1,18 @@
+---
+/**
+ * <Quiz id="java-collections" /> renders src/content/quizzes/java-collections.json.
+ * The schema in content.config.ts enforces 3 to 5 questions with explanations.
+ */
+import { getEntry } from 'astro:content';
+import QuizIsland from './QuizIsland.tsx';
+
+interface Props {
+  id: string;
+}
+
+const { id } = Astro.props;
+const entry = await getEntry('quizzes', id);
+if (!entry) throw new Error(`Quiz: src/content/quizzes/${id}.json does not exist.`);
+---
+
+<QuizIsland client:visible lessonId={id} questions={entry.data.questions} />

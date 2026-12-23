@@ -1,0 +1,54 @@
+---
+/** The 6-week interview route: the same lessons, in a shorter order. */
+import { fastPath, requireLesson } from '../data/curriculum.ts';
+import { lessonHref } from '../lib/paths.ts';
+import TrackBadge from './TrackBadge.astro';
+---
+
+<ol class="fast-path not-content">
+  {
+    fastPath.map((week) => (
+      <li class="fast-path__week">
+        <h2 id={`week-${week.week}`} class="fast-path__title">
+          Week {week.week}: {week.focus}
+        </h2>
+        <p class="fast-path__count">
+          <span data-progress-count={[...week.main, ...week.dsa].join(',')} hidden />
+        </p>
+        <div class="fast-path__tracks">
+          {[
+            { track: 'main' as const, list: week.main },
+            { track: 'dsa' as const, list: week.dsa },
+          ].map(({ track, list }) => (
+            <div class={`fast-path__track roadmap-track--${track}`}>
+              <h3 class="roadmap-track__title">
+                <TrackBadge track={track} />
+              </h3>
+              <ul>
+                {list.map((id) => {
+                  const lesson = requireLesson(id);
+                  return (
+                    <li>
+                      {lesson.status === 'published' ? (
+                        <a href={lessonHref(lesson)}>{lesson.title}</a>
+                      ) : (
+                        <span>
+                          {lesson.title} <span class="planned-label">(planned)</span>
+                        </span>
+                      )}{' '}
+                      <span class="status-label status-label--inline" data-progress-id={lesson.id} hidden />
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </li>
+    ))
+  }
+</ol>
+
+<script>
+  import '../scripts/progress-markers.ts';
+</script>

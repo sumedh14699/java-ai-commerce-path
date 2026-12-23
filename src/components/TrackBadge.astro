@@ -1,0 +1,17 @@
+---
+/** A track label that never relies on colour alone: it always carries text and a shape. */
+import type { Track } from '../data/curriculum.ts';
+
+interface Props {
+  track: Track;
+  short?: boolean;
+}
+
+const { track, short = false } = Astro.props;
+const label = track === 'main' ? (short ? 'Main' : 'Main track') : short ? 'DSA' : 'DSA track';
+---
+
+<span class:list={['track-badge', `track-badge--${track}`]}>
+  <span class="track-badge__shape" aria-hidden="true">{track === 'main' ? '■' : '◆'}</span>
+  {label}
+</span>

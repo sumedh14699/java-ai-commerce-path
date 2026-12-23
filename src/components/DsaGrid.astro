@@ -1,0 +1,55 @@
+---
+/** Every DSA pattern as a card: visualizer, engineering use, ladder size and progress. */
+import { getPhase, lessonsInTrack } from '../data/curriculum.ts';
+import { problemsForPattern } from '../data/problems.ts';
+import { lessonHref } from '../lib/paths.ts';
+
+const patterns = lessonsInTrack('dsa');
+---
+
+<ul class="dsa-grid not-content">
+  {
+    patterns.map((lesson, index) => {
+      const ladder = problemsForPattern(lesson.id);
+      return (
+        <li class={`dsa-card dsa-card--${lesson.status}`}>
+          <p class="dsa-card__index">
+            {String(index + 1).padStart(2, '0')} · Phase {lesson.phase}: {getPhase(lesson.phase).title}
+          </p>
+          <h2 class="dsa-card__title">
+            {lesson.status === 'published' ? <a href={lessonHref(lesson)}>{lesson.title}</a> : lesson.title}
+          </h2>
+          <p class="dsa-card__summary">{lesson.summary}</p>
+          <dl class="dsa-card__facts">
+            <div>
+              <dt>Visualizer</dt>
+              <dd>{lesson.visualizer}</dd>
+            </div>
+            <div>
+              <dt>Used for</dt>
+              <dd>{lesson.engineeringUse}</dd>
+            </div>
+            {ladder.length > 0 && (
+              <div>
+                <dt>Practice</dt>
+                <dd>
+                  {ladder.length} problems ·{' '}
+                  <span data-progress-count={ladder.map((p) => p.id).join(',')} hidden />
+                </dd>
+              </div>
+            )}
+          </dl>
+          {lesson.status === 'planned' ? (
+            <p class="status-label status-label--planned">Planned</p>
+          ) : (
+            <p class="status-label" data-progress-id={lesson.id} hidden />
+          )}
+        </li>
+      );
+    })
+  }
+</ul>
+
+<script>
+  import '../scripts/progress-markers.ts';
+</script>

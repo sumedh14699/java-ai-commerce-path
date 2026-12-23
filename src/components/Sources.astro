@@ -1,0 +1,25 @@
+---
+/**
+ * Lists the page's `sources` frontmatter with the date each was checked.
+ * Put <Sources /> under the "Sources" heading of a lesson.
+ */
+const data = Astro.locals.starlightRoute.entry.data;
+const sources = data.sources ?? [];
+if (sources.length === 0) {
+  throw new Error(`Sources: ${Astro.locals.starlightRoute.entry.id} has no sources in its frontmatter.`);
+}
+---
+
+<ul class="sources">
+  {
+    sources.map((s) => (
+      <li>
+        <a href={s.url}>{s.title}</a>
+        <span class="sources__checked">
+          {' '}
+          (checked <time datetime={s.checked}>{s.checked}</time>)
+        </span>
+      </li>
+    ))
+  }
+</ul>

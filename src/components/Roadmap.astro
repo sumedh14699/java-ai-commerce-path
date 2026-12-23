@@ -1,0 +1,76 @@
+---
+/**
+ * All six phases with both tracks side by side. Read entirely from curriculum.ts.
+ */
+import { lessonsInPhase, phases, type Lesson } from '../data/curriculum.ts';
+import { lessonHref } from '../lib/paths.ts';
+import TrackBadge from './TrackBadge.astro';
+
+function ids(list: Lesson[]): string {
+  return list.map((l) => l.id).join(',');
+}
+---
+
+<div class="roadmap not-content">
+  {
+    phases.map((phase) => {
+      const main = lessonsInPhase(phase.number, 'main');
+      const dsa = lessonsInPhase(phase.number, 'dsa');
+      return (
+        <section class="roadmap-phase" aria-labelledby={`phase-${phase.number}`}>
+          <header class="roadmap-phase__header">
+            <h2 id={`phase-${phase.number}`}>
+              <span class="roadmap-phase__number">Phase {phase.number}</span> {phase.title}
+            </h2>
+            <p class="roadmap-phase__weeks">
+              Weeks {phase.weeks[0]}–{phase.weeks[1]} ·{' '}
+              <span data-progress-count={ids([...main, ...dsa])} hidden />
+            </p>
+            <p class="roadmap-phase__goal">{phase.goal}</p>
+          </header>
+          <div class="roadmap-phase__tracks">
+            {[
+              { track: 'main' as const, list: main },
+              { track: 'dsa' as const, list: dsa },
+            ].map(({ track, list }) => (
+              <div class={`roadmap-track roadmap-track--${track}`}>
+                <h3 class="roadmap-track__title">
+                  <TrackBadge track={track} />
+                </h3>
+                <ol class="roadmap-track__list">
+                  {list.map((lesson) => (
+                    <li class={`roadmap-lesson roadmap-lesson--${lesson.status}`}>
+                      <div class="roadmap-lesson__head">
+                        {lesson.status === 'published' ? (
+                          <a class="roadmap-lesson__title" href={lessonHref(lesson)}>
+                            {lesson.title}
+                          </a>
+                        ) : (
+                          <span class="roadmap-lesson__title">{lesson.title}</span>
+                        )}
+                        <span class="roadmap-lesson__week">Week {lesson.week}</span>
+                      </div>
+                      <p class="roadmap-lesson__summary">{lesson.summary}</p>
+                      {lesson.track === 'dsa' && lesson.visualizer && (
+                        <p class="roadmap-lesson__extra">Visualizer: {lesson.visualizer}</p>
+                      )}
+                      {lesson.status === 'planned' ? (
+                        <p class="status-label status-label--planned">Planned</p>
+                      ) : (
+                        <p class="status-label" data-progress-id={lesson.id} hidden />
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ))}
+          </div>
+        </section>
+      );
+    })
+  }
+</div>
+
+<script>
+  import '../scripts/progress-markers.ts';
+</script>

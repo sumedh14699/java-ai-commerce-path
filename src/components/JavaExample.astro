@@ -1,0 +1,49 @@
+---
+/**
+ * Show Java from the tested examples/ Maven project. Never paste Java into MDX.
+ *
+ *   <JavaExample file="dsa/slidingwindow/SlidingWindow.java" region="fixed" />
+ *   <JavaExample file="dsa/slidingwindow/SlidingWindowTest.java" test />
+ *
+ * `file` is relative to the dev.commercepath package root in src/main/java
+ * (or src/test/java with `test`). The build fails if the file or region is
+ * missing, so a page can never show code that no longer exists.
+ */
+import { Code } from '@astrojs/starlight/components';
+import { extractRegion, stripMarkers } from '../lib/code-regions.ts';
+import { REPO_URL } from '../data/site.ts';
+
+interface Props {
+  file: string;
+  region?: string;
+  test?: boolean;
+  title?: string;
+  /** Lines or text to highlight, passed to Expressive Code. */
+  mark?: string | string[];
+}
+
+const sources = import.meta.glob<string>('/examples/src/**/*.java', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+});
+
+const { file, region, test = false, title, mark } = Astro.props;
+const root = test ? 'test' : 'main';
+const key = `/examples/src/${root}/java/dev/commercepath/${file}`;
+const source = sources[key];
+if (source === undefined) {
+  throw new Error(`JavaExample: ${key} does not exist. Add it to examples/ first.`);
+}
+const code = region ? extractRegion(source, region) : stripMarkers(source);
+const fileName = file.split('/').pop() ?? file;
+const sourceUrl = `${REPO_URL}/blob/main${key}`;
+---
+
+<figure class="java-example">
+  <Code code={code} lang="java" title={title ?? fileName} mark={mark} />
+  <figcaption>
+    {region ? 'From' : 'Full file:'} <a href={sourceUrl}><code>{`examples/src/${root}/java/.../${file}`}</code></a>
+    {test ? ' (test)' : ''}. It compiles and its tests pass in CI.
+  </figcaption>
+</figure>
