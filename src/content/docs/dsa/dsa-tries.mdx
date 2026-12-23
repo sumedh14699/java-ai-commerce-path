@@ -1,0 +1,182 @@
+---
+title: Tries
+description: A tree of characters where words with the same start share a path. Find every word with a prefix in one step per letter, and build ranked search suggestions.
+lastVerified: 2026-12-24
+---
+
+import Visualizer from '../../../components/visualizers/Visualizer.tsx';
+import JavaExample from '../../../components/JavaExample.astro';
+import PracticeLadder from '../../../components/PracticeLadder.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+
+A **trie**, or prefix tree, stores words as paths from a root. Each edge is one character, so all words that start
+with the same letters share the same path for those letters. "sock" and "socks" share four nodes, and "socks" adds
+one more. Each node also has a flag that says whether a word **ends** there. The flag is needed because reaching a
+node only means some word *passes through* it.
+
+The cost of a lookup depends on the length of what you look up, not on how many words are stored. Finding where
+"so" leads takes two steps, whether the trie holds ten words or ten million. Everything below that node starts with
+"so".
+
+## How to recognise it
+
+- The question says **prefix**, **starts with**, **autocomplete** or **suggestions as you type**.
+- Many words have to be found in one input at once, as in a grid or a long text. Put the words in a trie, so one walk
+  checks all of them together.
+- Words are searched letter by letter, sometimes with a **wildcard** that can match any letter.
+- It asks for the **longest common prefix**, or to replace words with their **shortest root** from a dictionary.
+- The same idea works on bits: a trie over the binary digits of numbers answers "maximum XOR" questions.
+
+## Visualizer
+
+Insert words to see shared prefixes stored once and new nodes made only where no word went before. Or type a prefix
+to see the walk down, then the words below it collected in alphabetical order, up to a limit. A word above a node
+means a word ends there. On the drawing, the left and right arrow keys step, and Home and End jump.
+
+<Visualizer client:visible algorithm="trie" />
+
+What to watch:
+
+- Inserting "socks" after "sock" creates one node and follows four.
+- "sock" has a word above it and "soc" does not, though both are on a path.
+- The search reaches the prefix node in one step per letter, then visits only the nodes it needs to fill the limit.
+
+## Brute force first
+
+Without a trie, check every word:
+
+<JavaExample file="dsa/tries/PrefixSearch.java" region="brute-force" />
+
+Each query compares the prefix with all n words, which is O(n·m) for a prefix of length m. Then it sorts the
+matches. With a large catalogue and a query on every key press, that adds up.
+
+**The better idea.** Store the words in a trie. Walk the prefix one letter at a time, which takes O(m). Every word
+with that prefix is in the subtree below the node you reach, and nothing else is. Walk that subtree depth-first,
+visiting children in letter order, and stop at the limit:
+
+<JavaExample file="dsa/tries/Trie.java" region="collect" />
+
+**Why it works.** A depth-first walk that visits children in letter order produces words in alphabetical order. A
+word comes out before its own extensions, because its node is visited before the nodes below it, and "sock" sorts
+before "socks". So the first k words found are the first k alphabetically. Stopping there means visiting at most
+the nodes on the paths to those k words, as long as every branch leads to at least one word. That is why `remove`
+below cuts off branches that no word uses any more.
+
+**A simpler option for a fixed list.** If the words never change, sort them once. All words with a given prefix then
+sit together in one block, and binary search finds where the block starts, as in <LessonLink id="dsa-binary-search" />:
+
+<JavaExample file="dsa/tries/PrefixSearch.java" region="sorted" />
+
+That is O(m log n) per query, with no extra nodes at all. A trie earns its memory when words are added and removed
+often, when one walk must check many words at once, or when each node holds extra data, such as a count or the best
+suggestions below it.
+
+## Java template
+
+The node. `TreeMap` keeps the children in letter order:
+
+<JavaExample file="dsa/tries/Trie.java" region="node" />
+
+**Insert.** Follow existing children and create missing ones. `passing` counts the words through each node, which
+answers "how many words start with this?" in O(m):
+
+<JavaExample file="dsa/tries/Trie.java" region="insert" />
+
+**Look up.** The same walk serves three questions. Only `contains` checks the end-of-word flag:
+
+<JavaExample file="dsa/tries/Trie.java" region="lookup" />
+
+**Remove, and prune.** Walk down, lowering each count. When a count reaches zero, no other word uses that branch, so
+cut it off:
+
+<JavaExample file="dsa/tries/Trie.java" region="remove" />
+
+The tests cover the empty trie, one word, duplicates, the empty word, removing a word that is a prefix of another,
+300 random rounds checked against both the brute force and the sorted array, and 100,000 words.
+
+## Complexity
+
+m is the length of the word or prefix, k the limit, and L the length of the longest word.
+
+| Operation | Time | Space |
+|---|---|---|
+| Insert, contains, startsWith, count with a prefix | O(m) | O(m) new nodes for insert, at most |
+| Up to k words with a prefix | O(m + k·L) node visits | O(k·L) for the answer |
+| Remove, with pruning | O(m) | |
+| The whole trie | | One node per distinct prefix: at most the total number of letters |
+| Brute force, per query | O(n·m), plus sorting the matches | O(matches) |
+| Sorted array, per query | O(m log n) to find the block, then O(k) | No extra space |
+
+Each step down is one child lookup. With `TreeMap` children, that is O(log σ), where σ is the number of different
+characters. A `HashMap` is O(1) on average, and an array of 26 is O(1) for lowercase English only.
+
+## Practice ladder
+
+<PracticeLadder pattern="dsa-tries" />
+
+## Common mistakes
+
+- **Treating "the path exists" as "the word exists".** "soc" is on the path to "sock", but it is not a word. Check
+  the end-of-word flag.
+- **Counting a duplicate twice.** Inserting a word that is already there must not raise the counts again. Check first,
+  as `insert` does.
+- **Removing without pruning.** Unset the flag but leave the nodes, and the trie fills with branches that lead to no
+  word. They waste memory, and every prefix search walks through them.
+- **Children in a `HashMap` when order matters.** Its iteration order is not alphabetical. Use a `TreeMap`, or sort
+  the keys as you walk.
+- **An array of 26 for real product text.** Product names have digits, spaces, hyphens and accented letters. An array
+  indexed by `c - 'a'` breaks on all of them. Use a map, or normalise first.
+- **Normalising with the default locale.** `toLowerCase()` uses the default locale. Its documentation warns that
+  `"TITLE".toLowerCase()` in a Turkish locale returns "tıtle", with a dotless ı. For keys, use
+  `toLowerCase(Locale.ROOT)`.
+
+## Engineering use
+
+**Search box suggestions.** As a shopper types "so", the search box should suggest the most searched terms that start
+with it: "socks", "soap", "solar lamp". Alphabetical order is not good enough. The ranking comes from how often each
+term is searched.
+
+Walking the whole subtree below "so" and ranking everything there is too slow when the prefix is short and the
+catalogue is large. Instead, every node keeps its own list of the k best terms below it. A lookup is then one step
+per typed letter, and the answer is already waiting at the node:
+
+<JavaExample file="dsa/tries/Autocomplete.java" region="model" />
+
+<JavaExample file="dsa/tries/Autocomplete.java" region="record" />
+
+<JavaExample file="dsa/tries/Autocomplete.java" region="suggest" />
+
+<JavaExample file="dsa/tries/AutocompleteTest.java" region="usage" test />
+
+Design notes:
+
+- **Reads are cheap; writes and memory pay for it.** Each node holds up to k suggestions, and recording a search
+  updates every node on the term's path. Search boxes are read far more often than terms change, so that trade
+  usually suits them.
+- **This only works while counts go up.** When a count rises, `record` refreshes every list the term belongs to. If
+  counts could fall, as with a "trending" score that fades, a term pushed out of a list could deserve to come back,
+  and nothing would put it back. Then rebuild from scratch on a schedule instead. The test checks the lists against
+  a full scan after 20,000 random updates.
+- **Normalise once, in one place.** "  Soap " and "soap" are the same search. The same rule must apply when
+  recording and when suggesting.
+- **Search engines have this built in.** The [Elasticsearch
+  documentation](https://www.elastic.co/docs/reference/elasticsearch/rest-apis/search-suggesters) says its
+  "completion suggester provides auto-complete/search-as-you-type functionality", using data structures that are
+  "stored in-memory". The [OpenSearch
+  documentation](https://docs.opensearch.org/latest/search-plugins/searching-data/autocomplete/) says its completion
+  suggester builds the suggestions "into a finite-state transducer (FST)". An FST is a compact relative of the trie
+  that can share common endings as well as common beginnings. If the shop already runs one of these engines, use its
+  suggester. A trie of your own suits a small, in-process list.
+
+## Self-check
+
+Explain it aloud in 60 seconds, without notes:
+
+1. What one trie node holds, and why it needs an end-of-word flag.
+2. Why a prefix lookup costs O(m), whatever the number of words.
+3. Why a depth-first walk with children in letter order gives words in alphabetical order.
+4. When a sorted array with binary search is the better choice.
+5. How the autocomplete keeps a lookup at one step per letter, and why it breaks if counts can fall.
+
+Then press the Suggest for "so" preset and say which three words come back, and which nodes are never visited,
+before you press Play.

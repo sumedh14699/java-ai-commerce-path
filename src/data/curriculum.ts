@@ -445,7 +445,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'Category hierarchy',
   },
   {
-    id: 'dsa-tries', track: 'dsa', phase: 3, week: 8, hours: 3, status: PLANNED,
+    id: 'dsa-tries', track: 'dsa', phase: 3, week: 8, hours: 3, status: P,
     title: 'Tries',
     summary: 'A tree of characters for fast prefix lookups.',
     prerequisites: ['dsa-trees'],
