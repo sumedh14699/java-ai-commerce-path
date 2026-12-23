@@ -1,6 +1,7 @@
 package dev.commercepath.dsa.backtracking;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -46,6 +47,13 @@ class BacktrackingTest {
     void findsCombinationsThatReuseCandidates() {
         assertThat(Backtracking.combinationSum(new int[] {5, 3, 4}, 8)).containsExactly(List.of(3, 5), List.of(4, 4));
         assertThat(Backtracking.combinationSum(new int[] {4, 6}, 3)).isEmpty();
+    }
+
+    @Test
+    void rejectsCandidatesThatNeverShrinkTheTarget() {
+        // A 0 could be added forever without changing what is left.
+        assertThatIllegalArgumentException().isThrownBy(() -> Backtracking.combinationSum(new int[] {0, 2}, 4));
+        assertThatIllegalArgumentException().isThrownBy(() -> Backtracking.combinationSum(new int[] {-1, 3}, 2));
     }
 
     @Test

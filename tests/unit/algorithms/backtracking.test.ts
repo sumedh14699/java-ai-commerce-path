@@ -26,7 +26,9 @@ describe('subsets', () => {
   it('lists subsets in take-then-skip order', () => {
     const trace = traceSubsets([1, 2, 3]);
     expect(trace.result).toEqual(['{1, 2, 3}', '{1, 2}', '{1, 3}', '{1}', '{2, 3}', '{2}', '{3}', '{}']);
-    expect(trace.steps).toHaveLength(15 + 1); // one step per node of the full tree, then a summary
+    // One step per node of the full tree, one undo after each "take" branch, then a summary.
+    expect(trace.steps).toHaveLength(15 + 7 + 1);
+    expect(trace.steps.filter((s) => s.line === 3)).toHaveLength(7);
     expectWellFormed(trace, code('subsets'));
   });
 
@@ -41,8 +43,9 @@ describe('permutations', () => {
   it('lists orderings in order', () => {
     const trace = tracePermutations([1, 2, 3]);
     expect(trace.result).toEqual(['[1, 2, 3]', '[1, 3, 2]', '[2, 1, 3]', '[2, 3, 1]', '[3, 1, 2]', '[3, 2, 1]']);
-    // An undo comes before every choice that is not a node's first child: [1, 3], [2], [2, 3], [3] and [3, 2].
-    expect(trace.steps.filter((s) => s.text.startsWith('Undo'))).toHaveLength(5);
+    // Every node but the root is undone once its branch is finished: 3 + 6 + 6 undos.
+    expect(trace.steps.filter((s) => s.line === 5)).toHaveLength(15);
+    expect(trace.steps[4]?.text).toBe('Back from [1, 2, 3]. Undo: remove 3 and mark it unused, so the path is [1, 2] again.');
     expectWellFormed(trace, code('permutations'));
   });
 
@@ -55,7 +58,7 @@ describe('permutations', () => {
 describe('bundle', () => {
   const SLOTS = [[40, 60], [25, 10], [15, 30]];
 
-  it('finds bundles within budget, cheapest choices first', () => {
+  it('finds bundles within budget, in search order', () => {
     const trace = traceBundle(SLOTS, 90);
     expect(trace.result).toEqual(['A1+B2+C1=65', 'A1+B2+C2=80', 'A1+B1+C1=80', 'A2+B2+C1=85']);
     expectWellFormed(trace, code('bundle'));
@@ -79,6 +82,36 @@ describe('bundle', () => {
       expect(trace.result).toEqual(everyBundle(slots, budget));
       if (trial % 40 === 0) expectWellFormed(trace, code('bundle'));
     }
+  });
+});
+
+/** The path panel's cells on each step. */
+const paths = (steps: { panels: Array<{ kind: string; title: string; cells?: Array<{ value: string }> }> }[]) =>
+  steps.map((s) => (s.panels.find((p) => p.kind === 'sequence' && p.title.startsWith('Path'))?.cells ?? []).map((c) => c.value));
+
+describe('undo', () => {
+  it('changes the path by at most one choice per step, and ends with every choice undone', () => {
+    const traces = [traceSubsets([1, 2, 3]), tracePermutations([1, 2, 3]), traceBundle([[40, 60], [25, 10], [15, 30]], 90), traceBundle([[40, 60], [25, 10], [15, 30]], 70)];
+    for (const trace of traces) {
+      const all = paths(trace.steps);
+      for (let i = 1; i < all.length - 1; i++) {
+        const before = all[i - 1] ?? [];
+        const after = all[i] ?? [];
+        const shorter = before.length <= after.length ? before : after;
+        const longer = shorter === before ? after : before;
+        expect(longer.length - shorter.length, `step ${i}`).toBeLessThanOrEqual(1);
+        expect(longer.slice(0, shorter.length), `step ${i}: one path must extend the other`).toEqual(shorter);
+      }
+      expect(all.at(-1)).toEqual([]);
+    }
+  });
+
+  it('draws the node the search is back at as the active one', () => {
+    const trace = tracePermutations([1, 2]);
+    const undo = trace.steps.find((s) => s.line === 5);
+    const nodes = undo?.panels.find((p) => p.kind === 'nodes');
+    if (nodes?.kind !== 'nodes') throw new Error('no tree panel');
+    expect(nodes.nodes.filter((n) => n.state === 'active').map((n) => n.label)).toEqual(['1']);
   });
 });
 

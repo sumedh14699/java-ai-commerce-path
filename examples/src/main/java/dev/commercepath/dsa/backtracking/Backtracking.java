@@ -82,6 +82,11 @@ public final class Backtracking {
     // region combination-sum
     /** Combinations of candidates (each usable many times) that add up to target. */
     public static List<List<Integer>> combinationSum(int[] candidates, int target) {
+        for (int c : candidates) {
+            if (c <= 0) {
+                throw new IllegalArgumentException("candidates must be positive, or the search never ends: " + c);
+            }
+        }
         int[] sorted = candidates.clone();
         Arrays.sort(sorted);                            // sorted, so one value too big means all later ones are
         List<List<Integer>> out = new ArrayList<>();

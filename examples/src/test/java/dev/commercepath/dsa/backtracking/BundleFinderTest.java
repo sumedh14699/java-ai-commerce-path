@@ -21,7 +21,7 @@ class BundleFinderTest {
         List.of(new Product("CHARGER-65W", 2_499_00), new Product("CHARGER-20W", 999_00)));
 
     @Test
-    void findsBundlesWithinBudgetCheapestChoicesFirst() {
+    void findsBundlesWithinBudgetInSearchOrder() {
         Result result = BundleFinder.within(SLOTS, 13_000_00, 10);
         assertThat(result.bundles()).extracting(Bundle::totalPaise)
             .containsExactly(11_297_00L, 12_797_00L, 12_297_00L);

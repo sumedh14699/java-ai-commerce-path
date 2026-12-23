@@ -39,7 +39,8 @@ Home and End jump.
 What to watch:
 
 - In subsets, the left branch at each level takes the value and the right branch skips it. Every leaf is one subset.
-- Before each new branch, the path loses the last choice. That is the undo.
+- When a branch is finished, the search steps back to the node above it, and the path loses its last choice. That
+  step is the undo. The path never changes by more than one choice per step.
 - In bundles, each node shows the total so far, with the option's name above it. A dashed outline marks a pruned
   branch: even the cheapest way to finish would break the budget. The options in each slot are sorted by price, so
   every later option in that slot is skipped too.
@@ -61,8 +62,8 @@ price, no later option in the slot fits either, so the loop can `break`.
 
 **Why it works.** A pruned node has only invalid bundles below it, because the cheapest finish is a true lower bound
 on every finish. So pruning never drops a valid answer. In the worst case, such as a budget so large that everything
-fits, nothing can be pruned and the cost is the same as brute force. But for the budgets shoppers really set, most of
-the tree is never visited. The test with 8 slots of 6 options checks the answer against all 1,679,616 combinations,
+fits, nothing can be pruned and the cost is the same as brute force. With a tight budget, most of the tree is never
+visited. The test with 8 slots of 6 options checks the answer against all 1,679,616 combinations,
 and requires the search to try fewer than a tenth of the partial bundles.
 
 ## Java template
@@ -141,8 +142,11 @@ Design notes:
   pruning with it would drop bundles that do fit. The bound must use the lowest price each item could end up at.
 - **Prices come from the pricing service.** The search adds up prices it was given. It must not make them up or
   trust them from a client. <LessonLink id="commerce-pricing" /> covers price lists and promotions.
-- **Cap the results.** A shopper wants a short list, cheapest choices first, not every combination. The `limit` stops
-  the whole search as soon as it is reached, at every level.
+- **Cap the results, and know what the cap returns.** The `limit` stops the whole search as soon as it is reached, at
+  every level. It returns the first bundles found in search order, not the cheapest ones: the usage test finds ₹12,797
+  before ₹12,297. Trying the cheapest option first in each slot only makes early bundles cheap in that slot. To show
+  the N cheapest bundles, search without a limit and keep the best N in a heap (see <LessonLink id="dsa-heap" />), or
+  rank them afterwards.
 - **Make the order stable.** Equal prices are ordered by SKU, so the same request always gives the same bundles, which
   matters for caching and for tests.
 - **Know when not to do this.** Shops with a fixed set of bundles should define them ahead of time. Searching live is
