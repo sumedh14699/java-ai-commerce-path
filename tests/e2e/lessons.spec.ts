@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { lessonPath, lessons } from '../../src/data/curriculum.ts';
 import { problemsForPattern } from '../../src/data/problems.ts';
+import { registry } from '../../src/lib/algorithms/registry.ts';
 import { clearProgress } from './helpers.ts';
 
 /** The main user flows on lesson pages: visualizer, quiz, practice ladder and progress. */
@@ -163,3 +165,49 @@ test('Java on the page links to its tested source file', async ({ page }) => {
   ).toHaveCount(1);
   await expect(page.locator('.expressive-code').first()).toBeVisible();
 });
+
+/**
+ * Every published DSA lesson: each preset runs in the page, steps to the end
+ * and back to the start, and finishes with the same answer the pure step
+ * function gives in Node.
+ */
+for (const lesson of lessons.filter((l) => l.track === 'dsa' && l.status === 'published')) {
+  test(`${lesson.id}: every visualizer preset steps to the end and back`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'one viewport is enough; layout is covered by the a11y checks');
+    const source = readFileSync(new URL(`../../src/content/docs${lessonPath(lesson).replace(/\/$/, '')}.mdx`, import.meta.url), 'utf8');
+    const id = /<Visualizer\b[^>]*algorithm="([^"]+)"/.exec(source)?.[1] ?? '';
+    const load = registry[id];
+    if (!load) throw new Error(`${lesson.id}: no algorithm ${id}`);
+    const algo = await load();
+
+    await clearProgress(page);
+    await page.goto(lessonPath(lesson).slice(1));
+    const viz = page.getByTestId('visualizer');
+    await viz.scrollIntoViewIfNeeded();
+    const counter = viz.locator('.viz__counter');
+    await expect(counter).toBeVisible();
+
+    for (const preset of algo.presets) {
+      const parsed = algo.parse({ ...algo.defaults, ...preset.values });
+      if (!parsed.ok) throw new Error(`${preset.label}: ${parsed.error}`);
+      const trace = algo.run(parsed.input);
+      const total = trace.steps.length;
+
+      await viz.getByRole('button', { name: preset.label, exact: true }).click();
+      await expect(counter).toHaveText(`Step 1 of ${total}`);
+      if (total > 1) {
+        await viz.getByRole('button', { name: /^End/ }).click();
+        await expect(counter).toHaveText(`Step ${total} of ${total}`);
+      }
+      // The last step's narration ends with the answer, and it matches the pure function's.
+      await expect(viz.getByTestId('viz-narration')).toContainText(trace.resultText);
+      if (total > 1) {
+        await viz.getByRole('button', { name: 'Step back' }).click();
+        await expect(counter).toHaveText(`Step ${total - 1} of ${total}`);
+        await viz.getByRole('button', { name: /^End/ }).click();
+        await viz.getByRole('button', { name: /^Reset/ }).click();
+        await expect(counter).toHaveText(`Step 1 of ${total}`);
+      }
+    }
+  });
+}
