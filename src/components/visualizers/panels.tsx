@@ -51,12 +51,16 @@ function SequenceView({ panel }: { panel: SequencePanel }) {
   if (n === 0) return <p class="viz-empty">{panel.emptyText ?? '(empty)'}</p>;
 
   if (panel.layout === 'stack') {
+    const topFirst = [...panel.cells].reverse();
+    // A cell just popped is still drawn, struck through, above the stack; the top is the first one left.
+    const top = topFirst.findIndex((cell) => cell.state !== 'removed');
     return (
       <ol class="viz-stack" aria-label={`${panel.title}, top first`}>
-        {[...panel.cells].reverse().map((cell, i) => (
+        {topFirst.map((cell, i) => (
           <li class="viz-cell" data-state={stateOf(cell.state)} key={i}>
             <span class="viz-cell__value">{cell.value}</span>
-            {i === 0 && <span class="viz-stack__top">← top</span>}
+            {cell.note && <span class="viz-cell__note">{cell.note}</span>}
+            {i === top && <span class="viz-stack__top">← top</span>}
             <span class="visually-hidden">{srState(cell.state)}</span>
           </li>
         ))}
@@ -195,7 +199,9 @@ function NodesView({ panel }: { panel: NodesPanel }) {
     <svg
       class="viz-nodes"
       viewBox={`${minX} ${minY} ${width} ${height}`}
-      style={{ maxWidth: `${Math.max(width, 160)}px` }}
+      // Shrink to fit narrow screens, but not below 80%: past that the labels get too small
+      // to read, so the panel scrolls sideways instead.
+      style={{ maxWidth: `${Math.max(width, 160)}px`, minWidth: `${Math.round(Math.max(width, 160) * 0.8)}px` }}
       role="img"
       aria-label={`${panel.title}: ${description}`}
     >
