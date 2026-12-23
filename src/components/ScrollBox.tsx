@@ -12,10 +12,18 @@ interface Props {
   /** Name for a div box, announced when it gets focus. */
   label?: string;
   labelledBy?: string;
+  /**
+   * A CSS selector for the item to keep in view, such as the active cell of a
+   * visualizer panel. After each render, the box scrolls sideways just enough to
+   * show it. Only the box scrolls, never the page.
+   */
+  follow?: string;
   children: ComponentChildren;
 }
 
-export default function ScrollBox({ as = 'div', class: className, label, labelledBy, children }: Props) {
+const FOLLOW_MARGIN = 24;
+
+export default function ScrollBox({ as = 'div', class: className, label, labelledBy, follow, children }: Props) {
   const ref = useRef<HTMLElement>(null);
   const [overflows, setOverflows] = useState(false);
   const measure = () => {
@@ -23,8 +31,22 @@ export default function ScrollBox({ as = 'div', class: className, label, labelle
     if (el) setOverflows(el.scrollWidth > el.clientWidth + 1);
   };
 
+  const keepInView = () => {
+    const el = ref.current;
+    if (!el || !follow || el.scrollWidth <= el.clientWidth + 1) return;
+    const target = el.querySelector(follow);
+    if (!target) return;
+    const box = el.getBoundingClientRect();
+    const item = target.getBoundingClientRect();
+    if (item.left < box.left + FOLLOW_MARGIN) el.scrollLeft -= box.left + FOLLOW_MARGIN - item.left;
+    else if (item.right > box.right - FOLLOW_MARGIN) el.scrollLeft += item.right - (box.right - FOLLOW_MARGIN);
+  };
+
   // Content changes with every visualizer step, so measure after each render.
-  useLayoutEffect(measure);
+  useLayoutEffect(() => {
+    measure();
+    keepInView();
+  });
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === 'undefined') return;

@@ -20,6 +20,8 @@ export type LinkedListInput =
   | { mode: 'lru'; capacity: number; ops: CacheOp[] };
 
 const GAP = 64;
+/** The LRU list draws two arrows between neighbours, so it needs more room. */
+const LRU_GAP = 76;
 const Y = 30;
 const NULL_LEFT = 'null-left';
 const NULL_RIGHT = 'null-right';
@@ -234,9 +236,9 @@ export function traceLru(capacity: number, ops: CacheOp[]): Trace<LruResult> {
       ...keys.map((k, i): GraphNode => {
         const live = evicted ? i - 1 : i;
         const note = k === evicted ? 'evicted' : live === 0 && order.length > 1 ? 'oldest' : live === order.length - 1 && order.length > 1 ? 'newest' : undefined;
-        return node(`k-${k}`, k, (i + 1) * GAP, k === evicted ? 'removed' : k === touched ? 'active' : 'default', note);
+        return node(`k-${k}`, k, (i + 1) * LRU_GAP, k === evicted ? 'removed' : k === touched ? 'active' : 'default', note);
       }),
-      { id: 'tail', label: 'tail', x: (keys.length + 1) * GAP, y: Y, state: 'muted' },
+      { id: 'tail', label: 'tail', x: (keys.length + 1) * LRU_GAP, y: Y, state: 'muted' },
     ];
     const ids = nodes.map((nd) => nd.id);
     const edges: GraphEdge[] = [];

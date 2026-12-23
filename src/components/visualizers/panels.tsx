@@ -179,6 +179,7 @@ function TableView({ panel }: { panel: TablePanel }) {
 }
 
 const NODE_R = 18;
+const PAIR_OFFSET = 5;
 
 function NodesView({ panel }: { panel: NodesPanel }) {
   if (panel.nodes.length === 0) return <p class="viz-empty">(empty)</p>;
@@ -190,6 +191,8 @@ function NodesView({ panel }: { panel: NodesPanel }) {
   const width = Math.max(...xs) - Math.min(...xs) + pad * 2;
   const height = Math.max(...ys) - Math.min(...ys) + pad * 2;
   const byId = new Map(panel.nodes.map((n) => [n.id, n]));
+  // A pair of edges a->b and b->a, as in a doubly linked list, is drawn as two parallel lines.
+  const pairs = new Set(panel.edges.map((e) => `${e.from}->${e.to}`));
   const markerId = `arrow-${panel.title.replace(/\W+/g, '-')}`;
   const description = panel.nodes
     .map((n) => `${n.label}${srState(n.state)}${n.note ? ` ${n.note}` : ''}`)
@@ -219,10 +222,14 @@ function NodesView({ panel }: { panel: NodesPanel }) {
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const len = Math.hypot(dx, dy) || 1;
-        const x1 = a.x + (dx / len) * NODE_R;
-        const y1 = a.y + (dy / len) * NODE_R;
-        const x2 = b.x - (dx / len) * (NODE_R + (panel.directed ? 2 : 0));
-        const y2 = b.y - (dy / len) * (NODE_R + (panel.directed ? 2 : 0));
+        // Each direction of a two-way pair moves to its own side of the centre line.
+        const shift = panel.directed && pairs.has(`${e.to}->${e.from}`) ? PAIR_OFFSET : 0;
+        const ox = (-dy / len) * shift;
+        const oy = (dx / len) * shift;
+        const x1 = a.x + (dx / len) * NODE_R + ox;
+        const y1 = a.y + (dy / len) * NODE_R + oy;
+        const x2 = b.x - (dx / len) * (NODE_R + (panel.directed ? 2 : 0)) + ox;
+        const y2 = b.y - (dy / len) * (NODE_R + (panel.directed ? 2 : 0)) + oy;
         return (
           <g key={i} class="viz-edge" data-state={stateOf(e.state)}>
             <line x1={x1} y1={y1} x2={x2} y2={y2} {...(panel.directed ? { 'marker-end': `url(#${markerId})` } : {})} />
@@ -368,7 +375,7 @@ export function PanelView({ panel }: { panel: Panel }) {
   return (
     <section class={`viz-panel viz-panel--${panel.kind}`}>
       <h3 class="viz-panel__title">{panel.title}</h3>
-      <ScrollBox class="viz-panel__body" label={`${panel.title}, scrolls sideways`}>
+      <ScrollBox class="viz-panel__body" label={`${panel.title}, scrolls sideways`} follow='[data-state="active"]'>
         {body}
       </ScrollBox>
     </section>
