@@ -24,7 +24,7 @@ export default defineConfig({
       lastUpdated: false,
       credits: false,
       tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 3 },
-      customCss: ['./src/styles/theme.css', './src/styles/components.css'],
+      customCss: ['./src/styles/theme.css', './src/styles/components.css', './src/styles/visualizer.css'],
       components: {
         PageTitle: './src/components/overrides/PageTitle.astro',
         Footer: './src/components/overrides/Footer.astro',
