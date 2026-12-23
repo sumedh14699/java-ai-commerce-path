@@ -654,12 +654,15 @@ a.roadmap-lesson__title {
 .problems__filters label {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
   gap: 0.2rem;
   font-size: var(--sl-text-sm);
   font-weight: 600;
   color: var(--sl-color-white);
 }
 .problems__filters select {
+  max-width: 100%;
   min-height: 2.5rem;
   padding: 0.35rem 0.5rem;
   border: 1px solid var(--sl-color-gray-4);
@@ -855,4 +858,63 @@ a.roadmap-lesson__title {
 }
 .hm-arrow {
   color: var(--sl-color-gray-2);
+}
+
+/* ------------------------------------------------------------ revise */
+.revise section + section {
+  margin-top: 2rem;
+}
+.revise h2 {
+  font-size: var(--sl-text-h4);
+  margin-bottom: 0.5rem;
+}
+.revise__announce:empty {
+  display: none;
+}
+.revise__announce {
+  padding: 0.5rem 0.75rem;
+  border-inline-start: 4px solid var(--jacp-done-fg);
+  background: var(--jacp-done-bg);
+  color: var(--jacp-done-fg);
+  border-radius: var(--jacp-radius);
+}
+.revise__list,
+.revise__soon,
+.revise__summary {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.revise__item {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-inline-start: 4px solid var(--jacp-due-fg);
+  border-radius: var(--jacp-radius);
+  max-width: var(--jacp-measure);
+}
+.revise__item + .revise__item {
+  margin-top: 0.75rem;
+}
+.revise__item p {
+  margin: 0 0 0.4rem;
+}
+.revise__title {
+  font-weight: 600;
+  font-size: var(--sl-text-lg);
+}
+.revise__detail,
+.revise__when {
+  color: var(--sl-color-gray-2);
+  font-size: var(--sl-text-sm);
+}
+.revise__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.revise__soon li,
+.revise__summary li {
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--sl-color-gray-6);
 }
