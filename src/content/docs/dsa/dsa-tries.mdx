@@ -155,8 +155,8 @@ Design notes:
   usually suits them.
 - **This only works while counts go up.** When a count rises, `record` refreshes every list the term belongs to. If
   counts could fall, as with a "trending" score that fades, a term pushed out of a list could deserve to come back,
-  and nothing would put it back. Then rebuild from scratch on a schedule instead. The test checks the lists against
-  a full scan after 20,000 random updates.
+  and nothing would put it back. Then rebuild from scratch on a schedule instead. Over 20,000 random updates, the test
+  checks the lists against a full scan every 50 updates.
 - **Normalise once, in one place.** "  Soap " and "soap" are the same search. The same rule must apply when
   recording and when suggesting.
 - **Search engines have this built in.** The [Elasticsearch
