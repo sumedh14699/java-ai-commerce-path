@@ -5,6 +5,9 @@
 import type { AnyAlgorithm } from './types.ts';
 
 export const registry: Record<string, () => Promise<AnyAlgorithm>> = {
+  'complexity': () => import('./complexity.ts').then((m) => m.complexity as AnyAlgorithm),
+  'hashing': () => import('./hashing.ts').then((m) => m.hashing as AnyAlgorithm),
+  'two-pointers': () => import('./two-pointers.ts').then((m) => m.twoPointers as AnyAlgorithm),
   'sliding-window': () => import('./sliding-window.ts').then((m) => m.slidingWindow as AnyAlgorithm),
 };
 

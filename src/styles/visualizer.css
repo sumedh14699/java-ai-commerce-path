@@ -673,6 +673,11 @@ td[data-state='removed'] {
 .viz-series[data-index='3'] polyline {
   stroke-dasharray: 10 3 2 3;
 }
+.viz-series[data-index='4'] polyline {
+  stroke-dasharray: 1 5;
+  stroke-linecap: round;
+  stroke-width: 3;
+}
 .viz-series[data-state='active'] polyline {
   stroke: var(--jacp-viz-active);
   stroke-width: 3.5;

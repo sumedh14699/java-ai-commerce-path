@@ -381,7 +381,7 @@ const mainLessons: readonly Lesson[] = [
 /** DSA lessons in study order. */
 const dsaLessons: readonly Lesson[] = [
   {
-    id: 'dsa-complexity', track: 'dsa', phase: 1, week: 1, hours: 3, status: PLANNED,
+    id: 'dsa-complexity', track: 'dsa', phase: 1, week: 1, hours: 3, status: P,
     title: 'Big O and complexity',
     summary: 'Count the work an algorithm does as input grows.',
     prerequisites: [],
@@ -389,7 +389,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'Why a nested loop over cart and catalogue fails',
   },
   {
-    id: 'dsa-arrays-hashing', track: 'dsa', phase: 1, week: 1, hours: 4, status: PLANNED,
+    id: 'dsa-arrays-hashing', track: 'dsa', phase: 1, week: 1, hours: 4, status: P,
     title: 'Arrays and hashing',
     summary: 'Trade memory for speed with hash maps and sets.',
     prerequisites: ['dsa-complexity'],
@@ -397,7 +397,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'SKU lookup and duplicate event detection',
   },
   {
-    id: 'dsa-two-pointers', track: 'dsa', phase: 1, week: 2, hours: 4, status: PLANNED,
+    id: 'dsa-two-pointers', track: 'dsa', phase: 1, week: 2, hours: 4, status: P,
     title: 'Two pointers',
     summary: 'Walk a sorted sequence from both ends, or two sequences at once.',
     prerequisites: ['dsa-arrays-hashing'],

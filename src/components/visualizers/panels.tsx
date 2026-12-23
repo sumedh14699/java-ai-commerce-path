@@ -289,6 +289,21 @@ function ChartView({ panel }: { panel: ChartPanel }) {
   const H = 180;
   const x = (v: number) => (v / panel.xMax) * W;
   const y = (v: number) => H - (Math.min(v, panel.yMax) / panel.yMax) * H;
+  // Series that end close together would print their names on top of each
+  // other, so spread the labels at least LABEL_GAP apart, keeping their order.
+  const LABEL_GAP = 12;
+  const ends = panel.series
+    .map((s) => ({ name: s.name, at: s.points[s.points.length - 1] }))
+    .filter((e): e is { name: string; at: [number, number] } => e.at !== undefined)
+    .map((e) => ({ name: e.name, y: Math.max(y(e.at[1]), 8) }))
+    .sort((a, b) => b.y - a.y);
+  const labelYs = new Map<string, number>();
+  let floor = H + 4;
+  for (const e of ends) {
+    const placed = Math.min(e.y, floor - LABEL_GAP);
+    labelYs.set(e.name, placed);
+    floor = placed;
+  }
   return (
     <figure class="viz-chart">
       <svg viewBox={`-40 -10 ${W + 60} ${H + 40}`} role="img" aria-label={`${panel.title}. ${panel.series.map((s) => s.name).join(', ')}.`}>
@@ -303,19 +318,20 @@ function ChartView({ panel }: { panel: ChartPanel }) {
         {panel.markerX !== undefined && (
           <line x1={x(panel.markerX)} y1={0} x2={x(panel.markerX)} y2={H} class="viz-marker" />
         )}
-        {panel.series.map((s, i) => (
-          <g key={s.name} class="viz-series" data-state={stateOf(s.state)} data-index={i}>
-            <polyline points={s.points.map(([px, py]) => `${x(px)},${y(py)}`).join(' ')} />
-            {(() => {
-              const last = s.points[s.points.length - 1];
-              return last ? (
-                <text x={Math.min(x(last[0]) + 4, W + 4)} y={Math.max(y(last[1]), 8)} class="viz-series__label">
+        {panel.series.map((s, i) => {
+          const last = s.points[s.points.length - 1];
+          const labelY = labelYs.get(s.name);
+          return (
+            <g key={s.name} class="viz-series" data-state={stateOf(s.state)} data-index={i}>
+              <polyline points={s.points.map(([px, py]) => `${x(px)},${y(py)}`).join(' ')} />
+              {last && labelY !== undefined && (
+                <text x={Math.min(x(last[0]) + 4, W + 4)} y={labelY} class="viz-series__label">
                   {s.name}
                 </text>
-              ) : null;
-            })()}
-          </g>
-        ))}
+              )}
+            </g>
+          );
+        })}
       </svg>
     </figure>
   );
