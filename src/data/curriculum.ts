@@ -461,7 +461,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'Best sellers',
   },
   {
-    id: 'dsa-backtracking', track: 'dsa', phase: 3, week: 10, hours: 5, status: PLANNED,
+    id: 'dsa-backtracking', track: 'dsa', phase: 3, week: 10, hours: 5, status: P,
     title: 'Backtracking',
     summary: 'Explore choices depth-first, and undo them when they fail.',
     prerequisites: ['dsa-trees'],
