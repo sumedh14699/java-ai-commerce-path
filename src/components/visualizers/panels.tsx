@@ -3,6 +3,7 @@
  * Every visual state has a non-colour cue (border style, symbol or text),
  * styled in visualizer.css.
  */
+import ScrollBox from '../ScrollBox.tsx';
 import type {
   CellState,
   ChartPanel,
@@ -345,7 +346,9 @@ export function PanelView({ panel }: { panel: Panel }) {
   return (
     <section class={`viz-panel viz-panel--${panel.kind}`}>
       <h3 class="viz-panel__title">{panel.title}</h3>
-      <div class="viz-panel__body">{body}</div>
+      <ScrollBox class="viz-panel__body" label={`${panel.title}, scrolls sideways`}>
+        {body}
+      </ScrollBox>
     </section>
   );
 }

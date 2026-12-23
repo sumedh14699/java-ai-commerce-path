@@ -106,11 +106,13 @@
   font-size: var(--sl-text-body);
 }
 
-/* Wide tables scroll inside their own box instead of stretching the page. */
+/*
+ * Wide tables scroll inside their own box instead of stretching the page.
+ * Starlight already makes the table the scroll box; src/scripts/scroll-boxes.ts
+ * makes it a tab stop while it overflows, so the keyboard can scroll it too.
+ */
 .sl-markdown-content table {
-  display: block;
   max-width: 100%;
-  overflow-x: auto;
 }
 
 /*

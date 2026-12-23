@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import ScrollBox from '../ScrollBox.tsx';
 import { recordQuiz } from '../../lib/progress.ts';
 import { useProgress } from '../progress/useProgress.ts';
 
@@ -61,9 +62,9 @@ export default function QuizIsland({ lessonId, questions }: Props) {
               <fieldset class="quiz__fieldset">
                 <legend class="quiz__question">{q.question}</legend>
                 {q.code && (
-                  <pre class="quiz__code">
+                  <ScrollBox as="pre" class="quiz__code">
                     <code>{q.code}</code>
-                  </pre>
+                  </ScrollBox>
                 )}
                 <div class="quiz__options">
                   {q.options.map((option, optionIndex) => {

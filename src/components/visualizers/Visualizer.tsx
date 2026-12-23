@@ -8,6 +8,7 @@
  * focus. Each step is described in text, announced politely to screen readers.
  * With prefers-reduced-motion, steps change without animation.
  */
+import ScrollBox from '../ScrollBox.tsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { registry } from '../../lib/algorithms/registry.ts';
 import type { AnyAlgorithm, InputValues, Trace } from '../../lib/algorithms/types.ts';
@@ -101,6 +102,8 @@ export default function Visualizer({ algorithm, initial }: Props) {
   };
 
   const onStageKey = (event: KeyboardEvent) => {
+    // Inside a panel that scrolls sideways, let the arrow keys scroll it.
+    if (event.target !== event.currentTarget) return;
     const keys: Record<string, () => void> = {
       ArrowRight: () => go(index + 1),
       ArrowLeft: () => go(index - 1),
@@ -225,10 +228,10 @@ export default function Visualizer({ algorithm, initial }: Props) {
                 >
                   <span aria-hidden="true">{playing ? '⏸' : '▶'}</span> {playing ? 'Pause' : atEnd ? 'Replay' : 'Play'}
                 </button>
-                <button type="button" class="btn" onClick={() => go(index + 1)} disabled={atEnd} aria-label="Step forward">
+                <button type="button" class="btn" onClick={() => go(index + 1)} disabled={atEnd} aria-label="Next step">
                   Next <span aria-hidden="true">▶</span>
                 </button>
-                <button type="button" class="btn" onClick={() => go(last)} disabled={atEnd} aria-label="Jump to the last step">
+                <button type="button" class="btn" onClick={() => go(last)} disabled={atEnd} aria-label="End: jump to the last step">
                   End <span aria-hidden="true">⏭</span>
                 </button>
                 <label class="viz__speed">
@@ -259,6 +262,7 @@ export default function Visualizer({ algorithm, initial }: Props) {
               <div class="viz__body">
                 <div
                   class="viz__stage"
+                  role="group"
                   tabIndex={0}
                   onKeyDown={onStageKey}
                   aria-label="Algorithm state. Use the left and right arrow keys to step, Space to play or pause."
@@ -274,7 +278,7 @@ export default function Visualizer({ algorithm, initial }: Props) {
                     <p class="viz__code-title" id={`${idBase}-code`}>
                       Pseudocode
                     </p>
-                    <ol aria-labelledby={`${idBase}-code`}>
+                    <ScrollBox as="ol" labelledBy={`${idBase}-code`}>
                       {code.map((line, i) => (
                         <li key={i} aria-current={step.line === i ? 'step' : undefined} class={step.line === i ? 'is-current' : ''}>
                           <span class="viz__code-marker" aria-hidden="true">
@@ -283,7 +287,7 @@ export default function Visualizer({ algorithm, initial }: Props) {
                           <code>{line}</code>
                         </li>
                       ))}
-                    </ol>
+                    </ScrollBox>
                   </div>
                 )}
               </div>

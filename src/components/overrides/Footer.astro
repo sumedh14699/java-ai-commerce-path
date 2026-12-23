@@ -1,7 +1,8 @@
 ---
 /**
  * On lesson pages, show the progress controls before Starlight's footer
- * (edit link and previous/next pagination).
+ * (edit link and previous/next pagination). On every page, make wide tables
+ * reachable by keyboard.
  */
 import Default from '@astrojs/starlight/components/Footer.astro';
 import { lessonFromEntryId } from '../../data/curriculum.ts';
@@ -12,3 +13,7 @@ const lesson = lessonFromEntryId(Astro.locals.starlightRoute.entry.id);
 
 {lesson && <LessonProgress client:visible lessonId={lesson.id} title={lesson.title} />}
 <Default />
+
+<script>
+  import '../../scripts/scroll-boxes.ts';
+</script>

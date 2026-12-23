@@ -132,7 +132,12 @@
   gap: 1rem;
   margin-top: 0.75rem;
 }
-@media (min-width: 64rem) {
+/* Side by side only when the player itself is wide; in the usual lesson column
+   the pseudocode sits below the drawing, so neither has to scroll sideways. */
+.viz {
+  container-type: inline-size;
+}
+@container (min-width: 60rem) {
   .viz__body {
     grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
   }
