@@ -1,0 +1,22 @@
+---
+/**
+ * <PracticeLadder pattern="dsa-sliding-window" /> shows the pattern's six
+ * problems (2 easy, 3 medium, 1 hard) from src/data/problems.ts.
+ */
+import { problemsForPattern } from '../data/problems.ts';
+import ProblemList from './progress/ProblemList.tsx';
+
+interface Props {
+  pattern: string;
+}
+
+const { pattern } = Astro.props;
+const list = problemsForPattern(pattern);
+if (list.length === 0) throw new Error(`PracticeLadder: no problems for ${pattern} in problems.ts`);
+---
+
+<p class="ladder-note">
+  Solve them in order. Try each for 25 minutes before opening the hint. Mark a problem solved when you could write it
+  again from scratch; mark it struggled if you needed help. Both bring it back for review.
+</p>
+<ProblemList client:visible problems={list} />

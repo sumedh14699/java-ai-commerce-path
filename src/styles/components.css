@@ -640,3 +640,113 @@ a.roadmap-lesson__title {
 .sl-markdown-content details.qa[open] > summary {
   margin-bottom: 0.5rem;
 }
+
+/* ---------- Practice problems ---------- */
+.ladder-note {
+  max-width: var(--jacp-measure);
+}
+.problems__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  margin-bottom: 0.75rem;
+}
+.problems__filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: var(--sl-text-sm);
+  font-weight: 600;
+  color: var(--sl-color-white);
+}
+.problems__filters select {
+  min-height: 2.5rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: var(--jacp-radius);
+  background: var(--sl-color-black);
+  color: var(--sl-color-white);
+  font: inherit;
+  font-weight: 400;
+}
+.problems__count {
+  margin: 0 0 0.5rem;
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-gray-3);
+}
+.problems__list {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.problem {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-inline-start: 4px solid var(--sl-color-gray-4);
+  border-radius: var(--jacp-radius);
+}
+.problem--easy {
+  border-inline-start-style: solid;
+}
+.problem--medium {
+  border-inline-start-style: double;
+  border-inline-start-width: 5px;
+}
+.problem--hard {
+  border-inline-start-style: dashed;
+}
+.problem__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.75rem;
+  align-items: baseline;
+}
+.problem__title {
+  font-weight: 600;
+}
+.difficulty {
+  font-size: var(--sl-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--sl-color-gray-2);
+  white-space: nowrap;
+}
+.problem__pattern {
+  margin: 0.25rem 0 0;
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-gray-3);
+}
+.problem__hint {
+  margin-top: 0.35rem;
+  font-size: var(--sl-text-sm);
+}
+.problem__hint summary {
+  cursor: pointer;
+  color: var(--sl-color-gray-2);
+  width: max-content;
+}
+.problem__hint p {
+  margin: 0.3rem 0 0;
+  color: var(--sl-color-gray-2);
+}
+.problem__status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.5rem;
+  font-size: var(--sl-text-sm);
+}
+.problem__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.problem__actions .btn {
+  min-height: 2.25rem;
+  padding: 0.3rem 0.7rem;
+}
