@@ -258,8 +258,8 @@ The site guides the learner through building it in a **separate repository**. Do
 
 Finish and verify each phase before starting the next.
 
-- [ ] **A. Foundation:** scaffold, theme, curriculum data, roadmap page, CI, live deployment
-- [ ] **B. First complete slice:** `java-collections` and `dsa-sliding-window` in full, including visualizer, tested Java, quiz and progress
+- [x] **A. Foundation:** scaffold, theme, curriculum data, roadmap page, CI, live deployment
+- [x] **B. First complete slice:** `java-collections` and `dsa-sliding-window` in full, including visualizer, tested Java, quiz and progress
 - [ ] **C. Learning system:** home page, revision, practice list, search, export and import
 - [ ] **D. DSA track:** remaining patterns, in curriculum order
 - [ ] **E. Phases 1 to 3 content**, then the fast path
