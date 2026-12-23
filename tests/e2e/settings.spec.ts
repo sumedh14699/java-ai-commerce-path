@@ -23,7 +23,7 @@ const backup = {
 test('exports progress as a JSON file', async ({ page }) => {
   await seedProgress(page, backup);
   await page.goto('settings/');
-  await expect(page.getByText('This browser holds 1 finished lessons')).toBeVisible();
+  await expect(page.getByText('This browser holds 1 finished lesson,')).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export progress as JSON' }).click();
   const file = await download;
@@ -59,7 +59,7 @@ test('reset needs confirmation, then clears progress', async ({ page }) => {
   await page.goto('settings/');
   await page.getByRole('button', { name: 'Reset all progress…' }).click();
   await page.getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByText('This browser holds 1 finished lessons')).toBeVisible();
+  await expect(page.getByText('This browser holds 1 finished lesson,')).toBeVisible();
   await page.getByRole('button', { name: 'Reset all progress…' }).click();
   await page.getByRole('button', { name: 'Yes, delete my progress' }).click();
   await expect(page.getByText('This browser holds 0 finished lessons')).toBeVisible();

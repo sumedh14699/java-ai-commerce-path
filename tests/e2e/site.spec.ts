@@ -60,13 +60,21 @@ test('search is available', async ({ page }, testInfo) => {
   await expect(open).toBeEnabled();
   await open.click();
   const input = page.locator('dialog .pagefind-ui__search-input');
-  await input.fill('fast path');
-  await expect(page.locator('dialog .pagefind-ui__result-link').first()).toBeVisible({ timeout: 10_000 });
+  const results = page.locator('dialog .pagefind-ui__result-link');
+
+  // Words from inside lesson bodies, not just titles, find the lesson, under the base path.
+  for (const [query, path] of [
+    ['removeEldestEntry', '/java-ai-commerce-path/learn/java-collections/'],
+    ['sliding window log', '/java-ai-commerce-path/dsa/dsa-sliding-window/'],
+  ] as const) {
+    await input.fill(query);
+    await expect(results.and(page.locator(`[href^="${path}"]`)).first()).toBeVisible({ timeout: 10_000 });
+  }
 });
 
 test('sitemap lists the expected pages', () => {
   const pages = allPages();
-  for (const path of ['', 'roadmap/', 'fast-path/', 'dsa/', 'settings/']) expect(pages).toContain(path);
+  for (const path of ['', 'roadmap/', 'fast-path/', 'dsa/', 'practice/', 'revise/', 'settings/']) expect(pages).toContain(path);
   for (const lesson of lessons.filter((l) => l.status === 'published')) {
     expect(pages).toContain(lesson.track === 'main' ? `learn/${lesson.id}/` : `dsa/${lesson.id}/`);
   }
