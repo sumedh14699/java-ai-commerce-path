@@ -1,0 +1,155 @@
+---
+title: Two pointers
+description: Walk a sorted sequence from both ends, or two sequences at once, to replace an O(n²) search with one pass.
+---
+
+import Visualizer from '../../../components/visualizers/Visualizer.tsx';
+import JavaExample from '../../../components/JavaExample.astro';
+import PracticeLadder from '../../../components/PracticeLadder.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+
+Two pointers are two indices that move through the input, each step moving at least one of them. Since a pointer
+never moves back, the total work is O(n). The pattern needs a reason why a pointer can move safely, and that reason
+is almost always order: in sorted input, comparing two values tells you which side cannot hold the answer.
+
+There are three common shapes:
+
+- **Opposite ends**, moving inwards: pair sums, palindromes, the widest container.
+- **Same direction**, one fast and one slow: removing items in place, or a read pointer and a write pointer.
+- **Two sequences**, one pointer in each: merging, intersecting or comparing two sorted lists.
+
+The <LessonLink id="dsa-sliding-window" /> pattern later is a same-direction version where the two pointers mark the
+edges of a range.
+
+## How to recognise it
+
+- The input is **sorted**, or sorting it does not lose anything the answer needs.
+- The problem asks for a **pair** or a triple with some sum or property.
+- It says **in place** or **O(1) extra space**: a hash map is ruled out.
+- It compares the **two ends** of something: a palindrome, a container, "reverse".
+- There are **two sorted inputs** to merge, intersect or compare.
+
+If the input is unsorted and you must return the original indices, sorting loses them. Use a hash map instead, as in
+<LessonLink id="dsa-arrays-hashing" />.
+
+## Visualizer
+
+Three problems: a pair with a target sum, removing repeats in place, and merging two sorted price lists. Values must
+be sorted; the visualizer refuses unsorted input instead of giving a wrong answer, as the Java code does. On the
+drawing, the left and right arrow keys step, and Home and End jump.
+
+<Visualizer client:visible algorithm="two-pointers" />
+
+What to watch:
+
+- In the pair sum, every step rules out one value for good. Struck-through values can never be part of the answer.
+- In the dedupe, `write` stays behind `read` and only moves when a new value appears.
+- In the merge, each step takes exactly one entry, or one from each list when both price the same SKU.
+
+## Brute force first
+
+Find two values that add up to `target`. The brute force tries every pair, and does not need sorted input:
+
+<JavaExample file="dsa/twopointers/TwoPointers.java" region="brute-force" />
+
+That is O(n²) time.
+
+**The better idea.** In sorted input, start with the smallest value on the left and the largest on the right. If their
+sum is too small, the left value cannot be in any pair: even the largest partner left is not enough. So drop it and
+move left. If the sum is too big, the right value is too big for every partner left, so move right.
+
+<JavaExample file="dsa/twopointers/TwoPointers.java" region="pair-sum" />
+
+**Why it works.** Each step rules out one value, and the argument above shows it cannot be part of any answer. So if a
+pair exists, the pointers reach it before they meet. There are at most n − 1 steps, so the time is O(n) and the extra
+space is O(1). The sum is computed as a `long`, because two large `int` values can overflow.
+
+If the input is not already sorted, sorting first costs O(n log n). That still beats O(n²), and uses less memory than
+a hash map.
+
+## Java template
+
+**Same direction: read and write.** Remove repeats from a sorted array without a second array. `read` visits every
+value; `write` marks where the next distinct value goes:
+
+<JavaExample file="dsa/twopointers/TwoPointers.java" region="dedupe" />
+
+The same shape removes items that match a condition, or moves all zeros to the end: copy what you keep to `write`,
+skip the rest.
+
+**Two sequences.** Merge two sorted lists by stepping through both. Each step takes the smaller head, so the output is
+sorted too. This is the merge step of merge sort, and it is the engineering use below.
+
+The general shape for opposite ends:
+
+```text
+left = 0; right = n - 1
+while left < right:
+    look at items[left] and items[right]
+    if this pair answers the question: return it
+    move the pointer whose item can be ruled out
+```
+
+The tests cover empty input, one element, duplicates, negative values, overflow, a million-element input, and random
+input checked against the brute force.
+
+## Complexity
+
+| Method | Time | Space |
+|---|---|---|
+| Pair sum, brute force | O(n²) | O(1) |
+| Pair sum, two pointers on sorted input | O(n) | O(1) |
+| Sort first, then two pointers | O(n log n) | What the sort needs: O(log n) for an `int[]`, up to O(n) for objects |
+| Remove repeats in place | O(n) | O(1) |
+| Merge two sorted lists of sizes a and b | O(a + b) | O(a + b) for the output |
+
+The reason is the same each time: every step moves a pointer forward (or inward), and no pointer moves back.
+
+## Practice ladder
+
+<PracticeLadder pattern="dsa-two-pointers" />
+
+## Common mistakes
+
+- **Using it on unsorted input.** The "move the smaller side" argument only holds when the values are sorted. On
+  unsorted input it returns wrong answers without any error. Check, or sort first.
+- **`left <= right` instead of `left < right`.** With `<=`, a single value can pair with itself.
+- **Moving the wrong pointer.** Ask which value is ruled out, and move that one. In "container with most water", it is
+  the shorter wall.
+- **Skipping duplicates incorrectly.** In 3Sum, skip repeated values only after using one of them, or you lose valid
+  triples.
+- **Forgetting the leftovers in a merge.** When one list runs out, the rest of the other still has to be copied.
+- **Overflow** in `values[left] + values[right]`. Add as `long`.
+
+## Engineering use
+
+**Merging two sorted price lists.** Two systems export prices sorted by SKU: the base price list and a promotion
+list. The checkout needs one list with the lower price for each SKU. Loading both into a map works, but when the
+inputs are already sorted, two pointers do it in one pass with no extra lookups, and the output stays sorted.
+
+<JavaExample file="dsa/twopointers/PriceListMerger.java" region="merge" />
+
+Design notes:
+
+- **Check the order first.** On unsorted input the merge silently produces a wrong list, so `PriceListMerger` checks
+  that each list is in strictly increasing SKU order before merging. The check is O(n) and turns a silent pricing bug
+  into an error.
+- **It streams.** Because it only looks at the current head of each list, the same loop works on two files or two
+  database cursors too large for memory, reading one row at a time. Sorted file and table merges in batch jobs and in
+  databases use this idea. A hash map would need one whole list in memory.
+- **Business rules decide ties.** Here the base price wins a tie and the lower price always wins. Real promotions also
+  have dates, customer groups and stacking rules, covered in <LessonLink id="commerce-pricing" />.
+- **Compare SKUs the same way the export sorted them.** `String.compareTo` compares UTF-16 code units, so `"SKU-10"`
+  comes before `"SKU-9"`. If one system sorts case-insensitively or by number, the merge breaks. Agree on one order.
+
+## Self-check
+
+Explain it aloud in 60 seconds, without notes:
+
+1. The three shapes of two pointers, with one problem for each.
+2. Why sorted input lets you move a pointer in the pair-sum problem without missing an answer.
+3. Why the time is O(n) even though there are two pointers.
+4. When to choose a hash map instead, and what each choice costs in time and memory.
+5. Why the price list merge checks the order of its input, and why it can work on files too big for memory.
+
+Then pick the dedupe preset, change the values, and say where `write` will be after each step before you press Next.
