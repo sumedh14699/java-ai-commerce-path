@@ -34,12 +34,21 @@ function checkPanel(panel: Panel, step: number): void {
       expect(s.to, `${where} span`).toBeLessThan(panel.cells.length);
     }
   } else if (panel.kind === 'nodes') {
+    // Collected in plain code and asserted once: random tests check thousands of panels.
+    const problems: string[] = [];
     const ids = new Set(panel.nodes.map((n) => n.id));
-    expect(ids.size, `${where} unique node ids`).toBe(panel.nodes.length);
-    for (const e of panel.edges) {
-      expect(ids.has(e.from) && ids.has(e.to), `${where} edge ${e.from}->${e.to}`).toBe(true);
+    if (ids.size !== panel.nodes.length) problems.push('duplicate node ids');
+    for (const e of panel.edges) if (!ids.has(e.from) || !ids.has(e.to)) problems.push(`edge ${e.from}->${e.to} to a missing node`);
+    for (const n of panel.nodes) if (!Number.isFinite(n.x) || !Number.isFinite(n.y)) problems.push(`node ${n.id} has no position`);
+    // Circles have radius 18: centres closer than 40 would touch.
+    for (let a = 0; a < panel.nodes.length; a++) {
+      for (let b = a + 1; b < panel.nodes.length; b++) {
+        const p = panel.nodes[a];
+        const q = panel.nodes[b];
+        if (p && q && Math.hypot(p.x - q.x, p.y - q.y) < 40) problems.push(`nodes ${p.id} and ${q.id} overlap`);
+      }
     }
-    for (const n of panel.nodes) expect(Number.isFinite(n.x) && Number.isFinite(n.y), `${where} node ${n.id}`).toBe(true);
+    expect(problems, where).toEqual([]);
   } else if (panel.kind === 'table') {
     for (const row of panel.rows) expect(row.cells.length, `${where} row ${row.header}`).toBe(panel.columns.length);
   } else if (panel.kind === 'timeline') {

@@ -568,6 +568,10 @@ td[data-state='removed'] {
   font-size: 11px;
   text-anchor: middle;
   fill: var(--sl-color-gray-2);
+  /* In a tree the note sits where the edge from the parent arrives; the halo keeps it readable. */
+  paint-order: stroke;
+  stroke: var(--sl-color-bg);
+  stroke-width: 4px;
 }
 
 /* Timeline */
