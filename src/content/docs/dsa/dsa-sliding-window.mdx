@@ -1,0 +1,199 @@
+---
+title: Sliding window
+description: Keep a running answer for a contiguous range and update it as elements enter and leave, instead of recomputing every range.
+---
+
+import Visualizer from '../../../components/visualizers/Visualizer.tsx';
+import JavaExample from '../../../components/JavaExample.astro';
+import PracticeLadder from '../../../components/PracticeLadder.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+
+A *window* is a contiguous range of an array or a string, from index `left` to index `right`. The sliding window
+pattern keeps one running answer for the current window, such as a sum, a count or the characters inside it. It
+updates that answer as elements enter on the right and leave on the left. Each element enters once and leaves at most
+once, so a problem that looks like O(n²) becomes O(n).
+
+It builds on <LessonLink id="dsa-two-pointers" />: `left` and `right` are two pointers that only ever move forward.
+
+## How to recognise it
+
+Look for these clues in the problem statement:
+
+- The answer is about a **contiguous** part of the input: a subarray, a substring, a run of days, or the requests in
+  the last minute.
+- It asks for the **longest, shortest, largest or smallest** such range, or for the number of them.
+- There is a size (`k` elements, `t` seconds) or a rule (no repeats, a sum of at least `target`, at most `k` distinct
+  values).
+- Growing the window only ever makes the rule harder to keep, or only ever easier. This one-way change is what lets
+  `left` move forward and never back.
+
+There are two kinds:
+
+| Kind | Window size | Example |
+|---|---|---|
+| Fixed | Always `k` | The best total over 3 consecutive days of orders |
+| Variable | Grows and shrinks | The longest product code with no repeated character |
+
+It is **not** a sliding window when the elements do not have to be next to each other. Choosing any items is a subset
+problem, covered under <LessonLink id="dsa-backtracking" /> and <LessonLink id="dsa-dp-2d" />. It also fails when the
+rule does not change in one direction. "Shortest run with a sum of at least `target`" works with a window only when
+every value is positive. With a negative value, adding an element can lower the sum, so shrinking from the left can
+skip the answer. That version needs prefix sums and a different technique.
+
+## Visualizer
+
+Pick a problem or a preset, edit the input and press Run. Then step through with the buttons. You can also click the
+drawing and use the keyboard: the left and right arrow keys step, Home and End jump to the start and end, and Space
+plays or pauses. The line of pseudocode that runs is marked with ▶.
+
+<Visualizer client:visible algorithm="sliding-window" />
+
+What to watch:
+
+- In the fixed window, every step does exactly two updates: one value enters and one leaves.
+- In the longest run with no repeats, `left` jumps forward past the earlier copy of a character. It never moves back.
+- In the rate limiter, old request times drop off the front of the log before each decision.
+
+## Brute force first
+
+The obvious way to find the best sum of `k` consecutive values is to add up every window from scratch:
+
+<JavaExample file="dsa/slidingwindow/SlidingWindow.java" region="brute-force" />
+
+There are `n - k + 1` windows and each one costs `k` additions, so this is O(n·k). For a year of daily figures and
+`k = 30`, that is about 10,000 additions, which is fine. For a million values and `k = 1,000`, it is about a billion.
+
+**The better idea.** Two neighbouring windows share all but two values. Moving the window one place to the right adds
+the value that enters and subtracts the value that leaves:
+
+```text
+sum of [2..4] = values[2] + values[3] + values[4]
+sum of [3..5] = sum of [2..4] + values[5] - values[2]
+```
+
+So keep the sum, and update it in constant time at each step:
+
+<JavaExample file="dsa/slidingwindow/SlidingWindow.java" region="fixed" />
+
+**Why it works.** After the first loop, `sum` is the sum of the first window. Each later step adds the new right end
+and removes the old left end, so `sum` is always the sum of the window `[right - k + 1, right]`. Every window is
+visited once, so the best of them is the answer.
+
+## Java template
+
+Variable windows come in two shapes. Both move `right` forward one step at a time, and move `left` forward only when
+they have to.
+
+**Grow, and move left when the window breaks the rule.** The longest run with no repeated character. A map remembers
+where each character was last seen. When the new character already appears inside the window, `left` jumps to just
+after that earlier copy.
+
+<JavaExample file="dsa/slidingwindow/SlidingWindow.java" region="variable" />
+
+The check `seen >= left` matters. The map still holds positions from before the window, and those must be ignored.
+The code counts Unicode code points rather than `char` values, so an emoji such as 👟 is one character, not two.
+
+**Grow until valid, then shrink while still valid.** The shortest run with a sum of at least `target`. Once the window
+is valid, record its length and drop values from the left to look for a shorter one.
+
+<JavaExample file="dsa/slidingwindow/SlidingWindow.java" region="shrink" />
+
+The general shape, to adapt to a new problem:
+
+```text
+left = 0
+for right from 0 to n - 1:
+    add item[right] to the window state
+    while the window must shrink:
+        (for "shortest" problems, record the answer here)
+        remove item[left] from the window state
+        left = left + 1
+    (for "longest" problems, record the answer here)
+```
+
+"Must shrink" means "breaks the rule" for longest problems, and "still meets the rule" for shortest ones.
+
+The tests cover empty input, one element, all duplicates, negative values, impossible window sizes and sums too big
+for an `int`. The most useful one compares the fast method with the brute force on a large random input. When you
+write your own solution, keep a slow, obviously correct version and test against it.
+
+<JavaExample file="dsa/slidingwindow/SlidingWindowTest.java" region="random-check" test />
+
+## Complexity
+
+| Method | Time | Space |
+|---|---|---|
+| Brute force, fixed size | O(n·k) | O(1) |
+| Fixed window | O(n) | O(1) |
+| Longest run with no repeats | O(n) expected | O(m), for m distinct characters |
+| Shortest run with a sum of at least `target` | O(n) | O(1) |
+| Rate limiter | O(1) amortised per request | O(limit) per client |
+
+**Why a `while` inside a `for` is still O(n).** `right` moves forward n times. `left` also only moves forward and never
+passes `right`, so over the whole run it moves at most n times in total. The work in the inner loop adds up to n
+overall, not n for each value of `right`. That is at most about 2n steps.
+
+**Why "expected".** `HashMap` lookups and inserts take constant time on average, when the keys' hash codes spread well;
+<LessonLink id="java-collections" /> explains why. If the input is known to be ASCII, an `int[128]` array instead of
+the map gives a strict O(n).
+
+**Why "amortised".** One request to the rate limiter can remove several old times at once. But each time is added
+once and removed at most once, so the average cost per request is constant.
+
+## Practice ladder
+
+<PracticeLadder pattern="dsa-sliding-window" />
+
+## Common mistakes
+
+- **Off by one.** The window `[left, right]` holds `right - left + 1` elements. In the fixed loop the value leaving is
+  at `right - k`, not `right - k + 1`.
+- **Using the shrink template with negative values.** It assumes every value is positive. With a negative value it
+  returns wrong answers without any error. The Java template rejects values below 1 instead.
+- **Trusting stale positions.** In the no-repeats problem, a character last seen before `left` is not in the window.
+  Without `seen >= left`, `left` can jump backwards: for `abba` the answer comes out as 3 instead of 2.
+- **Recording the answer in the wrong place.** For "longest", record after the window is valid again. For "shortest",
+  record inside the shrink loop, while the window is still valid.
+- **Overflow.** Adding many `int` values can pass `Integer.MAX_VALUE`. The templates keep sums in a `long`.
+- **Counting `char` values.** `String.charAt` returns UTF-16 code units, and an emoji takes two of them. Use
+  `codePoints()` when the input is text from users.
+
+## Engineering use
+
+**Rate limiting.** "At most 3 requests in any 5 seconds" is a sliding window over time instead of over array indices.
+The limiter keeps a log of accepted request times, oldest first. Before each decision it removes the times that have
+slid out of the window. It accepts the request only if fewer than `limit` times remain. Choose **Rate limiter** in the
+visualizer above to watch it run.
+
+<JavaExample file="dsa/slidingwindow/SlidingWindowRateLimiter.java" region="limiter" />
+
+What to know before using this in a real service:
+
+- **It is exact, but memory grows with the limit.** This design is called a *sliding window log*. It never lets more
+  than `limit` requests into any window, but it stores up to `limit` timestamps for each client. For 100 requests a
+  minute and a million active clients, that is up to 100 million timestamps. A *sliding window counter* stores two
+  counts per client, this minute's and the last minute's, and estimates the window from them. It trades exactness for
+  memory. A plain *fixed window* counter is simpler still, but it lets through up to twice the limit around the
+  boundary between two windows.
+- **Use a monotonic clock.** Pass `System.nanoTime()`, not `System.currentTimeMillis()`. Wall-clock time can jump
+  backwards when the server's clock is corrected. `nanoTime` values can overflow, so the code compares by subtraction,
+  `now - oldest >= window`, as the `System.nanoTime` documentation advises. A test checks the wrap-around case.
+- **Keep one instance per client key**, such as the API key or user ID. Hold them in a map that evicts idle clients,
+  or memory grows forever.
+- **It limits only one server.** With three instances behind a load balancer, each one allows the full limit. To share
+  one limit, keep the state in a shared store such as Redis. That comes up again in <LessonLink id="spring-caching" />
+  and <LessonLink id="design-cases" />.
+
+The same idea drives rolling metrics, such as orders in the last hour or the error rate over the last five minutes.
+
+## Self-check
+
+Explain the pattern aloud in 60 seconds without notes. Cover:
+
+1. The clues in a problem statement that point to a sliding window.
+2. Why the fixed window is O(n) and the brute force is O(n·k).
+3. Why `left` never moves back, and why that keeps a `while` inside a `for` at O(n).
+4. One case where the pattern fails, negative values with a sum target, and why.
+5. How a sliding window log limits requests, and its two weak points: memory per client, and limiting only one server.
+
+Then open the visualizer, enter your own input, and say what the next step will do before you press Next.

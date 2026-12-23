@@ -57,6 +57,7 @@ class SlidingWindowTest {
             assertThat(SlidingWindow.maxSumOfK(values, 100_000)).isEqualTo(100_000L * Integer.MAX_VALUE);
         }
 
+        // region random-check
         @Test
         void agreesWithBruteForceOnALargeRandomInput() {
             Random random = new Random(42);
@@ -65,6 +66,7 @@ class SlidingWindowTest {
                 assertThat(SlidingWindow.maxSumOfK(values, k)).isEqualTo(SlidingWindow.maxSumOfKBruteForce(values, k));
             }
         }
+        // endregion random-check
     }
 
     @Nested

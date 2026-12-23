@@ -115,7 +115,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: [],
   },
   {
-    id: 'java-collections', track: 'main', phase: 1, week: 1, hours: 5, status: PLANNED,
+    id: 'java-collections', track: 'main', phase: 1, week: 1, hours: 5, status: P,
     title: 'Java collections',
     summary: 'HashMap internals, choosing a collection, and equality pitfalls.',
     prerequisites: [],
@@ -405,7 +405,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'Merging two sorted price lists',
   },
   {
-    id: 'dsa-sliding-window', track: 'dsa', phase: 1, week: 3, hours: 4, status: PLANNED,
+    id: 'dsa-sliding-window', track: 'dsa', phase: 1, week: 3, hours: 4, status: P,
     title: 'Sliding window',
     summary: 'Keep a running answer over a contiguous range instead of recomputing it.',
     prerequisites: ['dsa-two-pointers'],
