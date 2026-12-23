@@ -171,15 +171,18 @@ export function traceSearch(words: string[], prefix: string, limit: number): Tra
   const stored = new Set(words);
   const found: string[] = [];
   const visited = new Set<string>();
-  let current = '';
+  /** How much of the prefix the walk has matched so far. */
+  let matched = '';
+  /** The node being looked at now; undefined on the last step. */
+  let current: string | undefined = '';
   let reached = false;
 
-  const panels = (): Panel[] => [
+  const panels = (finished = false): Panel[] => [
     triePanel(shape, present, stored, (p) => {
       if (found.includes(p)) return 'found';
       if (p === current) return 'active';
       if (visited.has(p)) return 'done';
-      if (prefix.startsWith(p) && p.length <= current.length) return 'window';
+      if (prefix.startsWith(p) && p.length <= matched.length) return 'window';
       if (reached && !p.startsWith(prefix)) return 'muted';
       return 'default';
     }),
@@ -188,14 +191,14 @@ export function traceSearch(words: string[], prefix: string, limit: number): Tra
       title: 'Search',
       vars: [
         { name: 'prefix', value: prefix === '' ? '(empty)' : quote(prefix) },
-        { name: 'matched so far', value: current === '' ? '(root)' : quote(current) },
+        { name: 'matched so far', value: matched === '' ? '(root)' : quote(matched) },
         { name: 'limit', value: String(limit) },
       ],
     },
     {
       kind: 'sequence',
       title: 'Suggestions, in order',
-      cells: found.map((w, i): Cell => ({ value: w, state: i === found.length - 1 ? 'active' : 'found' })),
+      cells: found.map((w, i): Cell => ({ value: w, state: !finished && i === found.length - 1 ? 'active' : 'found' })),
       indices: true,
       emptyText: 'None yet',
     },
@@ -211,12 +214,13 @@ export function traceSearch(words: string[], prefix: string, limit: number): Tra
     const c = prefix[i] ?? '';
     if (!present.has(next)) {
       steps.push({
-        text: `There is no child "${c}" under ${current === '' ? 'the root' : quote(current)}. No word starts with ${quote(next)}, so the answer is empty after ${i + 1} step${i === 0 ? '' : 's'}.`,
+        text: `There is no child "${c}" under ${matched === '' ? 'the root' : quote(matched)}. No word starts with ${quote(next)}, so the answer is empty after ${i + 1} step${i === 0 ? '' : 's'}.`,
         line: 2,
         panels: panels(),
       });
       return { steps, result: [], resultText: `No words start with ${quote(prefix)}.` };
     }
+    matched = next;
     current = next;
     steps.push({ text: `Follow "${c}" to ${quote(next)}.`, line: 2, panels: panels() });
   }
@@ -242,7 +246,7 @@ export function traceSearch(words: string[], prefix: string, limit: number): Tra
     const kids = shape.children.get(p) ?? [];
     for (let k = kids.length - 1; k >= 0; k--) stack.push(kids[k] ?? '');
   }
-  current = '';
+  current = undefined;
   const skipped = shape.prefixes.filter((p) => p.startsWith(prefix) && !visited.has(p)).length;
   const tail =
     found.length < limit
@@ -250,7 +254,7 @@ export function traceSearch(words: string[], prefix: string, limit: number): Tra
       : skipped > 0
         ? `${skipped} node${skipped === 1 ? '' : 's'} below the prefix were never visited.`
         : 'Every node below the prefix was visited.';
-  steps.push({ text: `Suggestions: ${found.length === 0 ? 'none' : found.join(', ')}. ${tail}`, panels: panels() });
+  steps.push({ text: `Suggestions: ${found.length === 0 ? 'none' : found.join(', ')}. ${tail}`, panels: panels(true) });
   return { steps, result: found, resultText: found.length === 0 ? `No words start with ${quote(prefix)}.` : `Suggestions for ${quote(prefix)}: ${found.join(', ')}.` };
 }
 

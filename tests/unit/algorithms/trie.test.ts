@@ -68,6 +68,26 @@ describe('search', () => {
     }
   });
 
+  it('ends with the walked prefix still marked and no node active', () => {
+    for (const [prefix, limit] of [['so', 3], ['sock', 3], ['', 2]] as const) {
+      const last = traceSearch(WORDS, prefix, limit).steps.at(-1);
+      const tree = last?.panels.find((p) => p.kind === 'nodes');
+      const vars = last?.panels.find((p) => p.kind === 'vars');
+      if (tree?.kind !== 'nodes' || vars?.kind !== 'vars') throw new Error('missing panels');
+      expect(tree.nodes.filter((n) => n.state === 'active')).toEqual([]);
+      expect(vars.vars.find((v) => v.name === 'matched so far')?.value).toBe(prefix === '' ? '(root)' : `"${prefix}"`);
+      // Every node on the prefix path is shown as walked, not out of play.
+      for (const n of tree.nodes) if (prefix.startsWith(n.id.slice(2))) expect(n.state === 'muted').toBe(false);
+    }
+  });
+
+  it('shows how much of the prefix is matched while it collects', () => {
+    for (const step of traceSearch(WORDS, 'so', 3).steps.slice(3)) {
+      const vars = step.panels.find((p) => p.kind === 'vars');
+      if (vars?.kind === 'vars') expect(vars.vars.find((v) => v.name === 'matched so far')?.value).toBe('"so"');
+    }
+  });
+
   it('agrees with brute force on random words', () => {
     const rand = seededRandom(59);
     const word = (max: number) => Array.from({ length: 1 + randomInt(rand, max) }, () => 'abc'[randomInt(rand, 3)]).join('');
