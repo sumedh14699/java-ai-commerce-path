@@ -1,0 +1,191 @@
+---
+title: Graphs, BFS, DFS and topological sort
+description: Store a graph as adjacency lists, find fewest steps with breadth-first search, find connected parts with depth-first search, and put dependencies in order with Kahn's algorithm. Grids, multi-source BFS and a service start order.
+lastVerified: 2026-12-24
+---
+
+import Visualizer from '../../../components/visualizers/Visualizer.tsx';
+import JavaExample from '../../../components/JavaExample.astro';
+import PracticeLadder from '../../../components/PracticeLadder.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+
+A **graph** is a set of **nodes** joined by **edges**. In an **undirected** graph an edge works both ways, like a
+road. In a **directed** graph it has a direction, like "the cart service needs the pricing service". A tree is a
+graph with no cycles (see <LessonLink id="dsa-trees" />), and a grid is a graph where each cell is joined to the
+cells beside it.
+
+Most code stores a graph as **adjacency lists**: for each node, the list of nodes its edges lead to. That takes
+memory in proportion to the nodes plus the edges. A grid of n by n cells, by contrast, needs no lists at all: each
+cell's neighbours come from its row and column.
+
+## How to recognise it
+
+- The problem has things and links between them: services and calls, products and "bought together", accounts and
+  transfers, words that differ by one letter.
+- It asks whether something can be **reached**, how many separate **groups** there are, or the **fewest steps** or
+  moves from one place to another, where every step costs the same.
+- It talks about **prerequisites**, **dependencies** or an **order** in which things must happen. That is a
+  topological sort, and a cycle means no order exists.
+- It gives a grid and lets you move up, down, left and right: islands, regions, flood fill, spreading over time.
+- When the steps have different costs, such as distances on roads, plain BFS is not enough. See
+  <LessonLink id="dsa-graphs-advanced" />.
+
+## Visualizer
+
+Pick a search. Breadth-first search spreads out in rings from the start, using a queue. Depth-first search goes as
+deep as it can, using a stack, and here it counts the separate parts of the graph. The topological order mode counts
+the arrows into each node and places a node once nothing it waits for is left. On the drawing, the left and right
+arrow keys step, and Home and End jump.
+
+<Visualizer client:visible algorithm="graphs" />
+
+What to watch:
+
+- In BFS, the queue only ever holds nodes at two distances, d and d + 1. That is why the first time a node is reached
+  is along a shortest path. The solid edges are the ones that found each node.
+- A node is marked the moment it is added to the queue or stack, not when it is taken out. So no node is ever added
+  twice.
+- In "A dependency cycle", the order stops early. The dashed nodes and arrows are the loop, and the faded node waits
+  behind it.
+
+## Brute force first
+
+To find the fewest edges between two nodes, you could try every path that does not repeat a node and keep the
+shortest. It is backtracking (see <LessonLink id="dsa-backtracking" />): choose a neighbour, explore, undo.
+
+<JavaExample file="dsa/graphs/Graphs.java" region="brute-force" />
+
+The number of such paths explodes. In a graph of 12 nodes where every pair is joined, two nodes have 9,864,101
+different paths between them.
+
+**The better idea.** Breadth-first search (**BFS**) visits nodes in order of distance. It starts with the sources at
+distance 0 in a queue. Each node taken from the front adds its unseen neighbours to the back, at one more than its own
+distance. Every node is queued at most once, and every edge is looked at once from each end.
+
+**Why it works.** The queue holds every node at distance d before any node at distance d + 1. So a node is first
+seen from whichever of its neighbours leaves the queue first, and that neighbour is one of the closest. Its distance
+is one more than that, and it is final: seeing the node again later can only be from the same distance or further.
+
+The same loop with a stack instead of a queue is a depth-first search (**DFS**). It no longer finds shortest paths,
+but it reaches exactly the same nodes. That is all that counting connected parts needs.
+
+For an order of dependencies, the brute force is to scan every node again and again for one whose dependencies are
+all placed: up to n scans of the whole graph. **Kahn's algorithm** keeps a count of unplaced dependencies for each
+node instead. Placing a node lowers the counts of the nodes that wait for it, and a count that reaches zero puts that
+node in the queue. Each edge is handled once.
+
+## Java template
+
+**Build adjacency lists.** Every node gets a list, even one with no edges:
+
+<JavaExample file="dsa/graphs/Graphs.java" region="build" />
+
+**BFS from one or more sources.** Starting with several sources at once answers "how far is each node from the
+nearest one?" in a single pass. The `dist` array doubles as the visited mark:
+
+<JavaExample file="dsa/graphs/Graphs.java" region="bfs" />
+
+**Connected components with an explicit stack.** Each node not reached yet starts a new component:
+
+<JavaExample file="dsa/graphs/Graphs.java" region="components" />
+
+**Topological order with Kahn's algorithm.** If the order has fewer nodes than the graph, the rest are on a cycle or
+wait on one:
+
+<JavaExample file="dsa/graphs/Graphs.java" region="topological" />
+
+**Grids.** The neighbours come from four steps, with a bounds check before every read:
+
+<JavaExample file="dsa/graphs/Grids.java" region="neighbours" />
+
+<JavaExample file="dsa/graphs/Grids.java" region="islands" />
+
+**Multi-source BFS on a grid.** Put every source in the queue first, all at distance 0. Then one BFS finds the
+distance to the nearest source for every cell, as when something spreads from several places at once:
+
+<JavaExample file="dsa/graphs/Grids.java" region="multi-source" />
+
+The tests cover empty graphs, one node, self loops, repeated edges and repeated sources. They also check 400 random
+graphs against trying every path, components against reachability, and topological orders against a separate cycle
+check. Two further tests run a chain of 100,000 nodes and a grid of a million land cells. The grid tests turn each
+grid into an explicit graph and compare the answers.
+
+## Complexity
+
+V is the number of nodes and E the number of edges.
+
+| Approach | Time | Space |
+|---|---|---|
+| Fewest edges by trying every path | Exponential: one path at a time | O(V) for the path |
+| BFS | O(V + E): each node queued once, each edge checked once from each end | O(V) for the queue and distances |
+| DFS with a stack | O(V + E) | O(V) |
+| Kahn's topological sort | O(V + E) | O(V) for the counts and the queue |
+| Grid of R rows and C columns | O(R · C): at most 4 edges per cell | O(R · C) for the marks |
+| Adjacency lists | O(V + E) to build; a node's neighbours in O(its degree) | O(V + E) |
+| Adjacency matrix | O(V²) to build; O(V) to list one node's neighbours | O(V²), even when there are few edges |
+
+## Practice ladder
+
+<PracticeLadder pattern="dsa-graphs" />
+
+## Common mistakes
+
+- **Marking a node when it is taken out instead of when it is added.** The node can then be added once for every
+  edge into it. The answer may still be right, but the queue can grow to the number of edges.
+- **No visited mark at all.** In an undirected graph, every edge leads straight back, so the search loops forever.
+- **Adding an undirected edge in one direction only.** Half the graph becomes unreachable.
+- **Forgetting nodes with no edges.** Build a list for every node, and start the component loop from every node.
+- **Recursion on a deep graph.** A recursive DFS goes one call deeper for every step along a path. In a test with
+  this site's JDK and default settings, it handled a chain of 10,000 nodes and threw `StackOverflowError` on 100,000.
+  A long chain or a large grid needs an explicit stack.
+- **DFS for fewest steps.** DFS finds a path, not the shortest one. Use BFS.
+- **BFS when edges have different costs.** BFS counts edges, not their cost. With costs, use Dijkstra's algorithm.
+- **Taking Kahn's output without checking its length.** If it is shorter than the number of nodes, there is a cycle,
+  and the order is not a valid answer.
+- **Changing the input grid to mark visited cells.** It is a common trick in interviews, but it destroys the caller's
+  data. Ask first, or keep a separate `seen` array.
+
+## Engineering use
+
+**Service start order.** In a local stack or a test environment, services need others running first: the cart needs
+pricing and the catalogue, which need the database. Each "needs" is an arrow from the service needed to the service
+that needs it. A topological sort gives a start order, and doing it in waves shows what can start in parallel:
+
+<JavaExample file="dsa/graphs/ServiceStartOrder.java" region="model" />
+
+<JavaExample file="dsa/graphs/ServiceStartOrder.java" region="waves" />
+
+When the needs form a loop, a plan that only says "cycle" is no help. The plan names the loop by following, from any
+service left waiting, a need that is also still waiting. Every waiting service has one, so the walk must come back to
+a service it has already visited:
+
+<JavaExample file="dsa/graphs/ServiceStartOrder.java" region="cycle" />
+
+<JavaExample file="dsa/graphs/ServiceStartOrderTest.java" region="usage" test />
+
+Design notes:
+
+- **Tools do this already.** The [Docker Compose documentation](https://docs.docker.com/compose/how-tos/startup-order/)
+  says that "Compose always starts and stops containers in dependency order". The [Maven reactor](https://maven.apache.org/guides/mini/guide-multiple-modules.html)
+  "sorts all the projects in a way that guarantees any project is built before it is required." Knowing the
+  algorithm helps you read their errors and design your own pipelines.
+- **Started is not ready.** The same Compose page explains that, on startup, Compose waits only until a container is
+  running, not until it is ready, unless you add a health check condition. A start order does not remove the need for
+  timeouts and retries when a service calls another that is still starting. See <LessonLink id="resilience" />.
+- **Reject unknown names.** A typo in a dependency should fail loudly, not quietly start the service early.
+- **Stable output.** Each wave is sorted by name, so the same input always gives the same plan, which keeps tests
+  and logs easy to compare.
+- **The same pattern elsewhere.** Steps in a CI pipeline, tasks in a build, and packages that need other packages
+  installed first are all the same problem: put a directed graph in an order where every arrow points forward.
+
+## Self-check
+
+Explain it aloud in 60 seconds, without notes:
+
+1. Why BFS finds the fewest edges, and why it must mark nodes when they are queued.
+2. What changes if the queue becomes a stack, and what still works.
+3. How Kahn's algorithm finds an order, and how it shows there is a cycle.
+4. Why a recursive DFS can fail on a long chain, and what to use instead.
+5. Why a start order is not enough to make services start reliably.
+
+Then pick "BFS from A and E" and say every node's distance before you press Play.
