@@ -2,7 +2,7 @@
  * The shared visualizer player. States never rely on colour alone:
  *   active  = thick solid border     compare = dashed border
  *   window  = tint + bracket above   found   = double border + ✓
- *   done    = dotted underline       muted   = faded
+ *   done    = dotted underline       muted   = grey text, dotted border
  *   removed = struck through
  */
 
@@ -334,19 +334,26 @@ td[data-state='done'] {
   border-style: dotted;
   text-decoration: underline dotted;
 }
+/* Muted: out of play. Grey text that still meets AA contrast, not opacity, which would fade it below AA. */
 [data-state='muted'].viz-cell,
 td[data-state='muted'] {
-  opacity: 0.45;
   border-style: dotted;
+  background: transparent;
+  color: var(--sl-color-gray-3);
 }
 [data-state='removed'].viz-cell,
 .viz-var[data-state='removed'],
 td[data-state='removed'] {
   border-style: dashed;
   border-color: var(--jacp-due-fg);
+  opacity: 0.85;
+}
+/* Strike the value only, so a note such as a popped frame's result stays readable. */
+[data-state='removed'].viz-cell .viz-cell__value,
+.viz-var[data-state='removed'],
+td[data-state='removed'] {
   text-decoration: line-through;
   text-decoration-thickness: 2px;
-  opacity: 0.85;
 }
 
 /* Sequence: spans above, cells, indices, pointers */
@@ -538,8 +545,13 @@ td[data-state='removed'] {
   stroke-dasharray: 2 3;
   fill: var(--sl-color-gray-6);
 }
-.viz-node[data-state='muted'] {
-  opacity: 0.45;
+.viz-node[data-state='muted'] circle {
+  stroke-dasharray: 1 4;
+  fill: transparent;
+}
+.viz-node[data-state='muted'] .viz-node__label {
+  font-weight: 400;
+  fill: var(--sl-color-gray-3);
 }
 .viz-node[data-state='removed'] circle {
   stroke: var(--jacp-due-fg);
@@ -615,7 +627,9 @@ td[data-state='removed'] {
   background: var(--jacp-viz-found-bg);
 }
 .viz-bar[data-state='muted'] {
-  opacity: 0.45;
+  border-style: dotted;
+  background: transparent;
+  color: var(--sl-color-gray-3);
 }
 .viz-bar[data-state='removed'] {
   border-style: dashed;
