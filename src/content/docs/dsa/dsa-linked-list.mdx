@@ -1,0 +1,173 @@
+---
+title: Linked list
+description: Rewire next links safely. Reverse in place, find the middle with fast and slow pointers, merge with a dummy head, and build an LRU cache.
+---
+
+import Visualizer from '../../../components/visualizers/Visualizer.tsx';
+import JavaExample from '../../../components/JavaExample.astro';
+import PracticeLadder from '../../../components/PracticeLadder.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+
+A linked list is a chain of nodes, each holding a value and a reference to the next node. There is no index: to reach
+the fifth node you walk four links. In exchange, once you hold a node, you can add or remove a neighbour in O(1) by
+changing references. Nothing has to shift along, as it does in an array.
+
+Most linked list problems are about **rewiring those references in the right order**, without losing the part of the
+list you have not reached yet. There are three common shapes:
+
+- **Rewiring**: reverse, reorder, remove a node, reverse in groups.
+- **Fast and slow pointers**: two references moving at different speeds find the middle, a cycle, or the nth node
+  from the end.
+- **Building a list**: merge or partition, starting from a placeholder node called a **dummy head**.
+
+## How to recognise it
+
+- The input is a `ListNode` and the problem says **in place** or **O(1) extra space**.
+- It asks to **reverse**, **reorder** or **rotate** part of a list.
+- It asks for the **middle**, the **nth node from the end**, or whether there is a **cycle**.
+- It needs **O(1) insert and remove** at a known position while keeping an order, as in an LRU cache.
+- The answer's first node might change, which is the hint for a dummy head.
+
+## Visualizer
+
+Three problems: reverse a list in place, find the middle with fast and slow pointers, and run an LRU cache built
+from a hash map and a doubly linked list. Labels above the nodes show where `prev`, `curr`, `next`, `slow` and
+`fast` point. On the drawing, the left and right arrow keys step, and Home and End jump.
+
+<Visualizer client:visible algorithm="linked-list" />
+
+What to watch:
+
+- In the reversal, `next` is saved before `curr`'s link turns round. Without that step, the rest of the list would
+  be unreachable.
+- In the middle search, `fast` reaches the end when `slow` has gone half as far.
+- In the LRU cache, a `get` moves its node to the right end, and an eviction always takes the node next to `head`.
+
+## Brute force first
+
+Reverse a list by copying its values out and building a new list backwards:
+
+<JavaExample file="dsa/linkedlist/LinkedLists.java" region="brute-force" />
+
+That is O(n) time and O(n) extra space, and it creates a second set of nodes. If anything else holds a reference to
+one of the original nodes, it still sees the old order.
+
+**The better idea.** Walk the list once and turn every `next` reference round as you pass it. Three references are
+enough. `prev` is the reversed part, `curr` is the node being changed, and `next` keeps hold of the rest:
+
+<JavaExample file="dsa/linkedlist/LinkedLists.java" region="reverse" />
+
+**Why it works.** Before each step, `prev` heads a correctly reversed list and `curr` heads the untouched rest. The
+step moves exactly one node from the rest to the front of the reversed part, so that stays true. When `curr` is
+`null`, the rest is empty and `prev` heads the whole reversed list. Each node is visited once: O(n) time and O(1)
+extra space.
+
+## Java template
+
+The node class used in these examples:
+
+<JavaExample file="dsa/linkedlist/LinkedLists.java" region="node" />
+
+**Fast and slow pointers.** `fast` moves two nodes for every one that `slow` moves. When `fast` runs out of list,
+`slow` is halfway:
+
+<JavaExample file="dsa/linkedlist/LinkedLists.java" region="middle" />
+
+The same two speeds detect a cycle, a method often called Floyd's algorithm. In a loop, `fast` gains one node per step
+on `slow`, so it must land on `slow` eventually:
+
+<JavaExample file="dsa/linkedlist/LinkedLists.java" region="cycle" />
+
+To find the nth node from the end, give one pointer a head start of n nodes, then move both one at a time until the
+leader reaches the end.
+
+**Merging with a dummy head.** The merged list's first node is not known until the first comparison. A dummy node in
+front of it means every node, the first included, is attached the same way: `tail.next = ...`. The answer is
+`dummy.next`.
+
+<JavaExample file="dsa/linkedlist/LinkedLists.java" region="merge" />
+
+"Reorder List" in the ladder combines all three: find the middle, reverse the second half, then weave the two halves
+together one node from each.
+
+The tests cover the empty list, one node, duplicates, a million-node reversal, even and odd lengths for the middle,
+cycles including a node that points to itself, and random merges checked against sorting.
+
+## Complexity
+
+| Method | Time | Space |
+|---|---|---|
+| Reverse by copying | O(n) | O(n) |
+| Reverse in place | O(n) | O(1) |
+| Middle, cycle check, nth from the end | O(n) | O(1) |
+| Merge two sorted lists of sizes a and b | O(a + b) | O(1): it reuses the nodes |
+| Reach node i | O(i) | O(1) |
+| Insert or remove next to a node you hold | O(1) | O(1) |
+
+The last two rows are the trade-off with arrays: no jumping to an index, but cheap changes in the middle.
+
+## Practice ladder
+
+<PracticeLadder pattern="dsa-linked-list" />
+
+## Common mistakes
+
+- **Losing the rest of the list.** Overwriting `curr.next` before saving it cuts the list in two, and the rest is
+  gone. Save first, then rewire.
+- **Returning the old head.** After a reversal, the old head is the tail. Return `prev`.
+- **Forgetting to cut the old link.** When rearranging, a node that should be last must have `next = null`.
+  Otherwise the list loops, and the next traversal never ends.
+- **Null checks in the wrong order.** `fast != null && fast.next != null` must check `fast` first, or
+  `fast.next` throws `NullPointerException`.
+- **Special-casing the first node.** Code that treats the head differently is where most bugs hide. A dummy head
+  removes the special case.
+- **Indexing a `java.util.LinkedList` in a loop.** It is a doubly linked list, and `get(i)` walks from whichever end
+  is closer. A loop calling `get(i)` for every `i` is O(n²). Use an iterator, or an `ArrayList`. For a queue,
+  `ArrayDeque`'s documentation says it is likely to be faster than `LinkedList`.
+
+## Engineering use
+
+**An LRU cache.** A product service keeps recently viewed products in memory. When the cache is full, it evicts the
+**least recently used** entry. Two operations must both be O(1): find an entry by key, and move an entry to the
+"most recent" end. A hash map does the first. A doubly linked list does the second, because a node can unlink itself
+when it knows both neighbours.
+
+<JavaExample file="dsa/linkedlist/LruCache.java" region="fields" />
+
+<JavaExample file="dsa/linkedlist/LruCache.java" region="operations" />
+
+The two **sentinel** nodes, `head` and `tail`, never hold data. Because every real node always has a node on each
+side, `unlink` and `insertBeforeTail` never check for `null`.
+
+The test replays 100,000 random operations and compares the result after every one with an access-ordered
+`LinkedHashMap`:
+
+<JavaExample file="dsa/linkedlist/LruCacheTest.java" region="reference" test />
+
+Design notes:
+
+- **In production, use `LinkedHashMap`.** In access order, it keeps entries from least to most recently accessed, and
+  its documentation says it is well suited to building LRU caches. Overriding `removeEldestEntry` adds the size limit.
+  <LessonLink id="java-collections" /> builds a recently viewed list that way. Writing it by hand, as here, is an
+  interview question and a way to understand what `LinkedHashMap` does.
+- **Even reads change the order.** In an access-ordered `LinkedHashMap`, a `get` is a structural modification, and in
+  this class a `get` rewires links. So both need synchronisation if more than one thread uses them. A single lock
+  around every call is the simple answer. Caching libraries such as Caffeine handle concurrency, expiry and smarter
+  eviction for you.
+- **One server's memory is not shared.** An in-process cache is per instance. When several instances must agree, or
+  the data must survive a restart, use a shared cache. <LessonLink id="spring-caching" /> covers Redis and
+  invalidation.
+- **Product data goes stale.** LRU decides what to drop when the cache is full, not when an entry is out of date. A
+  price change needs expiry or invalidation as well.
+
+## Self-check
+
+Explain it aloud in 60 seconds, without notes:
+
+1. The three references in an in-place reversal, and why `next` is saved first.
+2. Why fast and slow pointers find the middle, and why they must meet if there is a cycle.
+3. What a dummy head saves you in a merge.
+4. Why an LRU cache needs both a hash map and a doubly linked list, and what each one makes O(1).
+5. Why you would use `LinkedHashMap` in production, and why reads still need a lock.
+
+Then pick the "Update moves a key" preset and say which `put` evicts a key, and which key, before you press Next.

@@ -413,7 +413,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'Rate limiter',
   },
   {
-    id: 'dsa-stack', track: 'dsa', phase: 2, week: 4, hours: 4, status: PLANNED,
+    id: 'dsa-stack', track: 'dsa', phase: 2, week: 4, hours: 4, status: P,
     title: 'Stack',
     summary: 'Last in, first out: matching, nesting and "next greater" problems.',
     prerequisites: ['dsa-arrays-hashing'],
@@ -421,7 +421,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'Parsing nested promotion rules',
   },
   {
-    id: 'dsa-binary-search', track: 'dsa', phase: 2, week: 5, hours: 4, status: PLANNED,
+    id: 'dsa-binary-search', track: 'dsa', phase: 2, week: 5, hours: 4, status: P,
     title: 'Binary search',
     summary: 'Halve the search space on anything sorted or monotonic.',
     prerequisites: ['dsa-arrays-hashing'],
@@ -429,7 +429,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'Quantity-based price tiers',
   },
   {
-    id: 'dsa-linked-list', track: 'dsa', phase: 2, week: 6, hours: 4, status: PLANNED,
+    id: 'dsa-linked-list', track: 'dsa', phase: 2, week: 6, hours: 4, status: P,
     title: 'Linked list',
     summary: 'Rewire pointers safely: reversal, fast and slow pointers, merging.',
     prerequisites: ['dsa-two-pointers'],

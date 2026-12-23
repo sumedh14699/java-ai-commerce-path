@@ -1,0 +1,160 @@
+---
+title: Stack
+description: Last in, first out. Match brackets, evaluate nested rules and answer "next higher" questions in one pass.
+---
+
+import Visualizer from '../../../components/visualizers/Visualizer.tsx';
+import JavaExample from '../../../components/JavaExample.astro';
+import PracticeLadder from '../../../components/PracticeLadder.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+
+A stack gives back the most recent item that is still waiting: last in, first out. That is exactly what nesting needs.
+In `{[()]}`, the innermost bracket opened last and must close first. Whenever the most recent unfinished thing is the
+one that matters next, a stack holds the unfinished things.
+
+There are three common shapes:
+
+- **Matching**: push an opener, pop it when its closer arrives. Brackets, tags, undo.
+- **Nested evaluation**: push a frame when a group opens, combine and pop it when the group closes. Expressions,
+  calculators, nested rules.
+- **Monotonic stack**: keep items in sorted order on the stack, popping the ones a new item answers. "Next greater",
+  "days until warmer", "largest rectangle".
+
+## How to recognise it
+
+- The input has **nesting**: brackets, tags, nested groups, "decode `3[ab]`".
+- Each new item needs **the most recent unfinished one**: undo, "go back", a closing tag.
+- The problem asks for the **next greater** or **previous smaller** element for every position.
+- A **recursive** solution exists, and you need it to work on very deep input without a `StackOverflowError`.
+- The problem says "evaluate" an expression, or "simplify" a path such as `/a/./b/../c`.
+
+## Visualizer
+
+Three problems: balanced brackets, days until a higher price, and evaluating a nested promotion rule. In the rule
+mode, each open operator gets a frame on the stack that collects its inputs; the closing bracket pops it. On the
+drawing, the left and right arrow keys step, and Home and End jump.
+
+<Visualizer client:visible algorithm="stack" />
+
+What to watch:
+
+- In the bracket mode, the stack only ever holds brackets that are still open. A closer always meets the top.
+- In the price mode, the prices on the stack never rise from bottom to top. A higher price pops every lower one it
+  answers, then waits itself.
+- In the rule mode, the stack is as tall as the nesting is deep, not as long as the rule.
+
+## Brute force first
+
+For each day's price, how many days until a higher one? The brute force scans forward from every day:
+
+<JavaExample file="dsa/stack/Stacks.java" region="brute-force" />
+
+That is O(n²) when prices fall for a long time: every day scans to the end.
+
+**The better idea.** Walk the days once and keep a stack of days still waiting for a higher price. When a new price
+arrives, it answers every waiting day with a lower price, and those are exactly the ones on top. Pop them and record
+the wait. Then the new day waits too.
+
+<JavaExample file="dsa/stack/Stacks.java" region="monotonic" />
+
+**Why it works.** A waiting day can only be answered by a later, higher price. If day *a* is below day *b* on the stack,
+*a*'s price is at least *b*'s, because a higher *b* would have popped *a*. So the first price that beats *a* also beats
+*b*, or beat it earlier. The popping therefore always starts at the top, and stops at the first day the new price does
+not beat. Each day is pushed once and popped at most once, so the whole walk is O(n), even though there is a loop
+inside a loop. Cost spread over many steps like this is called **amortised** cost.
+
+## Java template
+
+**Matching.** Push openers. A closer must match the opener on top; if the stack is empty, or the top is the wrong
+kind, the text is unbalanced. Anything still open at the end is unbalanced too.
+
+<JavaExample file="dsa/stack/Stacks.java" region="brackets" />
+
+Use `ArrayDeque` as the stack. `push`, `pop` and `peek` work on its head. The old `java.util.Stack` extends `Vector`
+and its `pop` and `peek` are `synchronized`. Its own documentation says the `Deque` implementations should be used in
+preference, and `ArrayDeque`'s says it is likely to be faster than `Stack` when used as a stack. `ArrayDeque` does not
+allow `null` elements. <LessonLink id="java-collections" /> compares the collection types.
+
+The general shape:
+
+```text
+stack = empty
+for each item:
+    while stack is not empty and item resolves top:
+        pop top and record its answer
+    push item (or the state you need to return to)
+whatever is left on the stack has no answer
+```
+
+The tests cover empty input, one element, equal prices (equal is not higher), prices that only fall or only rise,
+100,000 nested brackets, half a million prices, and random input checked against the brute force.
+
+## Complexity
+
+| Method | Time | Space |
+|---|---|---|
+| Balanced brackets | O(n) | O(n) in the worst case, when every character opens |
+| Days until higher, brute force | O(n²) | O(1) beyond the output |
+| Days until higher, monotonic stack | O(n) amortised | O(n) for the stack |
+| Promotion rule with t tokens | O(t) | O(t): the frames and the values they hold |
+
+Each item is pushed once and popped at most once. Count pushes and pops, not loop levels.
+
+## Practice ladder
+
+<PracticeLadder pattern="dsa-stack" />
+
+## Common mistakes
+
+- **Popping an empty stack.** `ArrayDeque.pop()` throws `NoSuchElementException`. Check `isEmpty()` first: an
+  unmatched closer is a normal input, not a crash.
+- **Forgetting what is left at the end.** `"(("` has no wrong closer, but it is still unbalanced.
+- **Comparing boxed values with `==`.** `Deque<Character>` holds `Character` objects. Comparing two of them with `==`
+  or `!=` compares references. It happens to work for brackets, because `Character.valueOf` always caches values up to
+  `'\u007F'`, and that hides the bug. Compare against a `char`, or use `equals`. With `Integer`, the cache is only
+  guaranteed from -128 to 127, so `==` passes small tests and fails on real IDs.
+- **Storing values when you need indices.** For "days until", push the day's index; the price is one array lookup
+  away, but the distance needs the index.
+- **Getting the comparison wrong in a monotonic stack.** `<` and `<=` give different answers when values repeat.
+  Decide whether an equal value counts as "higher" before you write the loop.
+- **Iterating the stack in the wrong order.** Iterating an `ArrayDeque` used as a stack goes from top to bottom.
+  `java.util.Stack` iterates from bottom to top.
+
+## Engineering use
+
+**Evaluating nested promotion rules.** A promotion's condition is often built as nested groups: "a member, and either
+a coupon or a first order, and not a sale item". Stored as text, that is
+`AND(MEMBER, OR(COUPON, FIRST_ORDER), NOT(SALE_ITEM))`. At checkout, the rule is checked against the facts that are
+true for one cart.
+
+Each open operator pushes a frame that collects its inputs. A fact adds `true` or `false` to the frame on top. A
+closing bracket pops the frame, combines its inputs, and hands the result to the frame below:
+
+<JavaExample file="dsa/stack/PromotionRule.java" region="evaluate" />
+
+Design notes:
+
+- **Reject bad rules with a clear message.** An unclosed bracket, `NOT` with two inputs, an empty `AND`, or a missing
+  comma each throws `IllegalArgumentException` saying what is wrong. Check rules when a person saves them in the back
+  office, not when a customer is at checkout.
+- **An explicit stack does not overflow the thread's stack.** A recursive parser is often clearer, and for rules
+  written by people it is fine. But a rule pasted from another system can be deeply nested, and the tests run 10,000
+  nested `NOT`s. Even so, cap the length and depth of a rule you accept.
+- **Parse once, evaluate many times.** This evaluator reads the text for every cart. In a real service, parse each
+  rule once into a tree, cache it, and evaluate the tree. The <LessonLink id="dsa-trees" /> lesson covers trees.
+- **It evaluates every input.** `OR(COUPON, FIRST_ORDER)` checks both facts even when the first is true. That is cheap
+  for facts already in a set. If a fact needs a database call, evaluate a tree lazily and stop at the first `true` in
+  an `OR` or the first `false` in an `AND`.
+- Rules for prices, coupon stacking and dates are covered in <LessonLink id="commerce-pricing" />.
+
+## Self-check
+
+Explain it aloud in 60 seconds, without notes:
+
+1. The three shapes of stack problems, with one problem for each.
+2. Why the monotonic stack is O(n) even though it has a loop inside a loop.
+3. Why `ArrayDeque` and not `Stack`, and what goes wrong when you compare `Character` values with `==`.
+4. How the promotion rule evaluator handles `AND(MEMBER, NOT(SALE_ITEM))`, frame by frame.
+5. When you would choose recursion instead of an explicit stack, and when you would not.
+
+Then pick the "Daily prices" preset, change one price, and say which days will be popped before you press Next.

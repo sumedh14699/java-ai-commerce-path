@@ -1,0 +1,179 @@
+---
+title: Binary search
+description: Halve the search space at every step, on a sorted array or on any yes-or-no question whose answer flips once.
+---
+
+import Visualizer from '../../../components/visualizers/Visualizer.tsx';
+import JavaExample from '../../../components/JavaExample.astro';
+import PracticeLadder from '../../../components/PracticeLadder.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+
+Binary search looks at the middle of the range that can still hold the answer, and throws away the half that cannot.
+Each look halves the range, so a million sorted values need at most 20 looks, because 2²⁰ is just over a million.
+
+It works on more than arrays. It needs one thing: a yes-or-no question about a position that is "no, no, no, yes, yes"
+from left to right, flipping exactly once. In a sorted array, "is `values[i]` at least the target?" is such a question.
+So is "can the job finish in time at speed `s`?", where the positions are the speeds themselves. A question that
+flips once like this is called **monotonic**.
+
+There are three common shapes:
+
+- **Find a value**: return its index, or say it is not there.
+- **Find a boundary**: the first position where the answer flips. "First value at least x", "last value at most x",
+  the insertion point.
+- **Search the answer space**: the positions are possible answers, such as speeds or capacities, and a check function
+  says whether each one works.
+
+## How to recognise it
+
+- The input is **sorted**, or the problem says O(log n).
+- It asks for the **first** or **last** position with some property, or where to **insert** a value.
+- It asks for the **minimum** value that is enough, or the **maximum** value that still works: "the slowest speed that
+  finishes in h hours".
+- If a guess *g* works, every bigger (or every smaller) guess works too. That is the monotonic question.
+- The range is huge, such as 1 to 10⁹, and checking one candidate is cheap.
+
+## Visualizer
+
+Three problems: find a value, find the first value at least a target, and find the price tier for a quantity. Shaded
+cells are still in the range; faded cells are ruled out. The extra `end` cell is the position after the last value,
+which is a valid answer for a boundary search. On the drawing, the left and right arrow keys step, and Home and End
+jump.
+
+<Visualizer client:visible algorithm="binary-search" />
+
+What to watch:
+
+- Every step removes at least half of what is left, including the middle itself.
+- In the boundary search, `hi = mid` keeps the middle: it might be the answer. `lo = mid + 1` drops it: it is too
+  small.
+- In the tier search, the dashed `best` tier is the answer so far. The search is looking for the first tier that is
+  too big, and the answer is the one before it.
+
+## Brute force first
+
+Find a value by checking every position:
+
+<JavaExample file="dsa/binarysearch/BinarySearch.java" region="brute-force" />
+
+That is O(n), and it does not need sorted input. On sorted input it ignores the one fact that helps most.
+
+**The better idea.** Keep `lo` and `hi` so that the answer, if there is one, is always in `[lo, hi]`. This promise is
+the **loop invariant**. Look at the middle. If it is too small, then so is everything to its left, so the answer is in
+`[mid + 1, hi]`. If it is too big, the answer is in `[lo, mid - 1]`.
+
+<JavaExample file="dsa/binarysearch/BinarySearch.java" region="find" />
+
+**Why it works.** The invariant holds at the start, since the whole array is in range, and each update keeps it true.
+The range shrinks by at least one on every step, so the loop ends. When `lo` passes `hi` the range is empty, and by
+the invariant the target is not in the array. Each step at least halves the range, so there are at most
+⌊log₂ n⌋ + 1 steps: O(log n).
+
+## Java template
+
+**Find a boundary.** This is the version to learn by heart: most binary search problems are a boundary in disguise.
+The range `[lo, hi]` includes `hi = n`, which means "no value is big enough". The loop stops when `lo == hi`, and that
+is the answer.
+
+<JavaExample file="dsa/binarysearch/BinarySearch.java" region="first-at-least" />
+
+With repeated values it finds the first copy, which exact-match search does not promise. "Find First and Last
+Position" is two boundary searches: one for the target and one for target + 1.
+
+**Search the answer space.** The same loop, over numbers instead of an array. `ok` must be false and then true as
+the value grows:
+
+<JavaExample file="dsa/binarysearch/BinarySearch.java" region="answer-space" />
+
+In "Koko Eating Bananas", the value is an eating speed and `ok` asks whether that speed finishes in time. In "Split
+Array Largest Sum", the value is the largest sum allowed and `ok` asks whether the array can be split that way.
+
+**The middle without overflow.** `(lo + hi) / 2` overflows an `int` once `lo + hi` passes `Integer.MAX_VALUE`, and the
+result is a negative index. Use `(lo + hi) >>> 1`, which treats the sum as unsigned, or `lo + (hi - lo) / 2`. In 2006,
+Joshua Bloch [reported](https://research.google/blog/extra-extra-read-all-about-it-nearly-all-binary-searches-and-mergesorts-are-broken/)
+that the JDK's own `Arrays.binarySearch` had this bug for about nine years. It only appears for arrays of about 2³⁰
+elements or more, which is why tests rarely catch it. The JDK 21 source uses `(low + high) >>> 1`.
+
+<JavaExample file="dsa/binarysearch/BinarySearchTest.java" region="overflow" test />
+
+**The library.** `Arrays.binarySearch` returns the index when it finds the key. Otherwise it returns
+`-(insertion point) - 1`, where the insertion point is the index of the first element greater than the key. The
+result is always negative when the key is missing, even for insertion point 0. On unsorted input the results are
+undefined, and with duplicates there is no guarantee which copy it finds.
+
+The tests cover empty input, one element, duplicates, values beyond both ends, a million values, the midpoint
+arithmetic near `Integer.MAX_VALUE`, and random input checked against a linear scan and against `Arrays.binarySearch`.
+
+## Complexity
+
+| Method | Time | Space |
+|---|---|---|
+| Linear scan | O(n) | O(1) |
+| Binary search, exact or boundary | O(log n) | O(1) |
+| Sort first, then binary search | O(n log n) once, then O(log n) per search | What the sort needs |
+| Answer space from lo to hi, check costs C | O(C · log(hi − lo)) | What the check needs |
+| `Collections.binarySearch` on a large `LinkedList` | O(n) link traversals, O(log n) comparisons | O(1) |
+
+The last row is from the `Collections.binarySearch` documentation. A linked list cannot jump to its middle, so
+binary search needs an array or another random-access list.
+
+## Practice ladder
+
+<PracticeLadder pattern="dsa-binary-search" />
+
+## Common mistakes
+
+- **Mixing the two styles.** `while (lo <= hi)` goes with `hi = n - 1` and `hi = mid - 1`. `while (lo < hi)` goes with
+  `hi = n` and `hi = mid`. Mixing them loses the answer or loops forever. Write the invariant in a comment first.
+- **An infinite loop from `lo = mid`.** With `lo < hi`, `mid` rounds down, so when `hi = lo + 1`, `mid == lo`. If the
+  update is `lo = mid`, nothing changes. Use `lo = mid + 1`, or round the middle up when the update has to be
+  `lo = mid`.
+- **Overflow in `(lo + hi) / 2`.** See above. In an answer-space search over `long` values, compute the check in
+  `long` too.
+- **Searching unsorted input.** Binary search on unsorted data returns wrong answers without any error.
+- **Expecting a particular duplicate.** Exact-match search can return any copy. Use a boundary search for the first
+  or last.
+- **Reading `Arrays.binarySearch`'s negative result as "not found" only.** It also encodes where the key would go:
+  `-(result + 1)`.
+
+## Engineering use
+
+**Quantity price tiers.** A wholesale price list says: 1 to 9 units at ₹250 each, 10 to 49 at ₹220, 50 to 99 at
+₹200, and 100 or more at ₹180. The tiers are sorted by their minimum quantity. The tier for a quantity is the last
+one whose minimum is at most that quantity. That is a boundary search: find the first tier whose minimum is too big,
+then step back one.
+
+<JavaExample file="dsa/binarysearch/PriceTiers.java" region="tiers" />
+
+<JavaExample file="dsa/binarysearch/PriceTiersTest.java" region="usage" test />
+
+Design notes:
+
+- **Be honest about size.** With four tiers, a plain loop is just as fast and easier to read. Binary search earns its
+  place when the table is large, such as a shipping-rate table by weight with hundreds of breakpoints, or when it is
+  looked up on every request.
+- **The library version.** `TreeMap.floorEntry(quantity)` returns the entry with the greatest key less than or equal
+  to the quantity. `TreeMap` is a red-black tree with guaranteed O(log n) lookups, and a good choice when tiers
+  change while the service runs. The sorted arrays here use less memory and suit a list that is loaded once.
+- **Validate when loading.** `PriceTiers` requires the first tier to start at 1 and the minimums to rise strictly.
+  Without the first check, quantity 1 would have no price; without the second, two tiers could claim the same
+  quantity.
+- **Money in whole paise.** Prices are `long` paise, and the line total uses `Math.multiplyExact`, so an overflow
+  throws instead of producing a wrong price.
+- **The same search, by time.** "Which price was in force at 14:05?" is the last price change at or before that time.
+  That is the "Time Based Key-Value Store" problem in the ladder, and a common way to read price history.
+  Pricing rules in full are in <LessonLink id="commerce-pricing" />.
+
+## Self-check
+
+Explain it aloud in 60 seconds, without notes:
+
+1. The loop invariant for exact search and for boundary search, and how each update keeps it true.
+2. Why a million sorted values need at most 20 looks.
+3. How to search an answer space, and what must be true of the check function.
+4. Why `(lo + hi) / 2` is a bug, and two ways to fix it.
+5. How the price tier lookup becomes "first tier that is too big, minus one", and when a loop or a `TreeMap` would
+   be the better choice.
+
+Then pick the "First at least 2, with repeats" preset and say where `lo` and `hi` will be after each step before you
+press Next.
