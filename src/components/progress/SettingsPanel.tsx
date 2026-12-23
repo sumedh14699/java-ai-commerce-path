@@ -25,6 +25,8 @@ function counts(data: ProgressData) {
   };
 }
 
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
 export default function SettingsPanel() {
   const progress = useProgress();
   const [message, setMessage] = useState<Message>(null);
@@ -129,8 +131,8 @@ export default function SettingsPanel() {
       <section class="settings__section" aria-labelledby="settings-backup">
         <h2 id="settings-backup">Back up and restore</h2>
         <p>
-          This browser holds {summary.lessons} finished lessons, {summary.problems} finished problems and{' '}
-          {summary.quizzes} quiz results.
+          This browser holds {count(summary.lessons, 'finished lesson')}, {count(summary.problems, 'finished problem')}{' '}
+          and {count(summary.quizzes, 'quiz result')}.
           {progress.data.updatedAt && ` Last change: ${new Date(progress.data.updatedAt).toLocaleString()}.`}
         </p>
         <div class="settings__actions">

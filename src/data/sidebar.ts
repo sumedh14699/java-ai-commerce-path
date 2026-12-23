@@ -24,6 +24,8 @@ export const sitePages: ReadonlyArray<{ slug: string; label: string }> = [
   { slug: 'roadmap', label: 'Roadmap' },
   { slug: 'fast-path', label: 'Interview fast path' },
   { slug: 'dsa', label: 'DSA patterns' },
+  { slug: 'practice', label: 'Practice problems' },
+  { slug: 'revise', label: 'Revise' },
   { slug: 'settings', label: 'Settings and backup' },
 ];
 
