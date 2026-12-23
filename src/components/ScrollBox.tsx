@@ -37,7 +37,7 @@ export default function ScrollBox({ as = 'div', class: className, label, labelle
   // A plain div needs a role before it may carry a name; ol and pre keep their own semantics.
   const naming =
     as === 'div'
-      ? { role: 'group', 'aria-label': label, 'aria-labelledby': labelledBy }
+      ? { role: 'group' as const, 'aria-label': label, 'aria-labelledby': labelledBy }
       : as === 'ol'
         ? { 'aria-label': label, 'aria-labelledby': labelledBy }
         : {};
