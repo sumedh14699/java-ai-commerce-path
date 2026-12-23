@@ -12,6 +12,7 @@ export const registry: Record<string, () => Promise<AnyAlgorithm>> = {
   'stack': () => import('./stack.ts').then((m) => m.stack as AnyAlgorithm),
   'binary-search': () => import('./binary-search.ts').then((m) => m.binarySearch as AnyAlgorithm),
   'linked-list': () => import('./linked-list.ts').then((m) => m.linkedList as AnyAlgorithm),
+  'trees': () => import('./trees.ts').then((m) => m.trees as AnyAlgorithm),
 };
 
 export function hasAlgorithm(id: string): boolean {
