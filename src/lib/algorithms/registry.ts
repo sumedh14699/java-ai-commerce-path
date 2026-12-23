@@ -13,6 +13,7 @@ export const registry: Record<string, () => Promise<AnyAlgorithm>> = {
   'binary-search': () => import('./binary-search.ts').then((m) => m.binarySearch as AnyAlgorithm),
   'linked-list': () => import('./linked-list.ts').then((m) => m.linkedList as AnyAlgorithm),
   'trees': () => import('./trees.ts').then((m) => m.trees as AnyAlgorithm),
+  'trie': () => import('./trie.ts').then((m) => m.trie as AnyAlgorithm),
   'heap': () => import('./heap.ts').then((m) => m.heap as AnyAlgorithm),
 };
 
