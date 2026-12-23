@@ -453,7 +453,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'Search autocomplete',
   },
   {
-    id: 'dsa-heap', track: 'dsa', phase: 3, week: 9, hours: 4, status: PLANNED,
+    id: 'dsa-heap', track: 'dsa', phase: 3, week: 9, hours: 4, status: P,
     title: 'Heap and top K',
     summary: 'Keep the smallest or largest items ready in logarithmic time.',
     prerequisites: ['dsa-trees'],

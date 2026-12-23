@@ -1,0 +1,178 @@
+---
+title: Heap and top K
+description: Keep the smallest value ready in O(1) and add or remove in O(log n). Sift up and down in an array, build a heap in O(n), and pick best sellers with a heap of size k.
+lastVerified: 2026-12-24
+---
+
+import Visualizer from '../../../components/visualizers/Visualizer.tsx';
+import JavaExample from '../../../components/JavaExample.astro';
+import PracticeLadder from '../../../components/PracticeLadder.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+
+A **min-heap** is a binary tree with one rule: every parent is at most each of its children. So the smallest value is
+always at the root, and reading it is O(1). A **max-heap** flips the rule, so the largest is at the root.
+
+The tree is always **complete**: every level is full except possibly the last, which fills from the left. That
+means it fits in an array with no gaps. The children of index `i` are at `2i + 1` and `2i + 2`, and its parent is at
+`(i - 1) / 2`. No node objects or references are needed.
+
+A heap is not sorted. It only promises where the smallest value is. That weaker promise is what makes it cheap: adding
+or removing moves one value up or down one path, which is O(log n).
+
+## How to recognise it
+
+- The question asks for the **k largest**, **k smallest**, **k most frequent** or **k closest**.
+- You repeatedly need the **smallest or largest so far** while new items keep arriving: task schedulers, merging k
+  sorted lists, event simulations.
+- It asks for the **median of a stream**. That is two heaps.
+- The data is a **stream** or too large to sort, and k is much smaller than n.
+- A shortest-path search picks the closest unvisited node each time. Dijkstra's algorithm uses a heap for that,
+  covered in <LessonLink id="dsa-graphs-advanced" />.
+
+## Visualizer
+
+Add values and watch each one sift up, remove the smallest and watch the last value sift down from the root, build a
+heap from all values at once, or keep the top k of a stream. The tree and the array are the same data: the `[i]`
+above each node is its index in the array. On the drawing, the left and right arrow keys step, and Home and End jump.
+
+<Visualizer client:visible algorithm="heap" />
+
+What to watch:
+
+- A new value always goes into the next free slot, the end of the array, then swaps with its parent while it is
+  smaller.
+- After removing the root, the *last* value fills the hole, then swaps with its smaller child while it is larger.
+- In "Build 9 down to 1", most of the work happens near the bottom, where the subtrees are small.
+- In top K, most values cost one comparison with the root and are skipped.
+
+## Brute force first
+
+To find the k largest values, sort everything and keep k:
+
+<JavaExample file="dsa/heap/TopK.java" region="brute-force" />
+
+That is O(n log n) time, and it needs all n values in memory at once, which a stream of orders does not allow.
+
+**The better idea.** Keep only the k largest values seen so far, in a **min-heap**. Its root is the weakest of them.
+A new value that is not larger than the root cannot be in the top k, so skip it. A value that is larger replaces the
+root:
+
+<JavaExample file="dsa/heap/TopK.java" region="top-k" />
+
+**Why it works.** After each value, the heap holds the k largest values seen so far. A new value belongs in that set
+exactly when it beats the smallest member, which is the root, and then the root is the one that leaves. Each value
+costs at most one poll and one add on a heap of size k: O(n log k) time and O(k) space. For the largest values you
+want a *min*-heap, because the one to throw out is the smallest you kept.
+
+## Java template
+
+A heap of `int`s in an array:
+
+<JavaExample file="dsa/heap/MinHeap.java" region="fields" />
+
+**Sift up** after adding at the end:
+
+<JavaExample file="dsa/heap/MinHeap.java" region="add" />
+
+**Sift down** after moving the last value to the root. The swap must be with the *smaller* child, or the child that
+moves up would be larger than its new sibling:
+
+<JavaExample file="dsa/heap/MinHeap.java" region="poll" />
+
+**Build from all values at once.** Sift down every parent, starting from the last one:
+
+<JavaExample file="dsa/heap/MinHeap.java" region="heapify" />
+
+This is O(n), not O(n log n). Half of the nodes are leaves and do no work. A quarter sit one level up and sift at most
+one level. An eighth sift at most two, and so on. The sum n/4 + 2n/8 + 3n/16 + … stays below n. Given an
+ordinary collection, Java's `PriorityQueue(Collection)` constructor builds its heap the same bottom-up way.
+
+In Java code, use `java.util.PriorityQueue`. It is a min-heap by natural order, or by the `Comparator` you pass.
+`new PriorityQueue<>(Comparator.reverseOrder())` makes a max-heap. `MinHeap` above sifts the same way, and its test
+checks it against `PriorityQueue` over 100,000 random operations.
+
+**Running median with two heaps.** A max-heap holds the lower half and a min-heap the upper half. Rebalancing keeps
+their sizes equal, or the lower half one bigger, so the median is always at a root:
+
+<JavaExample file="dsa/heap/TopK.java" region="median" />
+
+The tests cover empty heaps, one value, repeats, k of 0 and k larger than the input, the extreme `int` values in
+the median, random input checked against sorting, and a million values.
+
+## Complexity
+
+| Operation | Time | Space |
+|---|---|---|
+| `peek` | O(1) | |
+| `add`, `poll` | O(log n) | |
+| Build from n values at once | O(n) | O(n) |
+| n separate `add`s | O(n log n) | O(n) |
+| Top k with a heap of size k | O(n log k) | O(k) |
+| Top k by sorting | O(n log n) | O(n) |
+| `PriorityQueue.remove(Object)`, `contains` | O(n) | |
+| Running median: `add` / `median` | O(log n) / O(1) | O(n) |
+
+The `PriorityQueue` rows are from its documentation: O(log n) for `offer`, `poll`, `remove()` and `add`, linear time for
+`remove(Object)` and `contains(Object)`, and constant time for `peek`, `element` and `size`.
+
+## Practice ladder
+
+<PracticeLadder pattern="dsa-heap" />
+
+## Common mistakes
+
+- **The wrong kind of heap.** For the k *largest*, keep a *min*-heap of size k. Putting everything in a max-heap and
+  polling k times also works, but it needs all n values in memory: O(n) space and, built all at once, O(n + k log n)
+  time.
+- **Expecting sorted iteration.** A `PriorityQueue`'s iterator, and so its `toString`, visits elements in no
+  particular order. Only `poll` gives them smallest first. Sort a copy if you need them all in order.
+- **A subtraction comparator.** `(a, b) -> a - b` overflows when the values are far apart, and then the order is
+  wrong. Use `Integer.compare(a, b)` or `Comparator.comparingInt(...)`.
+- **Changing an element while it is in the queue.** The heap does not notice, so it does not re-sift, and the order
+  breaks. Remove the element, change it, and add it again.
+- **Leaving ties to the queue.** `PriorityQueue` breaks ties arbitrarily. If the order of equal items matters, put a
+  tie-break in the comparator.
+- **Sifting down to the wrong child.** In a min-heap, swap with the smaller child. Always choosing the left child
+  breaks the heap rule.
+- **Sharing a `PriorityQueue` between threads.** It is not synchronised. Use `PriorityBlockingQueue` instead.
+
+## Engineering use
+
+**Best sellers.** A shop shows the 10 best-selling products of the week. Orders arrive as lines with a SKU and a
+quantity. Counting units per SKU is one pass with a `HashMap`. Picking the top 10 of, say, 50,000 SKUs with a heap of
+size 10 is O(m log k): a heap of 10 values is only 4 levels deep, so each SKU costs a handful of comparisons at most.
+A full sort is O(m log m) over all of them.
+
+<JavaExample file="dsa/heap/BestSellers.java" region="model" />
+
+<JavaExample file="dsa/heap/BestSellers.java" region="top" />
+
+<JavaExample file="dsa/heap/BestSellersTest.java" region="usage" test />
+
+Design notes:
+
+- **Make ties deterministic.** Three SKUs tie for first in the test. Without the SKU tie-break, which two make the top
+  2 would depend on `HashMap` order and on how `PriorityQueue` breaks ties. The heap's comparator must be the exact
+  reverse of the final ranking, tie-break included. The test checks 500 random cases full of ties against a full
+  sort.
+- **Let the database do it when it can.** If units sold are already stored in an indexed column, `ORDER BY ... LIMIT
+  10` can stop early. The [PostgreSQL documentation](https://www.postgresql.org/docs/current/indexes-ordering.html)
+  says an explicit sort "will have to process all the data to identify the first n rows, but if there is an index
+  matching the ORDER BY, the first n rows can be retrieved directly, without scanning the remainder at all."
+- **Top k of top ks is a trap.** Say each server counts only its own orders. A SKU can be 11th on every server and
+  still 1st overall, so merging each server's top 10 can miss it. Add the full counts per SKU first, then take the top
+  k. Merging per-server top ks is only exact when each SKU is counted on exactly one server.
+- **Counting is the memory cost.** The heap holds k items, but the map holds every SKU. With very many distinct keys,
+  count in the database or in a stream processor rather than in one service's memory.
+
+## Self-check
+
+Explain it aloud in 60 seconds, without notes:
+
+1. How a heap sits in an array, and the index of a node's children and parent.
+2. Why adding sifts up from the end, and removing moves the last value to the root and sifts down.
+3. Why building a heap from n values at once is O(n).
+4. Why the k largest values need a *min*-heap of size k, and what that costs.
+5. Why the best sellers comparator needs a tie-break, and why top k of top ks can be wrong.
+
+Then pick "Remove three" and say which value ends up at the root after the first removal before you press Next.
