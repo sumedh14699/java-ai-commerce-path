@@ -66,3 +66,41 @@ export async function browserToday(page: Page): Promise<string> {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   });
 }
+
+/**
+ * Scroll through the page so every client:visible island hydrates, wait until
+ * none is left unhydrated, then go back to the top. Without this, checks run
+ * against server-rendered placeholders and test nothing interactive.
+ */
+export async function hydrateAll(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const step = Math.max(200, Math.floor(window.innerHeight / 2));
+    for (let y = 0; y <= document.documentElement.scrollHeight; y += step) {
+      window.scrollTo(0, y);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+  });
+  await page.waitForFunction(() => document.querySelectorAll('astro-island[ssr]').length === 0);
+  await page.waitForFunction(() => document.querySelectorAll('.viz__loading').length === 0);
+  await page.evaluate(() => window.scrollTo(0, 0));
+}
+
+/**
+ * Put interactive parts into states worth checking: open every interview
+ * answer and hint, step each visualizer to a middle step (so the active,
+ * compare and window cells show), and answer the first quiz question.
+ */
+export async function exerciseIslands(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    for (const d of document.querySelectorAll('details')) d.open = true;
+  });
+  for (const viz of await page.getByTestId('visualizer').all()) {
+    const next = viz.getByRole('button', { name: 'Next step' });
+    for (let i = 0; i < 4 && (await next.isEnabled()); i++) await next.click();
+  }
+  for (const quiz of await page.getByTestId('quiz').all()) {
+    const first = quiz.locator('fieldset').first();
+    await first.getByRole('radio').first().check();
+    await first.getByRole('button', { name: 'Check answer' }).click();
+  }
+}
