@@ -1,0 +1,168 @@
+---
+title: Big O and complexity
+description: Count how the work grows with the input, read it off code and constraints, and see why a nested loop over cart and catalogue fails.
+---
+
+import Visualizer from '../../../components/visualizers/Visualizer.tsx';
+import JavaExample from '../../../components/JavaExample.astro';
+import PracticeLadder from '../../../components/PracticeLadder.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+
+*Big O* describes how the work an algorithm does grows as its input grows. It ignores constant factors and small
+inputs, and keeps only the part that dominates for large ones. O(n) means "about proportional to n". O(n²) means
+"about proportional to n × n". Every later pattern on this site is a way to move a problem from a worse class to a
+better one, so this lesson comes first.
+
+## How to recognise it
+
+Every problem needs this, so the skill is reading the complexity off code and off a problem's limits.
+
+**From code:**
+
+- Steps one after the other **add**: O(n) then O(n) is O(2n), which is still O(n).
+- A loop inside a loop **multiplies**: n iterations of something that costs m is O(n × m).
+- Halving the problem at each step gives **O(log n)**: binary search, or a balanced tree lookup. log₂ of a million is
+  about 20.
+- Sorting costs **O(n log n)** with the JDK's sorts, `Arrays.sort` and `List.sort`.
+- Trying every subset or every order gives **O(2ⁿ)** or **O(n!)**. These are only usable for very small n.
+- Hidden loops count too: `list.contains(x)` on an `ArrayList`, `list.remove(0)`, `String.indexOf` and
+  `stream().sorted()` all do work proportional to their input.
+
+**From the limits in a problem statement.** This is a rule of thumb used in interviews and contests, not a law:
+
+| Largest n | Usually needs |
+|---|---|
+| About 20 | O(2ⁿ) is fine |
+| A few hundred | O(n³) is fine |
+| A few thousand | O(n²) is fine |
+| 100,000 to 1,000,000 | O(n log n) or O(n) |
+| Larger, or many queries | O(log n) or O(1) per query |
+
+**Space counts too.** A map of n entries is O(n) space. A recursive call stack n frames deep is O(n) space, even
+when you allocate nothing yourself.
+
+## Visualizer
+
+Two views. **Pricing a cart** counts the comparisons a nested loop makes, then the steps a map needs for the same
+cart. **Growth curves** plots the common classes as n doubles. Edit the SKUs or the largest n, press Run, and step
+through. On the drawing, the left and right arrow keys step, and Home and End jump.
+
+<Visualizer client:visible algorithm="complexity" />
+
+What to watch:
+
+- In the nested loop, each cart line costs its product's position in the catalogue. Try the "worst case" preset,
+  where every line asks for the last product.
+- The map version pays once to index the catalogue, then each line costs one step, wherever its product is.
+- In the growth chart, each time n doubles, O(n) doubles but O(n²) becomes four times bigger.
+
+## Brute force first
+
+Pricing a cart is a lookup problem: for each cart line, find its product's price. The first version that comes to
+mind scans the catalogue for every line:
+
+<JavaExample file="dsa/complexity/CartTotals.java" region="nested" />
+
+With c cart lines and m products, each line can scan the whole catalogue, so this is **O(c × m)**. It is correct, and
+with five products nobody notices. With a real catalogue it becomes the slowest thing in the request.
+
+**The better idea.** The inner loop answers the same question again and again: "which product has this SKU?" Answer
+it once for every product by building a map, then each line is one lookup:
+
+<JavaExample file="dsa/complexity/CartTotals.java" region="indexed" />
+
+**Why it works.** A `HashMap` goes straight to the bucket for a key instead of comparing it with every entry, so a
+lookup takes constant time on average (see <LessonLink id="java-collections" />). Building the map is m steps and
+the lookups are c steps, so the total is **O(m + c)**. Both versions use `Math.addExact` and `Math.multiplyExact`, so
+a total too big for a `long` throws instead of wrapping around to a wrong price.
+
+## Java template
+
+To count the work, find the line that runs most often and work out how many times it runs. This helper counts the
+nested loop's comparisons exactly, the same way the visualizer does:
+
+<JavaExample file="dsa/complexity/CartTotals.java" region="count" />
+
+A test can then check the formula instead of a stopwatch. For a whole class of inputs, write down how often the
+innermost line runs, keep the fastest-growing term, and drop the constants:
+
+```text
+for i in 0..n-1:            runs n times
+    for j in i+1..n-1:      runs n-1, n-2, ..., 1, 0 times
+        compare(i, j)       total: n(n-1)/2 = 0.5n² - 0.5n  ->  O(n²)
+```
+
+Timing tests are fragile, because machines differ. When you do need one, give it a generous limit and use it to
+catch a wrong class of algorithm, not a few percent of speed. This test fails if someone swaps the map for a scan:
+
+<JavaExample file="dsa/complexity/CartTotalsTest.java" region="scale" test />
+
+## Complexity
+
+How many steps each class takes, rounded:
+
+| Class | Example | n = 1,000 | n = 1,000,000 |
+|---|---|---|---|
+| O(1) | `HashMap.get`, on average | 1 | 1 |
+| O(log n) | Binary search | 10 | 20 |
+| O(n) | One pass over a list | 1,000 | 1,000,000 |
+| O(n log n) | Sorting | 10,000 | 20,000,000 |
+| O(n²) | Every pair | 1,000,000 | 1,000,000,000,000 |
+
+Going from n = 1,000 to n = 1,000,000 makes O(n) work 1,000 times bigger and O(n²) work a million times bigger.
+That is why a quadratic step can pass every test and then time out in production.
+
+Three words you will meet:
+
+- **Worst case**, **average case**: `HashMap.get` is O(1) on average, but worse when many keys collide.
+- **Amortised**: `ArrayList.add` sometimes copies the whole array to grow it, but that is rare enough that the
+  average cost over many adds is constant.
+- **Expected**: the average over random choices the algorithm makes, such as a random pivot.
+
+## Practice ladder
+
+<PracticeLadder pattern="dsa-complexity" />
+
+## Common mistakes
+
+- **Hidden loops inside a loop.** `if (list.contains(sku))` inside a loop over orders is O(n × m). Use a `Set`.
+- **Building strings with `+=` in a loop.** Each `+=` makes a new `String` and copies everything so far: O(n²)
+  characters in total. Use a `StringBuilder`.
+- **Removing from the front of an `ArrayList`.** `remove(0)` shifts every element. For a queue, use `ArrayDeque`.
+- **Rebuilding an index on every request.** A map built per request still costs O(m) each time. Build it once and
+  reuse it, as `Catalogue` does in <LessonLink id="java-collections" />.
+- **Keeping the constants.** O(2n) and O(n + 5) are both O(n). But with two different inputs, keep both: O(c + m)
+  is not O(n).
+- **Forgetting space and the call stack.** Deep recursion on a long list can throw `StackOverflowError`, even when
+  the time is fine.
+
+## Engineering use
+
+**Why a nested loop over cart and catalogue fails.** Take a cart of 50 lines and a catalogue of 100,000 products. The
+nested loop can make up to 50 × 100,000 = 5,000,000 comparisons for one request. At 100 requests a second, that is
+up to 500,000,000 comparisons a second, just to look up prices. The indexed version does 50 lookups per request,
+because the map is built once when the service starts, not per request.
+
+The same thinking applies across a backend:
+
+- **Database queries.** A query inside a loop is the same pattern, with a network round trip per step. That is the
+  N+1 problem in <LessonLink id="data-jpa" />. An index on a column does for SQL what the map does here, as
+  <LessonLink id="data-sql" /> shows.
+- **Pagination.** `OFFSET 100000` makes the database walk past 100,000 rows to return the next 20.
+- **Batch jobs.** A job that is O(n²) over yesterday's orders gets slower every day as the business grows, until it
+  no longer finishes overnight.
+
+When a service is slow, first ask which loop runs most often and what it does inside. The answer is usually more
+useful than a faster machine.
+
+## Self-check
+
+Explain it aloud in 60 seconds, without notes:
+
+1. What O(n) and O(n²) mean, and why constants are dropped.
+2. How to read the complexity of two nested loops, and of a loop that halves its range.
+3. Why the indexed cart is O(m + c), and why building the map per request would waste most of the gain.
+4. What "amortised" means, with `ArrayList.add` as the example.
+5. Given n up to 100,000, which complexities are acceptable, and why that is a rule of thumb, not a guarantee.
+
+Then try the "worst case" preset in the visualizer and predict the comparison count before you step to the end.
