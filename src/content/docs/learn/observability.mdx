@@ -46,11 +46,11 @@ checkout and tests where they connect and where they break.
 
 | Signal | What it is | Good for | Weak at |
 |---|---|---|---|
-| Log | A line of text about one event | Detail: which order, which error | Counting; finding related lines |
-| Metric | A number summed over many events, such as a count or a timer | How often, how slow, alerts | Anything about one request |
-| Trace | The path of one request, as a tree of timed spans | Where one request spent its time | Totals; it is usually sampled |
+| Log | Text about one event | Detail | Counting |
+| Metric | A number over many events | How often, how slow; alerts | One request |
+| Trace | One request's path, as timed spans | Where the time went | Totals; often sampled |
 
-A **span** is one timed operation, such as "checkout" or "GET /stock/{sku}". It has a start, a duration,
+A **span** is one timed operation, such as `checkout` or `GET /stock/{sku}`. It has a start, a duration,
 attributes, and a parent. All spans of one request share a **trace id**.
 
 The trace id travels between services as **trace context**. The W3C Trace Context standard puts it in a

@@ -46,12 +46,12 @@ and tests what each one does, alone and together.
 
 Each tool answers a different question:
 
-| Tool | The question it answers | In this lesson |
+| Tool | Question | Here |
 |---|---|---|
-| Timeout | How long will I wait for one call? | 1 s to connect, 300 ms for the answer |
-| Retry | Is this failure worth trying again, and when? | Only `503` and I/O errors; 3 attempts; growing, random delays |
-| Circuit breaker | Should I call at all right now? | Opens when half of the last 20 calls failed; fails fast for 30 s |
-| Bulkhead | How many of my threads can this dependency hold? | At most 2 calls to recommendations; a third is refused |
+| Timeout | How long do I wait? | 1 s to connect, 300 ms to answer |
+| Retry | Is it worth another try? | `503` and I/O errors; 3 tries |
+| Circuit breaker | Should I call at all? | Opens at 50% of 20 calls |
+| Bulkhead | How many threads can it hold? | 2; a third call is refused |
 
 A **circuit breaker** watches the results of recent calls. It has three states:
 

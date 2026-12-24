@@ -17,7 +17,7 @@ public final class StockRetries {
                         ResourceAccessException.class)                          // no answer in time, or no connection
                 .maxRetries(2)                                                  // 3 attempts in all
                 .delay(Duration.ofMillis(100))
-                .multiplier(2)                                                  // 100 ms, then 200 ms
+                .multiplier(2)                                                  // 100 ms, then 200 ms, before jitter
                 .jitter(Duration.ofMillis(50))                                  // so callers do not retry in step
                 .build();
     }
