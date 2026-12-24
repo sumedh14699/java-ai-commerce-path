@@ -14,7 +14,8 @@ public final class MandateRules {
 
     // region model
     /** What a shopper allowed one agent to buy, set up in the shop's own app. */
-    public record Mandate(String id, String shopperId, String agentId, long limitPaise, long askAbovePaise,
+    public record Mandate(String id, String shopperId, String agentId,
+                          long limitPaise, long askAbovePaise,
                           Set<String> categories, Instant expiresAt) {}
 
     /** One line, priced by the shop. */
@@ -47,7 +48,8 @@ public final class MandateRules {
     // endregion model
 
     // region check
-    public static Decision check(Mandate mandate, Checkout checkout, String agentId, Instant now) {
+    public static Decision check(Mandate mandate, Checkout checkout, String agentId,
+                                 Instant now) {
         if (!mandate.agentId().equals(agentId) || !checkout.agentId().equals(agentId)) {
             return new Decision.Refused("this agent may not use this mandate");
         }
@@ -56,14 +58,16 @@ public final class MandateRules {
         }
         for (Line line : checkout.lines()) {
             if (!mandate.categories().contains(line.category())) {
-                return new Decision.Refused(line.sku() + " is not in a category the shopper allowed");
+                return new Decision.Refused(
+                        line.sku() + " is not in a category the shopper allowed");
             }
         }
         if (checkout.totalPaise() > mandate.limitPaise()) {
             return new Decision.Refused("the total is over the mandate's limit");
         }
         if (checkout.totalPaise() > mandate.askAbovePaise()) {
-            return new Decision.NeedsShopper("the total is above what the agent may spend alone");
+            return new Decision.NeedsShopper(
+                    "the total is above what the agent may spend alone");
         }
         return new Decision.Approved(checkout.id(), checkout.totalPaise());
     }
