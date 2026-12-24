@@ -8,6 +8,7 @@
  * appear, and each node keeps its neighbours in the order the links were listed, so both visit
  * nodes in the same order.
  */
+import { circle, listNames, NODE_NAME } from './graph-common.ts';
 import { fail, ok } from './input.ts';
 import type { Algorithm, Cell, CellState, GraphEdge, GraphNode, Panel, ParseResult, Step, Trace } from './types.ts';
 
@@ -24,7 +25,6 @@ export interface GraphInput {
 
 const MAX_NODES = 8;
 const MAX_EDGES = 12;
-const NAME = /^[A-Za-z0-9]{1,4}$/;
 
 type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -46,7 +46,7 @@ export function parseGraph(text: string, directed: boolean): Parsed<{ names: str
     const parts = token.split(sep).map((p) => p.trim());
     if (parts.length > 2) return { ok: false, error: `"${token}": put one ${sep} between two names.` };
     for (const part of parts) {
-      if (!NAME.test(part)) return { ok: false, error: `"${part}" is not a name. Use 1 to 4 letters or digits, with ${sep} between two names.` };
+      if (!NODE_NAME.test(part)) return { ok: false, error: `"${part}" is not a name. Use 1 to 4 letters or digits, with ${sep} between two names.` };
     }
     const [from, to] = parts as [string, string | undefined];
     if (to === undefined) {
@@ -64,17 +64,6 @@ export function parseGraph(text: string, directed: boolean): Parsed<{ names: str
   if (names.length > MAX_NODES) return { ok: false, error: `Use at most ${MAX_NODES} nodes, so the drawing stays readable.` };
   if (edges.length > MAX_EDGES) return { ok: false, error: `Use at most ${MAX_EDGES} ${what}s.` };
   return { ok: true, value: { names, edges } };
-}
-
-/** Fixed positions on a circle, starting at the top and going clockwise. */
-function circle(n: number): Array<{ x: number; y: number }> {
-  if (n === 1) return [{ x: 0, y: 0 }];
-  // Big enough that neighbouring nodes never touch, and a chord clears the nodes beside it.
-  const r = n <= 4 ? 60 : n <= 6 ? 72 : 84;
-  return Array.from({ length: n }, (_, i) => {
-    const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
-    return { x: Math.round(r * Math.cos(a)), y: Math.round(r * Math.sin(a)) };
-  });
 }
 
 /** Each node's outgoing (or, when undirected, all) neighbours, with the edge that leads there. */
@@ -111,8 +100,6 @@ function graphPanel(input: GraphInput, view: View, directed: boolean): Panel {
   });
   return { kind: 'nodes', title: 'Graph', nodes, edges, directed };
 }
-
-const listNames = (names: string[]) => (names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
 // ---------------------------------------------------------------- bfs
 
