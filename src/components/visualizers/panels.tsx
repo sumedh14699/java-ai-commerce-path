@@ -4,6 +4,7 @@
  * styled in visualizer.css.
  */
 import ScrollBox from '../ScrollBox.tsx';
+import { edgeLabelPoint } from '../../lib/algorithms/graph-common.ts';
 import type {
   CellState,
   ChartPanel,
@@ -153,7 +154,9 @@ function TableView({ panel }: { panel: TablePanel }) {
     <table class="viz-table">
       <thead>
         <tr>
-          <th scope="col">{panel.corner ?? ''}</th>
+          <th scope="col" data-sticky="">
+            {panel.corner ?? ''}
+          </th>
           {panel.columns.map((c, i) => (
             <th scope="col" key={i}>
               {c}
@@ -164,7 +167,9 @@ function TableView({ panel }: { panel: TablePanel }) {
       <tbody>
         {panel.rows.map((row, r) => (
           <tr key={r}>
-            <th scope="row">{row.header}</th>
+            <th scope="row" data-sticky="">
+              {row.header}
+            </th>
             {row.cells.map((cell, c) => (
               <td key={c} data-state={stateOf(cell.state)}>
                 {cell.value}
@@ -234,7 +239,7 @@ function NodesView({ panel }: { panel: NodesPanel }) {
           <g key={i} class="viz-edge" data-state={stateOf(e.state)}>
             <line x1={x1} y1={y1} x2={x2} y2={y2} {...(panel.directed ? { 'marker-end': `url(#${markerId})` } : {})} />
             {e.label && (
-              <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 5} class="viz-edge__label">
+              <text x={edgeLabelPoint(a, b, e.labelAt).x} y={edgeLabelPoint(a, b, e.labelAt).y} class="viz-edge__label">
                 {e.label}
               </text>
             )}

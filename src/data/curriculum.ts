@@ -477,7 +477,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'Service dependency order',
   },
   {
-    id: 'dsa-graphs-advanced', track: 'dsa', phase: 4, week: 12, hours: 5, status: PLANNED,
+    id: 'dsa-graphs-advanced', track: 'dsa', phase: 4, week: 12, hours: 5, status: P,
     title: 'Advanced graphs',
     summary: "Dijkstra's shortest paths, union-find and minimum spanning trees.",
     prerequisites: ['dsa-graphs', 'dsa-heap'],
@@ -485,7 +485,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'Delivery routing',
   },
   {
-    id: 'dsa-dp-1d', track: 'dsa', phase: 4, week: 13, hours: 5, status: PLANNED,
+    id: 'dsa-dp-1d', track: 'dsa', phase: 4, week: 13, hours: 5, status: P,
     title: '1D dynamic programming',
     summary: 'Solve each subproblem once and build the answer from smaller ones.',
     prerequisites: ['dsa-backtracking'],
@@ -493,7 +493,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'Mainly interviews',
   },
   {
-    id: 'dsa-dp-2d', track: 'dsa', phase: 4, week: 14, hours: 6, status: PLANNED,
+    id: 'dsa-dp-2d', track: 'dsa', phase: 4, week: 14, hours: 6, status: P,
     title: '2D dynamic programming and knapsack',
     summary: 'Fill a grid of subproblems: two strings, or items against a budget.',
     prerequisites: ['dsa-dp-1d'],

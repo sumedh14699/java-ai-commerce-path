@@ -1,0 +1,173 @@
+---
+title: 1D dynamic programming
+description: Solve each subproblem once and keep the answer in a table. Memoisation, bottom-up tables and two-variable versions for climbing stairs, picking items with no two neighbours, fewest coins and the longest increasing subsequence.
+---
+
+import Visualizer from '../../../components/visualizers/Visualizer.tsx';
+import JavaExample from '../../../components/JavaExample.astro';
+import PracticeLadder from '../../../components/PracticeLadder.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+
+**Dynamic programming** (DP) solves a problem by solving smaller versions of it first, each one only once, and
+keeping the answers in a table. It works when two things are true:
+
+- **Overlapping subproblems.** A plain recursive solution asks the same smaller question many times.
+- **Optimal substructure.** The best answer to the whole problem is built from best answers to smaller ones.
+
+In **1D** DP the table is a single row: entry i holds the answer for the first i items, the first i steps, or the
+amount i.
+
+## How to recognise it
+
+- The question asks **how many ways**, the **fewest**, the **most**, the **cheapest**, or whether something is
+  **possible**, but not for the ways themselves.
+- At each position there are a few choices, and each choice leaves a smaller version of the same question: "take
+  this item or skip it", "the last step was 1 or 2".
+- Drawing the backtracking tree (see <LessonLink id="dsa-backtracking" />) shows the same subtree again and again.
+- The input is too large for exponential search, often 1,000 to 100,000 items, but small enough for a table of
+  that size.
+- If taking the locally best choice is provably always right, greedy is simpler. Coins and pack sizes are the classic
+  case where it is not. See <LessonLink id="dsa-greedy" />.
+
+## Visualizer
+
+Each step fills one cell of the table. The cells it reads are outlined, and the cell it writes is marked. Notice
+that no cell is ever filled twice. On the drawing, the left and right arrow keys step, and Home and End jump.
+
+<Visualizer client:visible algorithm="dp-1d" />
+
+What to watch:
+
+- In "Stairs: 6 steps", each entry is the sum of the two before it. The last step compares the five additions with
+  the 25 calls that plain recursion would make.
+- In "No two neighbours", each step weighs two options: skip the item and keep the best so far, or take it and add
+  it to the best from two items back. The final step walks back through the table to find which items were taken.
+- In "Packs of 6 and 10 for 22", many amounts stay at ∞ because no mix of packs makes them. The answer is built only
+  from amounts that can be made.
+
+## Brute force first
+
+Count the ways to climb n steps, 1 or 2 at a time. The last move was either 1 step, from n − 1, or 2 steps, from
+n − 2. So the ways to reach n are the ways to reach n − 1 plus the ways to reach n − 2:
+
+<JavaExample file="dsa/dp/LinearDp.java" region="brute-force" />
+
+That is correct and very slow. `waysByRecursion(40)` makes 331,160,281 calls to count 165,580,141 ways, because it
+works out the answer for 38 twice, for 37 three times, and so on.
+
+**The better idea.** Store each answer the first time it is worked out, and look it up after that. This is
+**memoisation**, and it makes the cost O(n):
+
+<JavaExample file="dsa/dp/LinearDp.java" region="memo" />
+
+Or turn it around and fill a table from the smallest case upwards. Then there is no recursion at all, and once you
+see that each entry only reads the two before it, two variables are enough:
+
+<JavaExample file="dsa/dp/LinearDp.java" region="table" />
+
+**Why it works.** Each answer depends only on smaller answers. Filled in order, each one is ready before it is
+needed, so every subproblem is solved exactly once.
+
+**A recipe for any DP.**
+
+1. Say what one entry means, in words: "best[i] is the most value from the first i items".
+2. Find the recurrence by asking "what was the last choice?".
+3. Fill in the base cases: the empty prefix, amount 0, step 0.
+4. Pick an order so every entry's inputs are filled first.
+5. Say where the answer is: usually the last entry.
+6. If each entry only reads the last few, keep only those.
+
+## Java template
+
+**No two neighbours.** For each item: take it, plus the best from two items back, or skip it and keep the best so
+far. Only two numbers need to be kept:
+
+<JavaExample file="dsa/dp/LinearDp.java" region="robber" />
+
+**Fewest coins.** For each amount, try every coin as the last one. A coin can be used again, so `fewest[a - c]` may
+itself have used c:
+
+<JavaExample file="dsa/dp/LinearDp.java" region="coins" />
+
+**Longest increasing subsequence.** A subsequence keeps the values in order, but not necessarily side by side: in
+`3, 1, 4, 1, 5`, the values `3, 4, 5` are one, of length 3. The O(n²) version keeps the longest one ending at each
+index. The O(n log n) version keeps, for each length, the smallest value that can end an increasing subsequence of
+that length, and finds where each new value goes with a binary search (see <LessonLink id="dsa-binary-search" />):
+
+<JavaExample file="dsa/dp/LinearDp.java" region="lis" />
+
+The tests compare every version of the stairs count with each other and with plain recursion. They check the other
+problems against trying every set, every mix or every subsequence on 300 random inputs each. They also cover empty
+input, one item, repeated values, a million items, and the largest step count whose answer still fits in a `long`.
+
+## Complexity
+
+| Approach | Time | Space |
+|---|---|---|
+| Stairs by plain recursion | O(2ⁿ), roughly: each call makes two more | O(n) for the calls |
+| Stairs with a memo, or a table | O(n) | O(n) |
+| Stairs with two variables | O(n) | O(1) |
+| No two neighbours | O(n) | O(1) |
+| Fewest coins, k coin values | O(amount · k) | O(amount) |
+| Longest increasing subsequence | O(n²), or O(n log n) with binary search | O(n) |
+
+Fewest coins is O(amount · k), which depends on the size of the amount, not on how many digits it has. An amount of
+a billion needs a table of a billion entries.
+
+## Practice ladder
+
+<PracticeLadder pattern="dsa-dp-1d" />
+
+## Common mistakes
+
+- **The wrong base case.** `ways[0]` is 1, not 0: there is one way to climb nothing. With 0, `ways[2]` comes out as 1
+  instead of 2, and every entry after it is wrong too.
+- **Infinity that overflows.** If "impossible" is `Integer.MAX_VALUE`, then `fewest[a - c] + 1` wraps around to a
+  large negative number and wins every comparison. Check for the marker before adding, as the code does.
+- **Greedy instead of DP.** With coins 1, 3 and 4, the biggest coin first makes 6 as 4 + 1 + 1, but 3 + 3 is fewer.
+- **An entry that does not say enough.** For no two neighbours, "the best ending at item i" makes the rule awkward.
+  "The best from the first i items" makes it a simple choice between two earlier entries.
+- **Off by one between the table and the items.** With `best[i]` meaning the first i items, item `i - 1` is the
+  newest one. Write the meaning next to the array.
+- **Deep recursion in the memo version.** It recurses n levels deep, so a large n can overflow the stack. The
+  bottom-up table has no such limit.
+- **Counts that overflow.** The number of ways grows fast: 91 steps still fit in a `long`, 92 do not. `Math.addExact`
+  turns that into an error instead of a wrong answer.
+
+## Engineering use
+
+**Mainly interviews.** Backend code rarely needs a hand-written one-dimensional DP table. The idea underneath shows
+up often, though: keeping an answer instead of working it out again is memoisation, the same idea as a cache.
+
+One honest commerce case is **pack sizes**. A product ships only in boxes of 6, 10 and 25, and the order must be
+exact. That is the fewest-coins problem, and taking the biggest box first can fail:
+
+<JavaExample file="dsa/dp/PackSizes.java" region="model" />
+
+<JavaExample file="dsa/dp/PackSizes.java" region="greedy" />
+
+<JavaExample file="dsa/dp/PackSizes.java" region="fewest" />
+
+<JavaExample file="dsa/dp/PackSizesTest.java" region="usage" test />
+
+Design notes:
+
+- **Keep the choices, not just the count.** `lastPack` records the box added last on the best way to each amount, so
+  the shipment can be rebuilt by walking back. The visualizer's final step does the same.
+- **Bound the table.** The table has one entry per unit, so the code refuses more than a million units instead of
+  quietly using a lot of memory.
+- **Check what the business really wants.** Often an order may be overfilled, or boxes have different costs. Both
+  are small changes to the same table. For costs, add the box's cost instead of 1. For overfilling, fill the table
+  up to the order size plus the biggest box, and take the best entry from the order size up.
+
+## Self-check
+
+Explain it aloud in 60 seconds, without notes:
+
+1. The two things a problem needs for DP to work.
+2. The difference between memoisation and a bottom-up table, and when each is better.
+3. The six steps of the recipe, using "no two neighbours" as the example.
+4. Why taking the biggest coin first can fail, with an example.
+5. Why fewest coins is slow for a very large amount even though it is "O(amount · k)".
+
+Then pick "Coins 1, 5, 6 for 11" and say the fewest coins for 6, 7 and 10 before you press Play.

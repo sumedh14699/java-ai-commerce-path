@@ -15,7 +15,9 @@ interface Props {
   /**
    * A CSS selector for the item to keep in view, such as the active cell of a
    * visualizer panel. After each render, the box scrolls sideways just enough to
-   * show it. Only the box scrolls, never the page.
+   * show it. Only the box scrolls, never the page. An element marked
+   * `data-sticky`, such as a table's row-header column, stays pinned to the
+   * left edge, so the item is kept to the right of it.
    */
   follow?: string;
   children: ComponentChildren;
@@ -38,7 +40,9 @@ export default function ScrollBox({ as = 'div', class: className, label, labelle
     if (!target) return;
     const box = el.getBoundingClientRect();
     const item = target.getBoundingClientRect();
-    if (item.left < box.left + FOLLOW_MARGIN) el.scrollLeft -= box.left + FOLLOW_MARGIN - item.left;
+    const pinned = el.querySelector('[data-sticky]');
+    const left = box.left + FOLLOW_MARGIN + (pinned && pinned !== target ? pinned.getBoundingClientRect().width : 0);
+    if (item.left < left) el.scrollLeft -= left - item.left;
     else if (item.right > box.right - FOLLOW_MARGIN) el.scrollLeft += item.right - (box.right - FOLLOW_MARGIN);
   };
 

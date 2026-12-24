@@ -1,0 +1,164 @@
+---
+title: 2D dynamic programming and knapsack
+description: Fill a grid of subproblems. Longest common subsequence, edit distance, paths through a grid, and the 0/1 knapsack with a one-row version. Spending a gift card on the most wanted items.
+lastVerified: 2026-12-24
+---
+
+import Visualizer from '../../../components/visualizers/Visualizer.tsx';
+import JavaExample from '../../../components/JavaExample.astro';
+import PracticeLadder from '../../../components/PracticeLadder.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+
+Some problems have two things that shrink: two words being compared, or a list of items and a budget. Then the
+table of answers is a grid. Entry `[i][j]` answers the question for the first i letters of one word and the first
+j of the other, or for the first i items and a budget of j. The recipe from <LessonLink id="dsa-dp-1d" /> still
+applies: say what an entry means, ask what the last choice was, fill the base cases, and fill in an order that has
+every input ready.
+
+## How to recognise it
+
+- Two strings or lists are compared: the longest part they share, the fewest edits between them, whether one is
+  built from the other.
+- Moves on a grid go only right and down, and the question is how many paths there are, or the cheapest one.
+- Items each have a cost and a value, there is a limit, and each item is used **at most once**: the **0/1
+  knapsack**. "Can some items reach exactly half the total?" is the same problem with true or false entries.
+- The 1D lesson's clues still hold: "how many", "fewest", "most", and a search tree that repeats itself.
+
+## Visualizer
+
+Each step fills one cell. The cells it reads are outlined and the cell it writes is marked. The last step walks
+back from the bottom-right corner to read off the answer itself, not just its size. On the drawing, the left and
+right arrow keys step, and Home and End jump.
+
+<Visualizer client:visible algorithm="dp-2d" />
+
+What to watch:
+
+- In the longest common subsequence, a match reads one cell, the one up and to the left. A mismatch reads two: the
+  one above and the one to the left.
+- In edit distance, every cell reads the same three neighbours: keep or replace, delete, and insert. "A typo: shoes,
+  sohes" swaps two letters and costs 2, because a plain Levenshtein distance has no "swap" move.
+- In the knapsack, each row adds one item. A cell either copies the value above it, which leaves the item out, or
+  reaches back by the item's weight and adds its value.
+
+## Brute force first
+
+The longest common subsequence (**LCS**) of two words is the longest sequence of letters that appears in both, in order
+but not necessarily side by side. "CART" is in "CHART". Plain recursion compares the last letters. If they match,
+keep the letter and drop it from both words. If not, drop it from one word or the other, and keep the better result:
+
+<JavaExample file="dsa/dp/GridDp.java" region="brute-force" />
+
+Every mismatch branches twice. Two 20-letter words with no letter in common make 275,693,057,639 calls, yet there
+are only 21 × 21 different questions to ask, one for each pair of prefixes.
+
+**The better idea.** Answer each pair of prefixes once, in a table of (n + 1) by (m + 1). Row 0 and column 0 are the
+empty prefixes, which share nothing. Fill row by row, so the cells above and to the left are always ready.
+
+**Why it works.** The answer for a pair of prefixes depends only on shorter prefixes, and every shorter pair is
+above or to the left in the table. Each of the (n + 1)(m + 1) cells costs O(1), so the whole table costs O(n · m).
+
+## Java template
+
+**Longest common subsequence, with the letters.** The table gives the length. Walking back from the corner gives the
+letters: a match is a diagonal step that keeps the letter, otherwise step towards the larger neighbour:
+
+<JavaExample file="dsa/dp/GridDp.java" region="lcs" />
+
+**Edit distance.** The fewest single-letter inserts, deletes and replacements that turn one word into another, also
+called the **Levenshtein** distance. The first row and column count the inserts or deletes needed to build a prefix
+from nothing:
+
+<JavaExample file="dsa/dp/GridDp.java" region="edit" />
+
+**Paths through a grid.** The paths into a cell come from the cell above and the cell to the left. A blocked cell
+has none:
+
+<JavaExample file="dsa/dp/GridDp.java" region="paths" />
+
+**The 0/1 knapsack, and the one-row trick.** Row i adds item i − 1, which is either left out or put in. Each row
+reads only the row before it, so one row is enough, **if you go through the capacities from high to low**. Going
+upwards would read an entry already updated for this item, and so count it twice:
+
+<JavaExample file="dsa/dp/GridDp.java" region="knapsack" />
+
+The tests compare each answer with plain recursion, or with trying every set of items, on 300 random inputs. They
+check that the letters returned really appear in both words, and cover empty words, repeated letters, blocked
+cells, items that do not fit, two equal items, and two words of 2,000 letters. The largest square grid whose path
+count fits in a `long` is 34 by 34. At 35 by 35 the count overflows, and the code throws instead of giving a wrong
+answer.
+
+## Complexity
+
+| Approach | Time | Space |
+|---|---|---|
+| LCS by plain recursion | Exponential | O(n + m) for the calls |
+| LCS or edit distance with a table | O(n · m) | O(n · m); O(min(n, m)) for the length alone, keeping two rows |
+| Paths through an R by C grid | O(R · C) | O(R · C), or O(C) with one row |
+| 0/1 knapsack, n items, capacity W | O(n · W) | O(n · W), or O(W) with one row |
+
+The knapsack's O(n · W) depends on the size of W, not on how many digits it has. A budget written in paise instead
+of rupees makes the table 100 times wider.
+
+## Practice ladder
+
+<PracticeLadder pattern="dsa-dp-2d" />
+
+## Common mistakes
+
+- **Leaving out the empty-prefix row and column.** Without them, the first real row has nothing to read, and the
+  code fills up with special cases.
+- **Going upwards in the one-row knapsack.** The item gets used again and again: that is the unbounded knapsack, a
+  different problem.
+- **Keeping only one row, then needing the answer itself.** The walk back needs the full table, or a record of each
+  choice. `BudgetPicker` keeps one row of values plus a grid of booleans for the choices.
+- **A table far bigger than expected.** Items × budget can reach billions of cells. Check the product before
+  allocating, and choose the unit of the budget with care.
+- **Counting paths in an `int`.** Path counts grow very fast. Even a `long` overflows on a 35 by 35 grid.
+- **Treating a swap as one edit.** Plain Levenshtein counts swapping two letters as two edits. If typos should cost
+  less, use a version that adds a swap move.
+
+## Engineering use
+
+**Spending a gift card on the most wanted items.** A shopper has a ₹2,000 gift card and a wishlist where they rated
+each item. Picking the items with the highest total rating that fit the card is a 0/1 knapsack, with whole rupees as
+the capacity:
+
+<JavaExample file="dsa/dp/BudgetPicker.java" region="model" />
+
+<JavaExample file="dsa/dp/BudgetPicker.java" region="pick" />
+
+<JavaExample file="dsa/dp/BudgetPickerTest.java" region="usage" test />
+
+Design notes:
+
+- **Round prices up to the unit of the table.** A price of ₹399.50 becomes ₹400, so a pick never goes over the card.
+  It may miss a pick that fits only to the paisa. That is a business decision; say it in the code.
+- **Limit the table.** `MAX_CELLS` refuses a request that would need more than ten million cells, instead of letting
+  one request use a large slice of the server's memory.
+- **Make ties predictable.** An item is only taken when it is strictly better, so between equal picks the earlier
+  wishlist items win, every time.
+- **Prices come from the pricing service.** The picker adds up prices it is given. See
+  <LessonLink id="commerce-pricing" />.
+
+**Search that forgives typos.** Edit distance is how search engines match "sohes" to "shoes". The [Elasticsearch
+fuzzy query](https://www.elastic.co/docs/reference/query-languages/query-dsl/query-dsl-fuzzy-query) "returns
+documents that contain terms similar to the search term, as measured by a Levenshtein edit distance". It also counts
+"transposing two adjacent characters" as one edit, and does so by default. A search engine does not fill a table
+against every word in the catalogue. It uses indexes built for this, but the measure is the one in this lesson.
+
+**Diffs.** A line-by-line diff that only adds and removes lines is the same problem as the longest common
+subsequence of lines: every line not in the common part is added or removed.
+
+## Self-check
+
+Explain it aloud in 60 seconds, without notes:
+
+1. What `len[i][j]` means in the longest common subsequence, and the two cases that fill it.
+2. The three moves in edit distance, and which neighbour each one reads.
+3. Why the one-row knapsack must go through the capacities from high to low.
+4. Why the knapsack is slow for a large budget, even though it is "O(n · W)".
+5. How to get the items back, not just the best value.
+
+Then pick "Knapsack, capacity 7" and say which two items will be chosen, and why the heaviest one is not, before you
+press Play.

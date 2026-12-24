@@ -85,6 +85,8 @@ export interface GraphEdge {
   from: string;
   to: string;
   label?: string;
+  /** Where the label sits along the edge, from 0 at `from` to 1 at `to`. The middle if not given. */
+  labelAt?: number;
   state?: CellState;
 }
 

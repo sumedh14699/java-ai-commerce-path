@@ -458,6 +458,18 @@ td[data-state='removed'] {
   color: var(--sl-color-gray-2);
   text-align: center;
 }
+/* The row headers stay in place while a wide table scrolls sideways. The
+   shadow covers the border spacing, so cells pass cleanly underneath. */
+.viz-table th[data-sticky] {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--sl-color-bg);
+  box-shadow: 0 0 0 0.2rem var(--sl-color-bg);
+}
+.viz-table tbody th[data-sticky] {
+  white-space: nowrap;
+}
 .viz-table td {
   min-width: 2.5rem;
   height: 2.25rem;
