@@ -184,9 +184,11 @@ catalogue in testing, nobody noticed.
 
 <JavaExample file="java/jvm/MissingSkus.java" region="slow" />
 
-**Profiling it in a test.** The test starts a JFR recording with CPU samples every 10 ms, runs the slow check for one
-second, writes the recording to a file and reads it back. It checks that nearly every sample has `slow()` on its stack,
-and that the method running in most samples is inside the JDK: the list scan, not our own loop.
+**Profiling it in a test.** The test starts a JFR recording with CPU samples every 10 ms, runs the slow check for a
+second at a time, writes the recording to a file and reads it back, until it has at least 50 samples. A busy CI machine
+can deliver far fewer than one sample per 10 ms, so a fixed one-second run was not always enough. The test checks that
+nearly every sample has `slow()` on its stack, and that the method running in most samples is inside the JDK: the list
+scan, not our own loop.
 
 <JavaExample file="java/jvm/HotMethodsTest.java" region="profile" test />
 
