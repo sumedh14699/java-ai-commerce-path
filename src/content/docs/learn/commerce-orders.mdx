@@ -233,9 +233,9 @@ The order book avoids it with one counter on the order row.
 
 ### Other mistakes
 
-- **An idempotency key that outlives the provider's memory.** Stripe's documentation says it "automatically removes
-  keys after they're at least 24 hours old". A refund effect retried days later, after an outage, needs another
-  guard: ask the provider which refunds the payment already has before trying again.
+- **An idempotency key that outlives the provider's memory.** Stripe's documentation says that for API v1, it
+  "automatically removes keys after they're at least 24 hours old". A refund effect retried days later, after an
+  outage, needs another guard: ask the provider which refunds the payment already has before trying again.
 - **Retrying forever in silence.** The runner backs off to once an hour. An effect that has failed many times needs
   a person, so alert on its attempt count, as with a dead-letter topic in <LessonLink id="kafka-patterns" />.
 - **Trusting the amount in the event.** A payment for less than the order total is not "paid". The rules compare
