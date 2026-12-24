@@ -1,0 +1,324 @@
+---
+title: Resilience
+description: Timeouts, retries, circuit breakers and bulkheads around one checkout call, with Spring Framework 7.1 retries and concurrency limits and a Resilience4j 2.4 circuit breaker, each tested against a fake slow or failing service. What each tool protects, how they combine, and the settings that quietly make things worse.
+lastVerified: 2026-12-24
+sources:
+  - title: "Spring Framework 7.1: Resilience Features"
+    url: https://docs.spring.io/spring-framework/reference/core/resilience.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1 API: @Retryable"
+    url: https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/resilience/annotation/Retryable.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1 API: @ConcurrencyLimit"
+    url: https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/resilience/annotation/ConcurrencyLimit.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1 API: JdkClientHttpRequestFactory"
+    url: https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/http/client/JdkClientHttpRequestFactory.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: REST Clients"
+    url: https://docs.spring.io/spring-framework/reference/integration/rest-clients.html
+    checked: 2026-12-24
+  - title: "Java 21 API: HttpRequest.Builder"
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.net.http/java/net/http/HttpRequest.Builder.html
+    checked: 2026-12-24
+  - title: "Java 21 API: HttpClient.Builder"
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.net.http/java/net/http/HttpClient.Builder.html
+    checked: 2026-12-24
+  - title: "Resilience4j: CircuitBreaker"
+    url: https://resilience4j.readme.io/docs/circuitbreaker
+    checked: 2026-12-24
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+Checkout calls a stock service. When that service is down, checkout gets an error at once and can show a message.
+When it is *slow*, checkout's threads wait for it, new customers queue behind them, and soon every page is slow,
+including pages that never needed stock. A retry added to help can make it worse: it sends more traffic to a
+service that is already struggling, or reserves the same item twice. This lesson puts four tools around one call
+and tests what each one does, alone and together.
+
+## Core idea
+
+Each tool answers a different question:
+
+| Tool | The question it answers | In this lesson |
+|---|---|---|
+| Timeout | How long will I wait for one call? | 1 s to connect, 300 ms for the answer |
+| Retry | Is this failure worth trying again, and when? | Only `503` and I/O errors; 3 attempts; growing, random delays |
+| Circuit breaker | Should I call at all right now? | Opens when half of the last 20 calls failed; fails fast for 30 s |
+| Bulkhead | How many of my threads can this dependency hold? | At most 2 calls to recommendations; a third is refused |
+
+A **circuit breaker** watches the results of recent calls. It has three states:
+
+1. **Closed**: calls go through and their results are recorded. When the failure rate reaches the threshold, it
+   opens.
+2. **Open**: calls fail at once, without reaching the service. This gives the service room to recover and gives
+   your users a fast error instead of a slow one.
+3. **Half-open**: after a wait, a few trial calls go through. If enough succeed, it closes; if not, it opens again.
+
+A **bulkhead** is named after the walls that divide a ship's hull, so one leak does not sink the ship. In software
+it caps how much of a shared resource, usually threads, one dependency can take.
+
+They go in a fixed order around the call: the timeout is part of each attempt, the breaker sees each attempt, and
+the retry is outermost. Two rules hold the design together:
+
+- **Retry only what can succeed next time.** A `503` or a timeout may be gone in a moment. A `400` or `404` will
+  come back the same, so retrying it only adds load.
+- **Retry only what is safe to repeat.** A read is safe. A request that changes something, such as reserving stock,
+  is safe only if the server can recognise a repeat. That is what an idempotency key is for.
+
+Spring Framework 7 includes `@Retryable`, `RetryTemplate` and `@ConcurrencyLimit`. For the circuit breaker this
+lesson uses Resilience4j 2.4. Everything is configured by hand in plain Java, so every setting is visible; Spring
+Boot is not used.
+
+## Working example
+
+The tests run each piece against `FakeServer`, a small HTTP server on the loopback address that can answer at once,
+fail, or hang.
+
+### A time limit on every call
+
+<JavaExample file="resilience/StockClient.java" region="timeouts" />
+
+`setReadTimeout` becomes the JDK request timeout, `HttpRequest.Builder.timeout`. Its Javadoc is blunt about what
+happens without one: "The effect of not setting a timeout is the same as setting an infinite Duration, i.e. block
+forever." The connect timeout is separate. It applies only when a new connection must be opened.
+
+<JavaExample file="resilience/StockClientTest.java" region="timeout-test" test />
+
+Both tests send a request that would take 3 seconds. In my runs both failed after about 310 ms; the tests assert
+only "under 2 seconds", so a slow CI machine does not fail them. The difference is in what Spring throws:
+
+- **No headers in time:** `ResourceAccessException`, caused by the JDK's `HttpTimeoutException`. This is the
+  exception you expect from a timeout.
+- **Headers at once, then a body that trickles in:** the same time limit stops it, but Spring reports a failure to
+  read the body: a plain `RestClientException` caused by `HttpMessageNotReadableException`. It is *not* a
+  `ResourceAccessException`. That matters for the retry policy below.
+
+### Retrying only what can succeed
+
+<JavaExample file="resilience/StockRetries.java" region="retry-policy" />
+
+`maxRetries` counts retries, not attempts. In the Spring documentation's words, "total attempts = 1 initial attempt
++ maxRetries attempts", so this policy calls the service at most three times. The jitter is "randomly subtracted or
+added to the calculated delay ... but never below the base delay", and the multiplier applies to the jitter too. So
+the first wait is 100 to 150 ms and the second 100 to 300 ms. Random delays matter when many callers fail at the
+same moment: without them, they all retry at the same moment too.
+
+<JavaExample file="resilience/StockRetriesTest.java" region="retry-test" test />
+
+A `503` twice and then a success takes three calls. A `400` takes one. The trickling body from the timeout test is
+not retried either, because the policy includes `ResourceAccessException` and this failure is not one. You could
+include `HttpMessageNotReadableException`, but that would also retry a body that is genuinely malformed. Either
+choice is defensible; the test records which one this code made.
+
+### Retrying a call that changes something
+
+<JavaExample file="resilience/StockClient.java" region="reserve" />
+
+<JavaExample file="resilience/StockRetriesTest.java" region="idempotency-test" test />
+
+The first request reserved the item, but its answer arrived after the 300 ms limit, so the client tried again. The
+retry carried the same key, and the stock service answered without reserving a second time. Two requests, one
+reservation. The key is made once, *before* the retries begin; the server side of this is in
+<LessonLink id="spring-rest" hash="idempotency-keys">the REST lesson's idempotency keys</LessonLink>.
+
+### The circuit breaker
+
+<JavaExample file="resilience/StockBreaker.java" region="breaker-config" />
+
+`slidingWindow(20, 10, COUNT_BASED)` judges the last 20 calls, but only once at least 10 have been recorded. The
+Resilience4j documentation explains why that minimum exists: "If only 9 calls have been evaluated the
+CircuitBreaker will not trip open even if all 9 calls have failed." An ignored exception, here any `4xx`, "neither
+count[s] as a failure nor success". The `clock` lets the test move time forward instead of sleeping for 30 seconds.
+
+<JavaExample file="resilience/StockBreakerTest.java" region="breaker-test" test />
+
+Five failures in ten calls open it, and the eleventh call fails with `CallNotPermittedException` without reaching
+the service. Two details show up in the test. First, the breaker leaves the open state only when a call arrives
+after the wait, not by itself; Resilience4j can do it on a timer, but that is off by default. Second, at exactly 30
+seconds it is still open, so the test moves the clock 1 ms past.
+
+### Retry and breaker together
+
+<JavaExample file="resilience/ResilientStock.java" region="combined" />
+
+<JavaExample file="resilience/ResilientStockTest.java" region="combined-test" test />
+
+The stock service is down. The first three calls make three attempts each: nine failures, still one short of the
+minimum. The fourth call's first attempt is the tenth failure and opens the breaker. Its retry is then refused with
+`CallNotPermittedException`, which the retry policy does not include, so the caller fails at once. The service saw
+10 requests for 5 calls, and every call after that costs it nothing.
+
+If the breaker were outside the retries, it would record one result for every three attempts, and it would take 30
+requests to reach the same 10 results. That is arithmetic, not a test.
+
+### A bulkhead for optional work
+
+<JavaExample file="resilience/Recommendations.java" region="bulkhead" />
+
+<JavaExample file="resilience/RecommendationsTest.java" region="bulkhead-test" test />
+
+The pool of 3 threads stands in for a web server's worker threads. Recommendations hang. Two product pages wait for
+them, the third is refused at once and shows the page without recommendations, and its thread is then free to run
+checkout. Without the limit, all three threads would be waiting and checkout would wait behind them.
+
+`@ConcurrencyLimit` and `@Retryable` work only when `@EnableResilientMethods` is on a configuration class, and only
+on calls that go through the Spring proxy. A call from another method of the same object skips the proxy, and with
+it the limit; <LessonLink id="spring-core" /> explains why. With virtual threads there is no thread pool to fill up,
+but the Spring documentation still recommends the limit: it is "particularly useful with Virtual Threads where there
+is generally no thread pool limit in place". There, it protects the service you call.
+
+## What goes wrong
+
+### Retrying every exception
+
+<JavaExample file="resilience/ResiliencePitfallsTest.java" region="retry-everything" test />
+
+`RetryPolicy.builder()` without `includes`, like `@Retryable` without arguments, retries "any exception thrown".
+A request the service has rejected as invalid is sent three times. Always name what to retry.
+
+### Making the idempotency key inside the retried code
+
+<JavaExample file="resilience/ResiliencePitfallsTest.java" region="new-key" test />
+
+The key is a new UUID on each attempt, so the stock service sees two different requests and reserves twice. One
+customer, two units held. The key belongs to the customer's action, not to one HTTP attempt.
+
+### Retries at every layer
+
+<JavaExample file="resilience/ResiliencePitfallsTest.java" region="amplification" test />
+
+A gateway that retries three times, calling a checkout that retries three times, sends nine requests to a service
+that is down. Add a third layer and it is 27. In my view, retry in one place, usually the layer nearest to the call
+that failed, and let the outer layers fail fast.
+
+### The circuit breaker's defaults
+
+<JavaExample file="resilience/ResiliencePitfallsTest.java" region="breaker-defaults" test />
+
+With `CircuitBreaker.ofDefaults`, the breaker needs 100 calls before it judges anything, then stays open for 60
+seconds. For a service that gets a few calls a second, 99 failures in a row are a long outage that the breaker
+never noticed. And "By default all exceptions count as a failure", so customers asking for retired SKUs, each a
+`404`, can open the breaker and block every customer from checkout. Set the window from your real traffic and
+ignore client errors.
+
+### A concurrency limit that blocks
+
+<JavaExample file="resilience/ResiliencePitfallsTest.java" region="blocking-limit" test />
+
+The Javadoc says "The default behavior is to block further method invocations when the limit has been reached."
+The limit held: the slow service saw only two calls. But the third caller waited for a free slot, holding its
+thread, and checkout still had to wait. For optional work, use `policy = REJECT`. If waiting is right for your
+case, set `accessTimeout` so the wait has an end.
+
+### No time budget
+
+Add up the worst case. This lesson's policy makes 3 attempts of up to 300 ms each, with up to 450 ms of delay in
+between: about 1.35 seconds, plus connection time if a new connection is needed. If the mobile app gives up on
+checkout after 1 second, the third attempt is work nobody is waiting for. The rule is: attempts × timeout + delays
+must fit inside your caller's timeout, with room for your own work. `@Retryable` has a `timeout` attribute for the
+whole sequence: "The maximum amount of elapsed time allowed for the initial invocation and any subsequent retry
+attempts, including delays." Its default is 0, meaning no limit.
+
+### A fallback that lies
+
+A fallback is what you return when the call fails. Showing a product page without recommendations is honest: the
+page works, just with less on it. Using yesterday's cached stock level or price at checkout is not, in my view: the
+customer orders something that has gone, or pays a price that has changed. When the data decides money or stock,
+fail clearly and let the customer try again.
+
+### Retrying a transactional method
+
+If one method has both `@Retryable` and `@Transactional`, the Spring documentation says that "retry advice is always
+applied outside @Transactional", whatever order you configure. So each attempt runs in a new transaction, and a
+failed attempt's changes are rolled back before the next one starts. That is usually what you want. But if the
+*caller* already has a transaction, every attempt joins it, and a failure can leave that transaction marked
+rollback-only; see <LessonLink id="data-transactions" /> for how propagation decides this.
+
+## Interview questions
+
+<details class="qa">
+<summary>A service you call is slow, not down. What happens to yours, and what do you add?</summary>
+
+My threads wait for it. Each waiting request holds a thread, so the pool fills, and then everything my service
+does is slow, not only the part that needs the slow service. First I put a timeout on the call, because without one
+the JDK client waits forever. Then I add a bulkhead, a concurrency limit, so the slow dependency can hold only a few
+of my threads, and a circuit breaker, so that after enough failures I stop calling for a while and fail fast. Where
+the data is optional, I return less instead of an error.
+
+</details>
+
+<details class="qa">
+<summary>Which failures do you retry, and which do you not?</summary>
+
+I retry failures that can be gone next time: a `503`, a timeout, a refused connection. I do not retry a `400`, `404`
+or validation error, because the same request will fail the same way. I name the retryable exceptions explicitly,
+because Spring's `RetryPolicy` and `@Retryable` retry every exception by default. I only retry an operation that is
+safe to repeat: a read, or a write that carries an idempotency key. I use a small number of attempts, growing
+delays with jitter so many callers do not retry together, and a total that fits inside my caller's timeout.
+
+</details>
+
+<details class="qa">
+<summary>How does a circuit breaker work, and how do you choose its settings?</summary>
+
+It records recent call results in a sliding window. When the failure rate crosses a threshold, it opens and
+rejects calls at once, without calling the service. After a wait it lets a few trial calls through: if they
+succeed it closes, otherwise it opens again. For settings, I size the window so it fills within seconds at normal
+traffic, set a minimum number of calls so a handful of errors at quiet times does not open it, and ignore client
+errors such as `404`, which say nothing about the service's health. Resilience4j's defaults need 100 calls and wait
+60 seconds, which suits only a busy service.
+
+</details>
+
+<details class="qa">
+<summary>Where do you put the circuit breaker relative to the retry?</summary>
+
+Inside it: the retry calls the breaker, and the breaker calls the service. Then the breaker records every attempt,
+so it notices an outage sooner, and once it is open the retry gets `CallNotPermittedException`, which I do not
+retry, so the caller fails at once. In my test, five calls to a dead service sent it ten requests and then stopped.
+With the breaker outside, it would see one result for every three attempts and take three times as many requests
+to open.
+
+</details>
+
+<details class="qa">
+<summary>A POST to reserve stock timed out. Is it safe to retry?</summary>
+
+Not by itself. A timeout means I don't know whether the service did the work; it may have reserved the item and
+answered too late. It is safe if the request carries an idempotency key that I create once, before the first
+attempt, and the service stores the key with the result and answers a repeat without doing the work again. My test
+shows the difference: with the same key, two requests make one reservation; with a new key per attempt, they make
+two.
+
+</details>
+
+## Exercise
+
+**Protect the product page's recommendations call with a circuit breaker as well.** The bulkhead stops slow
+recommendations from taking every thread. It does not stop each page from waiting up to the timeout for a service
+that is clearly down.
+
+You are done when:
+
+1. `Recommendations.forProduct` passes through a circuit breaker, and a test shows that once it is open, product
+   pages get an empty list without a request reaching the recommendations service.
+2. A test shows that a `404`, for a product with no recommendations, does not open it.
+3. You have decided whether calls refused by the concurrency limit should count as breaker failures, written the
+   reason in a comment, and a test shows the result.
+4. The recommendations client has a timeout that fits a product-page budget of 500 ms, and a test shows the
+   longest a page can wait for recommendations.
+
+## Quiz
+
+<Quiz id="resilience" />
+
+## Sources
+
+<Sources />

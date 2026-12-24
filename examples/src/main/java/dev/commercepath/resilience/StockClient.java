@@ -17,7 +17,10 @@ public final class StockClient {
     }
 
     // region timeouts
-    /** Without these, the JDK client waits for a connection, and for an answer, as long as it takes. */
+    /**
+     * Without the read timeout, the JDK client waits for an answer forever. The connect timeout limits only the
+     * opening of a new connection, not a request on a connection that is already open.
+     */
     public static RestClient restClient(String baseUrl, Duration connectTimeout, Duration readTimeout) {
         HttpClient http = HttpClient.newBuilder().connectTimeout(connectTimeout).build();
         JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(http);
