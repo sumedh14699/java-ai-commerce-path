@@ -31,7 +31,7 @@
         "Keep the product's name and add the general idea, such as price rules in a rules engine"
       ],
       "answer": 3,
-      "explanation": "Some recruiters search for SAP Commerce; readers from other stacks need the general term. Both on the same line serve both."
+      "explanation": "The product's name speaks to readers who know it; the general term speaks to everyone else. Both on the same line serve both."
     },
     {
       "question": "An interviewer asks whether your capstone shopping agent is in production. What is the strongest answer?",

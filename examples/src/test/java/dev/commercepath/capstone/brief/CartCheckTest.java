@@ -50,7 +50,8 @@ class CartCheckTest {
     // region check-test
     @Test
     void aCartThatKeepsTheRequestHasNoProblems() {
-        assertThat(check(true, true, new Line("TR2-BLK", "9", 1, 3_499_00))).isEmpty();
+        assertThat(check(true, true, new Line("TR2-BLK", "9", 1, 3_499_00)))
+                .isEmpty();
     }
 
     @Test

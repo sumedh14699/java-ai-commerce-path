@@ -41,8 +41,8 @@ how it runs:
   only after the customer confirms.
 
 There is no separate price tool. Every price the agent sees comes back from search and from the cart, and both are
-priced by the pricing module, so the model never has a price it could pass on. In your capstone, give
-`searchProducts` the `neededBy` filter from the API, and return each match's delivery date. "By Friday" becomes a
+priced by the pricing module. No tool takes a price as an argument, so the model can never set one. In your
+capstone, give `searchProducts` the `neededBy` filter from the API, and return each match's delivery date. "By Friday" becomes a
 date before the agent starts: the request reader from <LessonLink id="ai-spring-ai" /> is given the next seven days
 as dates, written by code in India time, and the delivery module decides what can arrive by then. The model never
 works out a date.
@@ -59,10 +59,14 @@ runs." So an order goes like this:
 3. The customer's app shows the checkout's own description, built from the checkout, never from the model's text.
 4. The customer taps confirm or decline, and the app calls `POST /checkouts/{id}/confirm` or
    `POST /checkouts/{id}/decline` from the API lesson. A "no" reaches the paused turn too.
-5. The server finds the paused reply by checkout id, decides every call in it, and puts the checkout id in the tool
-   context. The model never supplies that id.
-6. `placeOrder` runs, and confirms exactly the checkout the customer saw. Its result, the order, goes back to the
-   model, which tells the customer.
+5. The endpoint acts on the checkout first. Confirming orders exactly the frozen lines, or answers with a 404 for
+   another customer, a problem for an expired checkout, or the same order again for a repeat. Declining marks the
+   checkout so it can never be confirmed. Either way the customer gets an HTTP answer from the shop, not from the
+   model.
+6. Then, if the paused reply is still stored, the server removes it and resumes it: it decides every call and puts
+   the checkout id in the tool context. The model never supplies that id. After a yes, `placeOrder` confirms the
+   same checkout, gets the same order back, and the model tells the customer. A repeated request finds no pause to
+   resume, and gets the order from step 5.
 
 No tool can call the confirm route. The agent asks; the customer's app confirms.
 
@@ -92,10 +96,10 @@ which the server fills in, and only when it resumes after a yes:
 
 ### Every call of the paused reply gets a decision
 
-When the customer answers, every call in the paused reply needs a decision. A yes runs the one order call and
-nothing else. If the reply also asked to add to the cart, that call is told it did not run and must be asked for
-on its own. A reply that orders twice orders nothing. If you did the exercise in <LessonLink id="ai-security" />,
-this is one answer to it.
+When the customer answers, every call in the paused reply needs a decision. A yes runs the order call and nothing
+else. If the reply also asked to add to the cart, that call is told it did not run and must be asked for on its
+own. If the reply asked to order twice, both calls confirm the same checkout, so there is still one order. If you
+did the exercise in <LessonLink id="ai-security" />, this is one answer to it.
 
 <JavaExample file="capstone/agent/OrderApproval.java" region="gate" />
 
@@ -127,8 +131,9 @@ action rather than a summary"; the checkout is that action.
 <JavaExample file="capstone/agent/CheckoutsTest.java" region="confirm-test" test />
 
 In your capstone, preparing a checkout also holds the stock, as in <LessonLink id="commerce-cart-inventory" />, and
-confirming takes the simulated payment, as in <LessonLink id="commerce-orders" />. The checkout lives in
-PostgreSQL, not in a map, and confirming it and creating the order happen in one transaction.
+confirming takes the simulated payment, as in <LessonLink id="commerce-orders" />, and removes the ordered lines
+from the cart. The test above still finds the pair in the cart, because this example leaves the cart alone. The
+checkout lives in PostgreSQL, not in a map, and confirming it and creating the order happen in one transaction.
 
 ## What goes wrong
 
@@ -163,8 +168,8 @@ what the checkout says, in the shop's own words. Show the model's text next to i
 ### Leaving a pause open
 
 If the customer types something new instead of answering, the conversation holds tool calls with no results, and
-"Most model providers reject such a conversation on the next request." Resolve the pause first: decline it, so
-every call gets an answer, and let the checkout expire.
+"Most model providers reject such a conversation on the next request." Resolve the pause first: decline the
+checkout, so it can never be confirmed, and deny every call of the paused reply, so every call gets an answer.
 
 ### Putting the order tool on the MCP server
 
@@ -177,9 +182,9 @@ The confirmation mark does nothing there, and any host with a token could call i
 
 The model can only ask. The order tool is marked as needing confirmation, so Spring AI's tool calling manager stops
 the whole reply before anything runs. The server freezes the cart into a checkout, and the customer confirms or
-declines it in the shop's app, which calls an endpoint no tool can reach. Only then does the server resume the
-turn, with the checkout id in the tool context, and the tool confirms that checkout. Nothing the model writes can
-supply the id or the yes.
+declines it in the shop's app, which calls an endpoint no tool can reach. That endpoint confirms the checkout
+itself, then resumes the turn with the checkout id in the tool context, and the tool gets the same order back to
+tell the model. Nothing the model writes can supply the id or the yes.
 
 </details>
 
@@ -198,7 +203,8 @@ could be used again for a new cart with the same total.
 
 Spring AI pauses the whole reply, so neither runs. If the customer confirms, only the order runs, for the checkout
 they saw. The add is answered "not run" and the model can ask for it again on its own. Otherwise the customer would
-approve one cart and the add would change it. If the reply asks to order twice, neither order runs.
+approve one cart and the add would change it. If the reply asks to order twice, both calls confirm the same
+checkout, so there is one order.
 
 </details>
 
@@ -221,7 +227,8 @@ You are done when:
 
 - A test with a model reply written by hand, calling `addToCart` and then `placeOrder`, pauses, and nothing changes.
 - Confirming returns the order for exactly the checkout's lines; confirming again returns the same order.
-- Declining orders nothing, and the model's next reply says so.
+- Declining orders nothing, a later confirm of the same checkout is refused, and the next request to the model
+  carries the decline as the order call's result.
 - Another customer confirming the checkout gets a 404, so they cannot learn that it exists.
 - An expired checkout gets a problem whose type is `checkout-expired`, and no order.
 

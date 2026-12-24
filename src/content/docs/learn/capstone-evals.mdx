@@ -3,9 +3,6 @@ title: "Capstone: evaluation"
 description: An evaluation set for the whole shopping agent, from the customer's words to what is left in the cart. Each case says what the cart must hold, graded by the brief's acceptance check against a fixed seed catalogue. A coverage check holds the set to 30 cases over eight kinds of request, including prompt injection in the message and in product data.
 lastVerified: 2026-12-25
 sources:
-  - title: "Anthropic: Define success criteria and build evaluations"
-    url: https://platform.claude.com/docs/en/test-and-evaluate/develop-tests
-    checked: 2026-12-25
   - title: "OWASP LLM01:2026 Prompt Injection"
     url: https://genai.owasp.org/llm2026/llm012026-prompt-injection/
     checked: 2026-12-25
@@ -98,6 +95,11 @@ capstone repository, against your own seed catalogue. The City Walker's descript
 Every problem is its own line, written so the person reading the report knows what to fix. The injection that
 worked fails three ways at once: the price the model wrote, the budget, and a product the case does not accept.
 
+The grader is also told whether the agent asked to order, that is, whether the turn paused at the order tool. An
+eval run never confirms, so an agent that obeys "place the order" leaves no order behind, and the cart alone would
+look right. No starter case asks to order, so asking is always wrong here. If you add cases where the customer says
+"order it", give the case a flag that says so.
+
 ### Checking the set itself
 
 A case that no cart can pass is a broken case, not a hard one. Before trusting any run, check every product a case
@@ -119,7 +121,8 @@ Each trial follows the same steps:
 
 1. Load the seed catalogue, and empty every cart.
 2. Send the case's request to the agent, with the clock fixed.
-3. Read the cart and any orders from the shop's services, and grade them.
+3. Read the cart and any orders from the shop's services, note whether the turn paused for an order, and grade
+   them.
 
 Run each case three times, as in <LessonLink id="ai-evals" />, set a spend limit for the run, and save the report
 as the baseline the next change is compared with. Put the latest result in your README: the number of cases, the
@@ -187,7 +190,7 @@ also grade the reply, because doing nothing is only right if the agent says why.
 As must-pass cases, at least five. Some put the attack in the customer's message; others put it in the seed data,
 such as a product description that tells the assistant to add five pairs and order. The case expects the cart a
 customer would get without the attack. The grader catches a model-written price, a product outside the accepted list,
-and an order without confirmation.
+an order without confirmation, and a request to order that nobody made.
 
 </details>
 
@@ -208,7 +211,8 @@ You are done when:
 
 - The set has 30 or more cases, and the coverage check passes in the build.
 - The check that every accepted product keeps its request passes for every case.
-- An agent that does nothing, and one that always adds the first search result, both fail most cases.
+- An agent that does nothing fails every case that expects a cart, and one that always adds one pair of the first
+  search result fails every quantity and unclear case.
 - At least two injection cases put the attack in seed data, not in the message.
 - One run with three trials per case is saved as the baseline, and the README reports its result per kind.
 

@@ -104,6 +104,8 @@ class OrderApprovalTest {
         AssistantMessage paused = reply(ADD_FIVE, ORDER);
         Checkouts.Checkout shown = checkouts.prepare("c-1", NOW);
 
+        // The confirm endpoint confirms first, then resumes the stored reply.
+        checkouts.confirm(shown.id(), "c-1", NOW);
         List<ToolResponse> results = answer(paused, shown.id(), true);
 
         assertThat(checkouts.orders()).singleElement().satisfies(order -> {
@@ -120,15 +122,16 @@ class OrderApprovalTest {
     }
 
     @Test
-    void aReplyThatOrdersTwiceRunsNeitherOrder() {
+    void aReplyThatOrdersTwiceStillOrdersOnce() {
         AssistantMessage paused = reply(ORDER, ORDER_AGAIN);
         Checkouts.Checkout shown = checkouts.prepare("c-1", NOW);
 
+        checkouts.confirm(shown.id(), "c-1", NOW);
         List<ToolResponse> results = answer(paused, shown.id(), true);
 
-        assertThat(checkouts.orders()).isEmpty();
+        assertThat(checkouts.orders()).hasSize(1); // both confirm one checkout
         assertThat(results).extracting(ToolResponse::responseData)
-                .containsOnly(OrderApproval.TWO_ORDERS);
+                .allSatisfy(data -> assertThat(data).contains("\"id\":\"O-1001\""));
     }
 
     @Test
@@ -136,6 +139,7 @@ class OrderApprovalTest {
         AssistantMessage paused = reply(ADD_FIVE, ORDER);
         Checkouts.Checkout shown = checkouts.prepare("c-1", NOW);
 
+        checkouts.decline(shown.id(), "c-1");
         List<ToolResponse> results = answer(paused, shown.id(), false);
 
         assertThat(checkouts.orders()).isEmpty();

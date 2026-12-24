@@ -43,13 +43,15 @@ class DeliveryPromiseTest {
         // Saturday afternoon: leaves Monday, arrives Tuesday
         assertThat(promise("2026-12-26T15:00", "metro")).isEqualTo("2026-12-29");
         // Friday morning, three days: Saturday, Monday, Tuesday
-        assertThat(promise("2027-01-01T09:00", "rest-of-india")).isEqualTo("2027-01-05");
+        assertThat(promise("2027-01-01T09:00", "rest-of-india"))
+                .isEqualTo("2027-01-05");
     }
 
     @Test
     void aHolidayCountsLikeASunday() {
         // Monday evening: Tuesday 26 January is a holiday, so it leaves Wednesday
-        assertThat(promise("2027-01-25T16:00", "rest-of-india")).isEqualTo("2027-01-30");
+        assertThat(promise("2027-01-25T16:00", "rest-of-india"))
+                .isEqualTo("2027-01-30");
     }
 
     @Test

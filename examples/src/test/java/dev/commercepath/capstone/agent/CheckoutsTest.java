@@ -71,7 +71,31 @@ class CheckoutsTest {
                 .hasMessage("Checkout C-101 has expired. Nothing was ordered");
         assertThat(checkouts.orders()).isEmpty();
     }
+
+    @Test
+    void aDeclinedCheckoutCanNeverBeConfirmed() {
+        shop.addToCart("c-1", "TR-2", "9", 1);
+        String id = checkouts.prepare("c-1", NOW).id();
+
+        checkouts.decline(id, "c-1");
+
+        assertThatThrownBy(() -> checkouts.confirm(id, "c-1", NOW))
+                .hasMessage("Checkout C-101 was declined. Nothing was ordered");
+        assertThat(checkouts.orders()).isEmpty();
+    }
     // endregion confirm-test
+
+    @Test
+    void anOrderedCheckoutCannotBeDeclined() {
+        shop.addToCart("c-1", "TR-2", "9", 1);
+        String id = checkouts.prepare("c-1", NOW).id();
+        checkouts.confirm(id, "c-1", NOW);
+
+        assertThatThrownBy(() -> checkouts.decline(id, "c-1"))
+                .hasMessage("Checkout C-101 is already ordered; cancel the order instead");
+        assertThatThrownBy(() -> checkouts.decline(id, "c-2"))
+                .hasMessage("There is no checkout C-101 for this customer");
+    }
 
     @Test
     void anEmptyCartCannotBeCheckedOut() {

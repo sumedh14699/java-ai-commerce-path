@@ -5,9 +5,11 @@ import dev.commercepath.ai.tools.ShopException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * What the customer approves: their cart, frozen at the shop's prices under an id. Confirming orders exactly those
@@ -47,6 +49,7 @@ public final class Checkouts {
     private final Duration holdFor;
     private final Map<String, Checkout> checkouts = new HashMap<>();
     private final Map<String, Order> orders = new LinkedHashMap<>(); // by checkout id
+    private final Set<String> declined = new HashSet<>();
 
     public Checkouts(Shop shop, Duration holdFor) {
         this.shop = shop;
@@ -76,14 +79,15 @@ public final class Checkouts {
     /** The customer's yes. Confirming again returns the same order. */
     public synchronized Order confirm(String checkoutId, String customerId,
             Instant now) {
-        Checkout checkout = checkouts.get(checkoutId);
-        if (checkout == null || !checkout.customerId().equals(customerId)) {
-            throw new ShopException(
-                    "There is no checkout " + checkoutId + " for this customer");
-        }
+        find(checkoutId, customerId);
         Order done = orders.get(checkoutId);
         if (done != null) {
             return done; // a retry, or a second click: no second order
+        }
+        Checkout checkout = checkouts.get(checkoutId);
+        if (declined.contains(checkoutId)) {
+            throw new ShopException("Checkout " + checkoutId
+                    + " was declined. Nothing was ordered");
         }
         if (!now.isBefore(checkout.expiresAt())) {
             throw new ShopException(
@@ -94,6 +98,25 @@ public final class Checkouts {
                 checkout.totalRupees());
         orders.put(checkoutId, order);
         return order;
+    }
+
+    /** The customer's no. A declined checkout can never be confirmed. */
+    public synchronized void decline(String checkoutId, String customerId) {
+        find(checkoutId, customerId);
+        if (orders.containsKey(checkoutId)) {
+            throw new ShopException("Checkout " + checkoutId
+                    + " is already ordered; cancel the order instead");
+        }
+        declined.add(checkoutId);
+    }
+
+    /** Another customer's checkout looks the same as one that does not exist. */
+    private void find(String checkoutId, String customerId) {
+        Checkout checkout = checkouts.get(checkoutId);
+        if (checkout == null || !checkout.customerId().equals(customerId)) {
+            throw new ShopException(
+                    "There is no checkout " + checkoutId + " for this customer");
+        }
     }
     // endregion confirm
 
