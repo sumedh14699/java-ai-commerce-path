@@ -778,6 +778,30 @@ a.roadmap-lesson__title {
   font-size: var(--sl-text-sm);
   color: var(--sl-color-gray-2);
 }
+.flow-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.flow-step p {
+  margin: 0;
+}
+.flow-node {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--jacp-main-border);
+  border-radius: var(--jacp-radius);
+  background: var(--jacp-main-bg);
+}
+.flow-detail {
+  display: block;
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-gray-2);
+}
+.flow-via {
+  padding: 0.2rem 0 0.2rem 1rem;
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-gray-2);
+}
 .hm-steps {
   display: flex;
   flex-wrap: wrap;

@@ -1,0 +1,59 @@
+---
+/**
+ * A system design drawn as one or more paths of steps, top to bottom. Each step is a box; the arrow into it can
+ * carry a label, such as "HTTPS" or "Kafka, key = order id". It is a plain ordered list, so it reads the same
+ * to a screen reader and fits a 360px screen.
+ *
+ *   <FlowDiagram
+ *     caption="What happens when a customer opens the page."
+ *     paths={[{ label: 'Read path', steps: [{ name: 'Browser' }, { name: 'Order service', via: 'HTTPS' }] }]}
+ *   />
+ */
+interface Step {
+  name: string;
+  /** One short line under the name, such as the technology or what the step stores. */
+  detail?: string;
+  /** Label for the arrow from the previous step into this one. */
+  via?: string;
+}
+
+interface Path {
+  label: string;
+  steps: Step[];
+}
+
+interface Props {
+  paths: Path[];
+  caption: string;
+}
+
+const { paths, caption } = Astro.props;
+---
+
+<figure class="diagram flow not-content">
+  {
+    paths.map((path) => (
+      <>
+        <p class="diagram__label">{path.label}</p>
+        <ol class="flow-steps">
+          {path.steps.map((step, i) => (
+            <li class="flow-step">
+              {i > 0 && (
+                <p class="flow-via">
+                  <span aria-hidden="true">↓</span>
+                  {step.via ? ` ${step.via}` : <span class="visually-hidden">then</span>}
+                </p>
+              )}
+              <p class="flow-node">
+                <strong>{step.name}</strong>
+                {step.detail && <span class="visually-hidden">, </span>}
+                {step.detail && <span class="flow-detail">{step.detail}</span>}
+              </p>
+            </li>
+          ))}
+        </ol>
+      </>
+    ))
+  }
+  <figcaption>{caption}</figcaption>
+</figure>

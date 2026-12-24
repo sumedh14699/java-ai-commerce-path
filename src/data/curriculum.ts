@@ -215,13 +215,13 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['spring-rest'],
   },
   {
-    id: 'design-method', track: 'main', phase: 3, week: 10, hours: 4, status: PLANNED,
+    id: 'design-method', track: 'main', phase: 3, week: 10, hours: 4, status: P,
     title: 'A system design method',
     summary: 'A repeatable method for the system design interview.',
     prerequisites: ['kafka-basics', 'spring-caching'],
   },
   {
-    id: 'design-cases', track: 'main', phase: 3, week: 10, hours: 6, status: PLANNED,
+    id: 'design-cases', track: 'main', phase: 3, week: 10, hours: 6, status: P,
     title: 'System design cases',
     summary: 'Rate limiter, product search, flash sale and order system.',
     prerequisites: ['design-method'],

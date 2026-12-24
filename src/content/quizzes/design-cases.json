@@ -1,0 +1,59 @@
+{
+  "questions": [
+    {
+      "question": "Three instances of an API each keep their own token bucket with a capacity of 10. One client sends 60 requests at once, and the load balancer spreads them evenly. About how many get through?",
+      "options": [
+        "10",
+        "20",
+        "30",
+        "60"
+      ],
+      "answer": 2,
+      "explanation": "Each instance only sees a third of the client's requests and allows its full 10. A limit that must hold across instances has to live in one shared place, such as Redis."
+    },
+    {
+      "question": "Why does the Redis rate-limit script read the time with redis.call('TIME') instead of receiving it from the application?",
+      "options": [
+        "Because the instances' clocks can disagree, and every instance must refill the bucket by the same clock",
+        "Because Lua scripts cannot receive arguments",
+        "Because TIME makes the script faster",
+        "Because Redis rejects scripts that do not call TIME"
+      ],
+      "answer": 0,
+      "explanation": "With the time from Redis, one clock decides every refill. Since Redis 7.0 scripts are replicated by their effects only, so calling TIME and then writing is allowed."
+    },
+    {
+      "question": "A search box passes what the customer typed, such as running shoes, to a SQL query. Which function should turn it into a text search query?",
+      "options": [
+        "to_tsquery, because it supports the most operators",
+        "LIKE '%' || input || '%', because it needs no index",
+        "similarity, because it handles typos",
+        "websearch_to_tsquery, because it accepts raw text and never raises a syntax error"
+      ],
+      "answer": 3,
+      "explanation": "to_tsquery expects query syntax and fails on two words without an operator between them. websearch_to_tsquery accepts ordinary text and understands quotes and a minus sign."
+    },
+    {
+      "question": "The Redis stock gate for a flash sale was wrongly loaded with 25 units, but PostgreSQL holds 20. Two hundred buyers arrive. How many televisions are sold?",
+      "options": [
+        "25, because the gate let 25 buyers in",
+        "20, because the conditional update in PostgreSQL refuses the extra 5",
+        "0, because the numbers disagree and the sale stops",
+        "It depends on the order in which buyers arrive"
+      ],
+      "answer": 1,
+      "explanation": "The gate only sheds load. Each sale is still an UPDATE ... WHERE available >= 1, so the database sells exactly what it has, as the lesson's test shows."
+    },
+    {
+      "question": "The order service's call to the payment provider times out. What should it do?",
+      "options": [
+        "Mark the order as failed and tell the customer to try again",
+        "Send a new payment request with a new idempotency key",
+        "Keep the order pending and resolve it: ask the provider for the payment's status, or repeat the request with the same key",
+        "Confirm the order, because most payments succeed"
+      ],
+      "answer": 2,
+      "explanation": "A timeout means the outcome is unknown. A new request may charge twice; failing the order may keep money for nothing. Resolving with the same key, or asking for the status, is safe either way."
+    }
+  ]
+}
