@@ -262,10 +262,10 @@ Finish and verify each phase before starting the next.
 - [x] **B. First complete slice:** `java-collections` and `dsa-sliding-window` in full, including visualizer, tested Java, quiz and progress
 - [x] **C. Learning system:** home page, revision, practice list, search, export and import
 - [x] **D. DSA track:** remaining patterns, in curriculum order
-- [ ] **E. Phases 1 to 3 content**, then the fast path
+- [ ] **E. Phases 1 to 3 content**, then the fast path (done except `cloud-gcp`, which waits for access to the Google Cloud documentation)
 - [x] **F. Phases 4 and 5 content**
-- [ ] **G. Capstone and interview pages**
-- [ ] **H. Final pass:** accessibility, mobile, performance, links, facts
+- [ ] **G. Capstone and interview pages** (done except `capstone-deploy`, for the same reason)
+- [ ] **H. Final pass:** accessibility, mobile, performance, links, facts (done on 2026-12-25 for the 59 published lessons; repeat it for the two above)
 
 Phase B sets the quality bar. Get the owner's approval on it before producing more lessons.
 
