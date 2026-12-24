@@ -15,7 +15,7 @@ public final class ClaudeModels {
         return create(System.getenv("ANTHROPIC_API_KEY"), null, Duration.ofSeconds(30));
     }
 
-    static AnthropicChatModel create(String apiKey, String baseUrl, Duration timeout) {
+    public static AnthropicChatModel create(String apiKey, String baseUrl, Duration timeout) {
         if (apiKey == null || apiKey.isBlank()) {
             throw new IllegalStateException("Set ANTHROPIC_API_KEY to call the model");
         }
