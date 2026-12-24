@@ -265,7 +265,7 @@ Finish and verify each phase before starting the next.
 - [ ] **E. Phases 1 to 3 content**, then the fast path (done except `cloud-gcp`, which waits for access to the Google Cloud documentation)
 - [x] **F. Phases 4 and 5 content**
 - [ ] **G. Capstone and interview pages** (done except `capstone-deploy`, for the same reason)
-- [ ] **H. Final pass:** accessibility, mobile, performance, links, facts (done on 2026-12-25 for the 59 published lessons; repeat it for the two above)
+- [ ] **H. Final pass:** accessibility, mobile, performance, links, facts (done on 2026-12-25 for the 59 published lessons; repeat it for the two above, and recheck the `docs.hibernate.org` links, which returned a server certificate error, 526, that day)
 
 Phase B sets the quality bar. Get the owner's approval on it before producing more lessons.
 

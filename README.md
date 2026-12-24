@@ -52,6 +52,10 @@ desktop width in both themes, into `test-results/screenshots/`.
    **Deploy to GitHub Pages** workflow, which builds that commit and publishes it. Pull requests and other branches
    are checked but never deployed.
 
+In this repository, pushes have not started the **CI** workflow so far: every run up to 2026-12-25 was started by
+hand. After a push, check the **Actions** tab. If no CI run appears within a minute, run **CI** on that branch
+by hand (**Run workflow**).
+
 To redeploy without a new commit, run **CI** on `main` from the **Actions** tab (**Run workflow**). You can also run
 **Deploy to GitHub Pages** by hand. It deploys only if CI has already passed for that exact commit.
 
