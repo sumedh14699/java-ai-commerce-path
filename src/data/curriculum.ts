@@ -235,19 +235,19 @@ const mainLessons: readonly Lesson[] = [
 
   // Phase 4: AI for Java engineers
   {
-    id: 'ai-llm-basics', track: 'main', phase: 4, week: 12, hours: 3, status: PLANNED,
+    id: 'ai-llm-basics', track: 'main', phase: 4, week: 12, hours: 3, status: P,
     title: 'LLM basics for engineers',
     summary: 'Tokens, context, temperature, hallucination and cost.',
     prerequisites: [],
   },
   {
-    id: 'ai-spring-ai', track: 'main', phase: 4, week: 12, hours: 5, status: PLANNED,
+    id: 'ai-spring-ai', track: 'main', phase: 4, week: 12, hours: 5, status: P,
     title: 'Spring AI',
     summary: 'Chat client, prompts, structured output and streaming.',
     prerequisites: ['ai-llm-basics', 'spring-core'],
   },
   {
-    id: 'ai-langchain4j', track: 'main', phase: 4, week: 13, hours: 3, status: PLANNED,
+    id: 'ai-langchain4j', track: 'main', phase: 4, week: 13, hours: 3, status: P,
     title: 'LangChain4j',
     summary: 'The same task in LangChain4j, and how to choose between the two.',
     prerequisites: ['ai-spring-ai'],

@@ -1,0 +1,327 @@
+---
+title: LLM basics for engineers
+description: A large language model seen from the backend. Covers tokens, the context window, output limits, temperature, hallucination, latency and cost, each turned into tested Java. The code includes a conversation budget, a cost meter that matches Anthropic's pricing example, a daily spend limit on India's calendar, a check for cut-off answers, and a check for prices the model made up.
+lastVerified: 2026-12-24
+sources:
+  - title: "Anthropic: Glossary"
+    url: https://platform.claude.com/docs/en/about-claude/glossary
+    checked: 2026-12-24
+  - title: "Anthropic: Context windows"
+    url: https://platform.claude.com/docs/en/build-with-claude/context-windows
+    checked: 2026-12-24
+  - title: "Anthropic: Models overview"
+    url: https://platform.claude.com/docs/en/models/overview
+    checked: 2026-12-24
+  - title: "Anthropic: Pricing"
+    url: https://platform.claude.com/docs/en/about-claude/pricing
+    checked: 2026-12-24
+  - title: "Anthropic: Handling stop reasons"
+    url: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+    checked: 2026-12-24
+  - title: "Anthropic: API versions"
+    url: https://platform.claude.com/docs/en/api/versioning
+    checked: 2026-12-24
+  - title: "Anthropic: Claude Opus 5.6 migration guide"
+    url: https://platform.claude.com/docs/en/models/opus-5-6/migration-guide
+    checked: 2026-12-24
+  - title: "Anthropic: Reduce hallucinations"
+    url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations
+    checked: 2026-12-24
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+To a backend engineer, a large language model (LLM) is a remote service, and an unusual one:
+- It is slow compared with a database.
+- It charges for every piece of text in and out.
+- It can answer the same question in different ways.
+- It can be wrong while sounding certain.
+
+A team that designs for those facts ships features that work. A team that treats the model like a database that
+understands English gets a surprise bill, or a wrong price on a product page. This lesson turns each fact into
+code you can test without calling a model at all.
+
+## Core idea
+
+An LLM is trained to continue text. Anthropic's glossary puts it this way: models are "pretrained to predict the
+next word, given the previous context of text in the document." Everything below follows from that.
+
+| Idea | What it is | What it means for your code |
+|---|---|---|
+| Token | A piece of text the model reads or writes | Limits and bills are counted in tokens |
+| Context window | Everything the model can see in one request | You send the whole conversation every time |
+| Output limit | The most tokens one answer may use | An answer can stop halfway and still be HTTP 200 |
+| Temperature | How much randomness goes into each choice | The same question can get a different answer |
+| Hallucination | Fluent text that is not true | Prices and stock come from your services |
+| Latency | Time until the answer, or its first token | Stream long answers; set timeouts |
+| Cost | Price per million tokens, in and out | Measure each call and cap each day |
+
+### Tokens
+
+The glossary defines tokens as "the smallest individual units of a language model, and can correspond to words,
+subwords, characters, or even bytes". Their size depends on the model, the language and the content. For Claude's
+current tokenizer, the models overview gives a rule of thumb: "1M tokens is roughly 555k words or 2.5M Unicode
+characters". That is nearly two tokens per English word. For exact counts, every response reports the tokens it used,
+and the API has a token counting endpoint. Use an estimate only for planning before a call.
+
+### The context window
+
+The **context window** is what the model can see while it answers. Anthropic's context window page says: "Everything
+in the request counts toward the context window: the system prompt, every message in `messages` (including tool
+results, images, and documents), and your tool definitions. The output Claude generates for the turn, including its
+extended thinking, counts too."
+
+The model keeps nothing between requests. To continue a conversation, you send all of it again, so each turn
+costs more than the one before. Current Claude models have a 1M-token window, but more is not automatically
+better: "As token count grows, accuracy and recall degrade, a phenomenon known as *context rot*." Choose a budget
+far below the window.
+
+### The output limit, and why an answer stops
+
+Each request sets `max_tokens`, the most the answer may use. Every response says why it stopped. The four reasons
+that matter for plain text are:
+
+| Stop reason | Meaning | Usable? |
+|---|---|---|
+| `end_turn` | The model finished | Yes |
+| `max_tokens` | It reached your `max_tokens` | No: the text is cut off |
+| `model_context_window_exceeded` | It filled the context window | No: the text is cut off |
+| `refusal` | It declined to answer | No, and it is still HTTP 200 |
+
+The current Claude models can think before they answer, and on Claude Opus 5.6 thinking is always on. Its
+migration guide warns that thinking tokens "count toward `max_tokens` ... and are billed as output tokens, even when
+their text isn't returned."
+
+### Temperature
+
+The glossary describes **temperature** as "a parameter that controls the randomness of a model's predictions during
+text generation." Lower values give more predictable wording. It also warns: "Even with temperature set to 0, the
+results will not be fully deterministic, and identical inputs might produce different outputs across API calls."
+
+On Claude you no longer set it at all. In API version `2026-10-21`, "The `temperature`, `top_p`, and `top_k` request
+parameters are removed. A request that sends any of them returns a 400 error on every model." Spring AI and
+LangChain4j still offer a temperature option. The next two lessons show what each one does with it. Either way,
+design for answers that vary.
+
+### Hallucination
+
+Anthropic's guide begins: "Even the most advanced language models, such as Claude, can sometimes generate text that
+is factually incorrect or inconsistent with the given context. This phenomenon, known as 'hallucination,' can
+undermine the reliability of your AI-driven solutions." Its techniques help. These include letting the model say "I
+don't know", asking for quotes, and limiting it to the documents you provide. But it adds that "they don't eliminate
+them entirely." In a shop, this gives one rule: prices, stock and delivery dates come from your services. The model
+only writes the words around them.
+
+### Latency and cost
+
+**Time to first token** is how long the first piece of the answer takes, and the whole answer takes longer. The
+models overview rates Claude Opus 5.6's latency as "Moderate", Claude Sonnet 5.6 as "Fast" and Claude Haiku 5.5 as
+"Fastest". Long answers are streamed, so the reader sees text while the rest is written.
+
+Prices are in US dollars per million tokens. Input and output are priced separately, and output costs more:
+
+| Model | Input | Output | Notes |
+|---|---|---|---|
+| Claude Opus 5.6 | $4 | $20 | Anthropic's suggested starting model |
+| Claude Sonnet 5.6 | $2 | $10 | |
+| Claude Haiku 5.5 | $0.10 | $0.50 | Prompts over 100,000 tokens: $0.50 and $2.50 |
+
+Reading from the prompt cache costs 0.05 times the input price on the first two models, and the Batch API halves
+both prices. The pricing page also advises comparing "the cost per completed task", not the cost per request.
+
+## Working example
+
+The examples use only plain Java. The next lessons plug them into Spring AI.
+
+### A budget for the conversation
+
+Before a call, decide how much history to send. `ContextBudget` keeps the newest whole turns that fit, after the
+system prompt and the new message. It estimates tokens from characters, which is fine for a budget.
+
+<JavaExample file="ai/basics/TokenEstimate.java" region="estimate" />
+
+<JavaExample file="ai/basics/ContextBudget.java" region="fit" />
+
+<JavaExample file="ai/basics/ContextBudgetTest.java" region="fit-test" test />
+
+The second test is the subtle one. When a huge turn does not fit, the budget stops there, even though an older,
+smaller turn would fit. A conversation with a hole in the middle can mislead the model more than a shorter one.
+
+### What a call costs
+
+`ModelPrice` holds the prices from the table above, and `CostMeter` prices a call from the token counts the response
+reports. The first test reproduces the worked example on Anthropic's pricing page to the cent.
+
+<JavaExample file="ai/basics/ModelPrice.java" region="prices" />
+
+<JavaExample file="ai/basics/CostMeter.java" region="cost" />
+
+<JavaExample file="ai/basics/CostMeterTest.java" region="cost-test" test />
+
+The traffic in the third test is an assumption: 20,000 requests a day, each with 3,000 tokens in and 500 out. With
+that traffic, the same feature costs $440 a day on one model and $11 on another. Whether the cheaper model is good
+enough is a question for <LessonLink id="ai-evals" />, not for the price list. The last test shows a price cliff: one
+more prompt token makes a Haiku request five times dearer.
+
+### A daily spend limit on local time
+
+A bug or an attacker can send thousands of calls. A spend limit stops calls for the rest of the day once the day's
+total reaches a cap. "The day" must be the local calendar day, here India's.
+
+<JavaExample file="ai/basics/DailySpendLimit.java" region="limit" />
+
+<JavaExample file="ai/basics/DailySpendLimitTest.java" region="limit-test" test />
+
+The limit is soft. `check()` runs before a call and `record()` after it, so a call already allowed can go over,
+as the test shows. A hard limit would need to reserve the cost of the largest possible call before it starts.
+
+### An answer that stopped early
+
+Map the stop reason before you use the text. Only a finished answer is returned.
+
+<JavaExample file="ai/basics/ModelReply.java" region="stop" />
+
+<JavaExample file="ai/basics/ModelReplyTest.java" region="stop-test" test />
+
+### Prices the model made up
+
+The best fix is to keep prices out of the model's text: it writes the description, and your page puts the price
+from the catalogue next to it. `PriceClaims` is the safety net. It finds every rupee amount in the model's text
+and reports those the service did not return.
+
+<JavaExample file="ai/basics/PriceClaims.java" region="claims" />
+
+<JavaExample file="ai/basics/PriceClaimsTest.java" region="claims-test" test />
+
+It catches one kind of invented fact, a wrong number in a known format. It cannot tell that "waterproof" is untrue.
+
+## What goes wrong
+
+### Sending the whole catalogue
+
+"Let the model pick from all our products" sounds simple. It also sends every product in every request:
+
+<JavaExample file="ai/basics/LlmPitfallsTest.java" region="whole-catalogue" test />
+
+At the assumed traffic, that is $24,280 a day, and the model reads worse with more context. The fix is to find the 20
+products that might match, then send only those. That is <LessonLink id="ai-rag" />.
+
+### Treating HTTP 200 as a complete answer
+
+A response that reached `max_tokens`, or that the model refused, still arrives as a normal HTTP 200. If you parse the
+cut-off text, you get broken JSON or half a sentence on a page. Check the stop reason first, as `ModelReply` does.
+
+### A `max_tokens` that thinking uses up
+
+Thinking tokens come out of the same `max_tokens`. A limit sized for the visible answer alone can be used up before
+the answer starts. For structured output, the Claude Opus 5.6 migration guide says to "Allow about twice the output
+that you expect, including thinking."
+
+### Expecting the same answer twice
+
+Two identical requests can get different answers, even at temperature 0 on models that still accept it. Tests that
+compare model text exactly will break. Check properties instead: the JSON parses, the price is within budget, no
+invented price appears. The tests in this lesson do not call a model at all. They test the code around one.
+
+### Billing by a character count
+
+A characters-per-token rule changes with the language and the content. Use it for a budget. For bills, reports and
+limits, use the counts the response reports, as `CostMeter` does.
+
+### Letting the history grow forever
+
+Each turn resends every earlier turn. Cost grows with every message, answers get worse as context grows, and if the
+input alone exceeds the window, the API returns `400` with "prompt is too long". Set a budget, like `ContextBudget`,
+or summarise old turns.
+
+### A spend limit on the UTC calendar
+
+`LocalDate.now(ZoneOffset.UTC)` turns over at 5:30 am in India. A limit keyed on it stays blocked for the first
+five and a half hours of the Indian day. The test above checks this.
+
+### Putting secrets and personal data in prompts
+
+Whatever you put in a prompt goes to the model provider, and may end up in your own request logs. Keep secrets and personal data out of prompts,
+and do not trust text the model saw from a customer or a web page. <LessonLink id="ai-security" /> covers this.
+
+## Interview questions
+
+<details class="qa">
+<summary>What is a token, and why does a backend engineer care?</summary>
+
+A token is a piece of text, such as a word or part of one, that the model reads and writes. Everything
+operational is counted in tokens: the context window, the output limit, rate limits and the bill. For Claude's
+current tokenizer, 1M tokens is roughly 555,000 words or 2.5 million characters, but the ratio depends on the
+language and content. I estimate from characters for planning, and I use the token counts each response reports
+for billing and limits.
+
+</details>
+
+<details class="qa">
+<summary>A chat assistant "forgot" what the customer said earlier. Why, and what do you do?</summary>
+
+The model keeps no memory between requests. It only knows what that request contains, so the application must
+resend the conversation. Either we dropped the early turns, or we sent so much that the important part got lost,
+which Anthropic calls context rot. I keep a token budget for history, drop whole turns from the oldest, and pin
+facts that must survive, such as the customer's size, in a short summary near the top instead of relying on old
+turns.
+
+</details>
+
+<details class="qa">
+<summary>How do you stop an AI feature from showing a wrong price?</summary>
+
+I don't let the model produce the price. The model chooses products or writes descriptions, and the page takes
+prices, stock and delivery dates from our services. As a safety net, I scan the model's text for currency
+amounts and reject any the service did not return. Prompting the model to be accurate reduces mistakes, but
+Anthropic's own guide says it doesn't eliminate them.
+
+</details>
+
+<details class="qa">
+<summary>How do you estimate and control what an LLM feature costs?</summary>
+
+Cost is input tokens times the input price plus output tokens times the output price, with cheaper rates for
+cached input and batch jobs. I estimate from typical token counts and traffic: 20,000 requests a day at 3,000 tokens
+in and 500 out is $440 a day on Claude Opus 5.6 and $11 on Claude Haiku 5.5. Then I measure real usage from each
+response, cap the day's spend with a limit on the local calendar day, keep prompts small with retrieval instead of
+whole catalogues, and compare models by cost per completed task.
+
+</details>
+
+<details class="qa">
+<summary>The model's answer was HTTP 200, but the JSON was broken. What happened?</summary>
+
+Most likely the answer was cut off: it reached `max_tokens`, or the context window, and stopped mid-JSON. A
+refusal also comes back as 200. I check the stop reason before parsing, raise `max_tokens` to allow for thinking,
+which counts against the same limit, and treat a cut-off answer as a failure to retry or report, never as a short
+answer.
+
+</details>
+
+## Exercise
+
+**Add prompt cache writes to the cost meter.** A shop assistant sends the same 20,000-token list of store policies at
+the start of every request. Writing it to the 5-minute cache costs 1.25 times the input price. Reading it back costs
+0.05 times the input price on Claude Opus 5.6.
+
+You are done when:
+
+1. `CallUsage` has a cache-write count, and `CostMeter` prices it at 1.25 times the input price.
+2. A test shows the cost of one request that writes the 20,000-token prefix to the cache, and of one that reads it.
+3. A test finds how many reads it takes before caching is cheaper than sending the prefix uncached each time. Compare
+   your answer with the pricing page, which says the 5-minute cache "saves money after one read".
+4. The Haiku long-prompt rule still holds: cache writes count toward the 100,000-token prompt length.
+
+## Quiz
+
+<Quiz id="ai-llm-basics" />
+
+## Sources
+
+<Sources />

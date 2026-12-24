@@ -1,0 +1,328 @@
+---
+title: LangChain4j
+description: The Spring AI lesson's feature built again with LangChain4j 1.25 and Claude Opus 5.6. An interface becomes an AI service, the return type asks for JSON, and Result gives the stop reason and token usage. Tests use a scripted model and a local fake of the Messages API. You also see where LangChain4j behaves differently from Spring AI, what goes wrong, and how to choose between the two.
+lastVerified: 2026-12-24
+sources:
+  - title: "LangChain4j: Introduction"
+    url: https://docs.langchain4j.dev/intro
+    checked: 2026-12-24
+  - title: "LangChain4j: AI Services"
+    url: https://docs.langchain4j.dev/tutorials/ai-services
+    checked: 2026-12-24
+  - title: "LangChain4j: Structured outputs"
+    url: https://docs.langchain4j.dev/tutorials/structured-outputs
+    checked: 2026-12-24
+  - title: "LangChain4j: Anthropic"
+    url: https://docs.langchain4j.dev/integrations/language-models/anthropic
+    checked: 2026-12-24
+  - title: "LangChain4j: Spring Boot integration"
+    url: https://docs.langchain4j.dev/tutorials/spring-boot-integration
+    checked: 2026-12-24
+  - title: "LangChain4j: Testing"
+    url: https://docs.langchain4j.dev/tutorials/testing
+    checked: 2026-12-24
+  - title: "Anthropic: API versions"
+    url: https://platform.claude.com/docs/en/api/versioning
+    checked: 2026-12-24
+  - title: "Anthropic: Claude Opus 5.6 migration guide"
+    url: https://platform.claude.com/docs/en/models/opus-5-6/migration-guide
+    checked: 2026-12-24
+  - title: "RFC 8259: The JSON Data Interchange Format, section 4"
+    url: https://www.rfc-editor.org/rfc/rfc8259#section-4
+    checked: 2026-12-24
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+LangChain4j is the other widely used Java library for calling language models. It does not depend on Spring: its
+docs say it "works in plain Java and integrates with Quarkus, Spring Boot, Helidon, Micronaut and Jakarta EE." This
+lesson builds the same
+feature as <LessonLink id="ai-spring-ai" />: reading "Running shoes under ₹4,000, size 9, by Friday" into checked
+search filters. Doing the same job twice shows which work the library does and which is always yours.
+
+## Core idea
+
+In LangChain4j you write a Java interface that describes the call, and the library writes the implementation. The
+AI Services page says: "`AiServices` creates a proxy object implementing this interface." The method's annotations
+hold the prompts, its parameters fill the templates, and its return type says what to turn the answer into.
+
+| Job | Spring AI 2.1 | LangChain4j 1.25 |
+|---|---|---|
+| Talk to one provider | `AnthropicChatModel` | `AnthropicChatModel`, a different class with the same name |
+| The API your code calls | `ChatClient`, fluent calls | Your own interface, implemented by `AiServices` |
+| Template placeholders | `{name}` | `{{name}}`, filled from `@V` parameters |
+| Answer as an object | `entity(...)` or a converter | The method's return type |
+| Stop reason and usage | `ChatResponse` metadata | Wrap the return type in `Result<T>` |
+| Spring Boot | Part of the Spring portfolio | Separate starters, such as `langchain4j-anthropic-spring-boot4-starter` |
+
+`Result<T>` carries "extra metadata about AI Service invocation": the token usage, the `FinishReason` of the final
+response, any retrieved sources and any tool calls.
+
+### How the answer becomes an object
+
+The structured outputs page lists three ways to get JSON, "from most to least reliable": JSON Schema, prompting with
+JSON mode, and prompting alone. JSON Schema is off unless you switch it on: "Make sure to explicitly enable JSON Schema
+feature when configuring `ChatModel`, as it is disabled by default." Without it, an AI service falls back to
+prompting: it writes format instructions and adds them to the end of the user message. A test below shows the exact
+text.
+
+That page's list of providers with JSON Schema support did not include Anthropic when this lesson was checked, but
+the code does. The `langchain4j-anthropic` 1.25.0 builder has `supportedCapabilities(...)`, and with
+`Capability.RESPONSE_FORMAT_JSON_SCHEMA` the AI service sends the record's schema to Claude as structured output, in
+the request's `output_config`, and stops adding the instructions. Every field in that schema is optional, as the
+structured outputs page says. This lesson keeps the default, prompting, because of a clash shown under What goes
+wrong.
+
+With prompting, the JSON shape is a request, not a constraint on the model. That is the same position as the Spring
+AI lesson, and it leads to the same rule: check the stop reason, catch the parsing error, and validate every field.
+A schema would improve the shape, not the values, so the checks stay either way.
+
+### Versions
+
+The core modules used here, `langchain4j` and `langchain4j-anthropic`, are version 1.25.0, managed by the
+`langchain4j-bom`. Several other modules carry a beta version: the Spring Boot 4 starter is `1.25.0-beta35`, and the
+testing page says "`langchain4j-test` is experimental: its API may change in future releases." Pin versions with the
+BOM, and expect beta modules to change between releases.
+
+In a Spring Boot 4 application you would add the starter, set the key and mark the interface with `@AiService`:
+
+```properties
+langchain4j.anthropic.chat-model.api-key=${ANTHROPIC_API_KEY}
+```
+
+The examples build the model in code instead, as in the Spring AI lesson, so tests can point it at a fake server.
+
+## Working example
+
+The task and the result types are shared with the Spring AI lesson: a `ShoppingRequest` record with a `problems`
+check, and a `Reading` that is either `Understood` or `NotUnderstood`.
+
+### The AI service
+
+<JavaExample file="ai/langchain4j/RequestExtractor.java" region="service" />
+
+The system message has the same rules as the Spring AI version. The customer's text goes in through the `{{request}}`
+variable, never as part of the template itself. A section below shows why that matters.
+
+This test calls the generated implementation with a scripted model and checks exactly what it sent:
+
+<JavaExample file="ai/langchain4j/RequestExtractorTest.java" region="extractor-test" test />
+
+The last part of the user message was written by LangChain4j, not by us. It describes the record's fields and
+types. It says nothing about which fields may be `null`, which is why the system message says it. A scripted model
+cannot show what reaches Claude, so the wire test further down checks the real request: no schema, and these
+instructions in the user message.
+
+### Reading the request
+
+<JavaExample file="ai/langchain4j/Lc4jRequestReader.java" region="read" />
+
+The order of the checks matches the Spring AI reader. A parsing failure becomes a reason to ask again, an answer
+that did not finish is rejected even when it looks complete, and the filters are checked like any other input:
+
+<JavaExample file="ai/langchain4j/Lc4jRequestReaderTest.java" region="reader-test" test />
+
+<JavaExample file="ai/langchain4j/Lc4jRequestReaderTest.java" region="checks-test" test />
+
+When the cut comes in the middle of the JSON, parsing fails first, so the reader reports a parsing error. When the
+answer happens to end at a closing brace, only the finish reason shows that it is incomplete.
+
+### The model, configured in one place
+
+<JavaExample file="ai/langchain4j/Lc4jModels.java" region="model" />
+
+The settings match the Spring AI lesson, for the same reasons. One differs in form: the Anthropic page shows no
+builder method for effort. It says "In order to configure `effort` parameter, set `customParameters` when building
+the model", and the value goes into the request body as it is. Nothing in your code checks a misspelt key there,
+so a test should.
+
+<JavaExample file="ai/langchain4j/Lc4jModelsTest.java" region="wire-test" test />
+
+Two details differ from Spring AI on the wire. LangChain4j 1.25.0 sends the API version `2023-06-01`, where Spring AI
+2.1.1 sends `2026-10-21`. And it sends the key in an `x-api-key` header, where Spring AI's SDK sends a bearer
+token. Both reach the same model. The version matters because an API version fixes the request and response
+format: Anthropic's versions page lists what changed in each one. When you upgrade either library, check which
+version it sends.
+
+LangChain4j also translates Anthropic's stop reasons into its own `FinishReason` names. The reader only accepts
+`STOP`, so every other one is rejected, but you need the mapping to read your logs:
+
+<JavaExample file="ai/langchain4j/Lc4jModelsTest.java" region="stop-reasons" test />
+
+A refusal arrives as `OTHER`, a name that does not say why. If your service should tell a refusal apart from other
+stops, for example to show a different message, LangChain4j 1.25 does not do it for you through `FinishReason`.
+
+Claude Opus 5.6 always thinks, so a real answer usually starts with a thinking block before the text. These tests
+reply that way:
+
+<JavaExample file="ai/langchain4j/Lc4jModelsTest.java" region="thinking-test" test />
+
+The thinking block is skipped correctly. The second case is the realistic cut-off: thinking used the whole
+`max_tokens`, so no text arrives at all. The reader still rejects it, but the parsing error comes first, so the
+reason says "not the JSON" rather than "cut off". If you see many such rejections, look at `max_tokens` and the effort
+level before you look at the prompt.
+
+### How to choose
+
+This part is opinion, based on building the feature in both.
+
+| If your situation is | In my view, choose |
+|---|---|
+| A Spring Boot service, team used to Spring conventions | Spring AI. It follows Spring's configuration, testing and observability habits |
+| Quarkus, Micronaut or plain Java | LangChain4j. It does not need Spring |
+| You want each AI call described as an interface, close to a repository | LangChain4j's AI services |
+| Rules that must wrap every call, such as a spend limit | Spring AI's advisors gave the spend guard an obvious home |
+| A large codebase already on one of them | Stay. The concepts carry over; a rewrite rarely pays |
+
+Neither library makes the model's answer reliable, and both changed their APIs quickly in recent releases. Check
+the version of any example you copy, from these lessons too. The things that make the feature safe sit outside
+both libraries: a set model, a token limit, a stop-reason check, validation and tests at the HTTP level.
+
+## What goes wrong
+
+### Putting customer text where the template is
+
+<JavaExample file="ai/langchain4j/Lc4jPitfallsTest.java" region="user-text-template" test />
+
+When a parameter is marked `@UserMessage`, its value is the template. LangChain4j fills in any `{{name}}` that
+the customer typed, from the other variables of the call. Here the customer reads an internal note that was meant
+only for the system message. An unknown name, such as `{{size}}`, makes the call throw. The fix is the one
+`RequestExtractor` uses: put the template in the annotation, and pass the customer's text as a `@V` value. Values
+are not rendered again, as the second test shows. Internal notes do not belong in a prompt at all, as
+<LessonLink id="ai-security" /> explains, but a customer should never be able to choose what is filled in.
+
+### Assuming the parser behaves like Spring AI's
+
+<JavaExample file="ai/langchain4j/Lc4jPitfallsTest.java" region="parser" test />
+
+The two libraries fail on different answers. LangChain4j finds the JSON inside a friendly sentence, where Spring
+AI's converter threw. But a field the record does not have, such as `colour`, fails the whole parse in LangChain4j,
+where Spring AI ignored it. Neither is wrong. They are different, and a test suite written for one library does not
+cover the other. Script both kinds of answer when you test.
+
+### Using a primitive for an optional value
+
+<JavaExample file="ai/langchain4j/Lc4jPitfallsTest.java" region="primitive" test />
+
+An `int` cannot be `null`, so a budget the customer never gave becomes `0`. The structured outputs page warns
+about this for optional primitives. Here the shop's check would then tell the customer "a budget must be more than
+zero" about a budget they never set. Use `Integer`, `Long` and other boxed types for anything that may be missing.
+
+### Switching on JSON Schema next to a custom effort
+
+<JavaExample file="ai/langchain4j/Lc4jModelsTest.java" region="schema-and-effort" test />
+
+Both settings write a field called `output_config`, and in 1.25.0 the request carries that name twice in one JSON
+object: once with the schema, once with the effort. The JSON standard says "The names within an object SHOULD be
+unique", and that when they are not, "the behavior of software that receives such an object is unpredictable." It
+adds: "Many implementations report the last name/value pair only." If the receiver keeps the last one, the schema is
+dropped without an error. The tests here never call the real API, so this lesson cannot say which one Claude's API
+keeps. Do not send a request whose meaning depends on that: in this version, choose the schema or a custom effort,
+not both, and check the raw body after every upgrade.
+
+### Setting a temperature
+
+<JavaExample file="ai/langchain4j/Lc4jModelsTest.java" region="temperature" test />
+
+Unlike Spring AI 2.1.1, LangChain4j's Anthropic builder still sends a temperature you set. The Claude Opus 5.6
+migration guide lists sampling parameters among the settings to remove, and the API returns `400` for them on this
+model. The test can only show what is sent: the fake server accepts anything, which is one more reason to run a
+small check against the real API before a release.
+
+### Two chat models in one application
+
+With the Spring Boot starter, `@AiService` interfaces are wired to the beans they need automatically. If there is
+more than one bean of the same type, such as two `ChatModel` beans, the Spring Boot integration page says "the
+application will fail to start." The fix is explicit wiring, for example
+`@AiService(wiringMode = EXPLICIT, chatModel = "claudeChatModel")`, and then every component must be named.
+
+### Copying an example from another version
+
+Many older blog posts build on `ChatLanguageModel`, an interface that does not exist in LangChain4j 1.25; the
+chat interface is `ChatModel`. Beta modules can change between minor releases too. Check that an example matches the
+version in your BOM before you copy it.
+
+## Interview questions
+
+<details class="qa">
+<summary>How does a LangChain4j AI service work?</summary>
+
+You write an interface. `AiServices.create` returns a proxy that implements it. When a method is called, the proxy
+builds the messages from the `@SystemMessage` and `@UserMessage` templates, fills `{{name}}` variables from the
+`@V` parameters, calls the `ChatModel`, and converts the answer into the return type. For a record, it asks for
+JSON, with a JSON schema if the model supports and enables it, otherwise with format instructions in the prompt.
+Wrapping the return type in `Result<T>` also gives the finish reason and the token usage.
+
+</details>
+
+<details class="qa">
+<summary>Spring AI or LangChain4j: which would you choose, and why?</summary>
+
+It depends on the codebase more than on the libraries. In a Spring Boot service I lean to Spring AI, because it
+follows the same configuration and testing habits, and its advisors are a clear place for rules such as a spend
+limit. Outside Spring, or where the team likes describing calls as interfaces, I lean to LangChain4j. If a team
+already uses one, I keep it. Either way, the safety comes from my code, not the library: model and limits set
+explicitly, the stop reason checked, every field validated, and tests at the HTTP level.
+
+</details>
+
+<details class="qa">
+<summary>How do you get structured output from Claude with LangChain4j 1.25, and what are its limits?</summary>
+
+Return a record from the AI service method. By default the service uses prompting: it adds format instructions
+that list the fields and their types to the user message, then parses the answer with Jackson. With
+`supportedCapabilities(RESPONSE_FORMAT_JSON_SCHEMA)` on the Anthropic model it sends the schema as structured output
+instead, but in 1.25.0 that clashes with setting effort through `customParameters`, so I check the raw request.
+Either way I catch `OutputParsingException`, check that the finish reason is `STOP`, and validate the values. I also
+use boxed types, because a missing `int` silently becomes zero.
+
+</details>
+
+<details class="qa">
+<summary>A prompt template works in testing, but in production some customers get errors. What might be wrong?</summary>
+
+The customer's text might be part of the template rather than a value in it. In LangChain4j that happens when the
+text is passed as the `@UserMessage` parameter. A customer who types double braces then gets an error for an
+unknown variable, or worse, gets another variable's value filled in. In Spring AI the same thing happens when
+customer text is joined into a template string. The fix in both is to keep the template fixed and pass the text as
+a variable value. I'd add a test with braces in the input.
+
+</details>
+
+<details class="qa">
+<summary>How do you test a LangChain4j AI service without calling the model?</summary>
+
+I give `AiServices` a scripted `ChatModel` that returns answers I wrote and records each request. That lets me
+check the prompts, including the format instructions LangChain4j adds, and how my code handles bad answers: prose,
+cut-off JSON, extra fields, impossible values. Then I point the real `AnthropicChatModel` at a local HTTP server to
+check the request body and headers. LangChain4j also has a `langchain4j-test` module, but its docs call it
+experimental. None of this measures answer quality; that needs an evaluation set run against the real model.
+
+</details>
+
+## Exercise
+
+**Add a spend limit to the LangChain4j version.** The Spring AI version has `SpendGuardAdvisor`; this one has no
+limit at all.
+
+You are done when:
+
+1. Every call through `Lc4jRequestReader` checks a `DailySpendLimit` first, and is refused without reaching the model
+   once the limit is reached.
+2. The cost of each call is recorded from the `TokenUsage` in the `Result`.
+3. A test with `ScriptedLc4jModel` shows the second call refused and the model called once.
+4. You have written, in a comment, where you put the check and why, and one thing the Spring AI advisor does that
+   your version does not.
+
+## Quiz
+
+<Quiz id="ai-langchain4j" />
+
+## Sources
+
+<Sources />

@@ -1,0 +1,332 @@
+---
+title: Spring AI
+description: Spring AI 2.1 from a working service's point of view. It covers the ChatClient, prompt templates, structured output, an advisor that caps daily spending, and streaming, all with Claude Opus 5.6. Tests use a scripted model and a local fake of the Messages API, so they check what really goes over the wire without a key. You also see what goes wrong when you skip the model setting, join customer text into a template, or trust the parsed object.
+lastVerified: 2026-12-24
+sources:
+  - title: "Spring AI 2.1: Project setup"
+    url: https://docs.spring.io/spring-ai/reference/get-started/project-setup.html
+    checked: 2026-12-24
+  - title: "Spring AI 2.1: ChatClient basics"
+    url: https://docs.spring.io/spring-ai/reference/chatclient/basics.html
+    checked: 2026-12-24
+  - title: "Spring AI 2.1: ChatClient responses"
+    url: https://docs.spring.io/spring-ai/reference/chatclient/responses.html
+    checked: 2026-12-24
+  - title: "Spring AI 2.1: ChatClient defaults"
+    url: https://docs.spring.io/spring-ai/reference/chatclient/defaults.html
+    checked: 2026-12-24
+  - title: "Spring AI 2.1: ChatClient advisors"
+    url: https://docs.spring.io/spring-ai/reference/chatclient/advisors.html
+    checked: 2026-12-24
+  - title: "Spring AI 2.1: Prompts"
+    url: https://docs.spring.io/spring-ai/reference/prompts/index.html
+    checked: 2026-12-24
+  - title: "Spring AI 2.1: Structured output converters"
+    url: https://docs.spring.io/spring-ai/reference/structured-output/converters.html
+    checked: 2026-12-24
+  - title: "Spring AI 2.1: Native structured output"
+    url: https://docs.spring.io/spring-ai/reference/structured-output/native.html
+    checked: 2026-12-24
+  - title: "Spring AI 2.1: Response metadata"
+    url: https://docs.spring.io/spring-ai/reference/chatclient/response-metadata.html
+    checked: 2026-12-24
+  - title: "Spring AI 2.1: Anthropic chat"
+    url: https://docs.spring.io/spring-ai/reference/integrations/models/anthropic/chat.html
+    checked: 2026-12-24
+  - title: "Anthropic: Claude Opus 5.6 migration guide"
+    url: https://platform.claude.com/docs/en/models/opus-5-6/migration-guide
+    checked: 2026-12-24
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import FlowDiagram from '../../../components/diagrams/FlowDiagram.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+Spring AI gives a Spring service one API for calling a model, `ChatClient`, much as `RestClient` gives one API for HTTP. On
+top of it come prompt templates, conversion of answers into Java objects, streaming, and advisors: interceptors around
+every call. Spring AI does not make the model reliable, though. You still check every answer, its stop reason and
+its cost. This lesson builds one feature, reading a customer's request into search filters, and shows where
+the library helps and where your code must take over.
+
+## Core idea
+
+The pieces, from your code outwards:
+
+| Piece | What it does |
+|---|---|
+| `ChatModel` | One provider's model, such as `AnthropicChatModel`. It turns a `Prompt` into a `ChatResponse` |
+| `ChatClient` | The fluent API your code uses: `prompt().system(...).user(...).call()` |
+| Prompt template | Text with `{name}` placeholders, filled from parameters |
+| Advisor | Code that runs around every call, in a chain, like a servlet filter |
+| Output converter | Adds a JSON schema to the prompt, then turns the answer into an object |
+
+<FlowDiagram
+  caption="One call from the shop's service to Claude, and where each part of Spring AI sits."
+  paths={[{
+    label: 'A call, top to bottom',
+    steps: [
+      { name: 'RequestReader', detail: 'builds the prompt, checks the answer' },
+      { name: 'ChatClient', detail: 'templates, converter', via: 'prompt().call()' },
+      { name: 'Advisors', detail: 'spend guard, logging', via: 'ChatClientRequest' },
+      { name: 'AnthropicChatModel', detail: 'options: model, max_tokens, effort', via: 'Prompt' },
+      { name: 'Claude Messages API', via: 'HTTPS, API version 2026-10-21' },
+    ],
+  }]}
+/>
+
+Spring AI 2.1 needs a recent stack. The project setup page says: "Spring AI 2.1.x requires Java 17 or later and Spring
+Boot 4.2.x." The examples use Spring AI 2.1.1 with Spring Boot 4.2.1.
+
+Two details shape everything below. First, the docs say "Calling the `call()` method does not actually trigger the AI
+model execution." The request is sent when you ask for the result, with `content()`, `chatResponse()` or `entity()`.
+Second, structured output is a request, not a guarantee: "Format instructions ask the model for a format, but cannot
+force it."
+
+In a Spring Boot application you would add `spring-ai-starter-model-anthropic`, set properties, and inject a
+`ChatClient.Builder`:
+
+```properties
+spring.ai.anthropic.api-key=${ANTHROPIC_API_KEY}
+spring.ai.anthropic.chat.model=claude-opus-5-6
+spring.ai.anthropic.chat.max-tokens=16000
+```
+
+The examples here use the plain `spring-ai-anthropic` module and build the model in code. Without the starter, no AI
+auto-configuration switches on in the repository's other Spring tests, and the tests can point the model at a fake
+server.
+
+## Working example
+
+The task: a customer types "Running shoes under ₹4,000, size 9, by Friday", and the shop needs filters it can search
+with. The result is either filters the service has checked, or a reason to ask again:
+
+<JavaExample file="ai/shop/ShoppingRequest.java" region="request" />
+
+<JavaExample file="ai/shop/Reading.java" region="reading" />
+
+### The model, configured in one place
+
+<JavaExample file="ai/springai/ClaudeModels.java" region="model" />
+
+Each setting is there for a reason:
+
+- **Model:** set it explicitly. Spring AI's default is an older, smaller model, as a test below shows.
+- **`maxTokens(16_000)`:** Claude Opus 5.6 always thinks, and thinking tokens count toward this limit.
+- **`effort(LOW)`:** pulling four fields out of a sentence needs little thinking, and thinking is billed as output.
+- **Timeout and one retry:** a model call is a slow remote call, and <LessonLink id="resilience" /> applies to it.
+
+The key comes from the environment. A test confirms what this sends, using a local server in place of the API:
+
+<JavaExample file="ai/springai/ClaudeModelsTest.java" region="wire-test" test />
+
+The body has no `temperature`, `top_p`, `top_k` or `thinking`. That matters: the Claude Opus 5.6 migration guide lists
+sampling parameters among the settings that return a `400`, and says to omit `thinking` or set it to adaptive. A
+scripted model in a test could never show this; only the real HTTP request can.
+
+Claude Opus 5.6 always thinks, so a real answer usually starts with a thinking block before the text. The fake
+server can answer that way too:
+
+<JavaExample file="ai/springai/ClaudeModelsTest.java" region="thinking-test" test />
+
+Spring AI skips the thinking block and hands back the text. In the second test, thinking used the whole
+`max_tokens`, so no text arrived at all. The reader's finish-reason check rejects it before any parsing, with a
+reason that says what happened.
+
+### Reading the request
+
+The rules go in the system prompt. Today's date and the next seven dates go in as parameters, so the model picks
+"Friday" from a list instead of working out the date itself.
+
+<JavaExample file="ai/springai/RequestReader.java" region="prompt" />
+
+The short way to get an object back is `entity()`:
+
+<JavaExample file="ai/springai/RequestReader.java" region="quick" />
+
+The reader uses the longer form, because it needs three things `entity()` does not give:
+
+<JavaExample file="ai/springai/RequestReader.java" region="read" />
+
+1. **The customer's text is a parameter.** It is never joined into the template text. A test below shows why.
+2. **The stop reason is checked before parsing.** A cut-off answer is rejected, not half-parsed.
+3. **The parsed object is checked.** Valid JSON can still hold a negative budget or a date that has passed.
+
+The tests use `ScriptedChatModel`, a `ChatModel` that returns answers written in the test and records every
+prompt. It proves what *our* code does with an answer. It says nothing about how well a real model reads requests;
+measuring that is the job of <LessonLink id="ai-evals" />.
+
+<JavaExample file="ai/springai/RequestReaderTest.java" region="reader-test" test />
+
+<JavaExample file="ai/springai/RequestReaderTest.java" region="checks-test" test />
+
+### A spend limit as an advisor
+
+An advisor wraps every call made through a `ChatClient`. This one uses the daily limit and cost meter from
+<LessonLink id="ai-llm-basics" />. It refuses a call once the day's limit is spent, and adds each call's cost from the
+token counts in the response.
+
+<JavaExample file="ai/springai/SpendGuardAdvisor.java" region="advisor" />
+
+<JavaExample file="ai/springai/SpendGuardAdvisorTest.java" region="advisor-test" test />
+
+The second call throws before it reaches the model, so it costs nothing. As its comment says, the advisor only
+covers `call()`: streamed calls would need a `StreamAdvisor` too.
+
+### Streaming a description
+
+For a longer answer, `stream()` returns a `Flux` of text pieces as the model writes them, so the page fills in at
+once instead of after several seconds.
+
+<JavaExample file="ai/springai/ProductBlurb.java" region="stream" />
+
+<JavaExample file="ai/springai/ProductBlurbTest.java" region="stream-test" test />
+
+Streaming changes two things. The reader sees the start before you have checked the end, so stream only text that
+needs no checking: this prompt says "Do not mention prices or stock", and the page shows those from the catalogue.
+And a stream can break halfway. The reader already has the first part, so the code adds a note instead of failing.
+The docs also say "The `stream()` method has no `entity()` method": to get an object from a stream, collect the whole
+text and convert it yourself.
+
+### A model that never answers
+
+<JavaExample file="ai/springai/ClaudeModelsTest.java" region="timeout-test" test />
+
+The fake server accepts the connection and never replies. With a 1-second timeout and one retry, the call fails after
+two tries, so at least two seconds. Without a timeout, the request thread would wait much longer, and so would the
+customer.
+
+## What goes wrong
+
+### Not setting the model
+
+<JavaExample file="ai/springai/SpringAiPitfallsTest.java" region="defaults" test />
+
+Without a model setting, Spring AI 2.1.1 calls `claude-haiku-4-5` with a limit of 4,096 output tokens. Nothing fails,
+so you may not notice that you are not calling the model you tested with.
+
+### Joining customer text into a template
+
+<JavaExample file="ai/springai/SpringAiPitfallsTest.java" region="concatenated" test />
+
+When the template has parameters, Spring AI renders the whole text, including anything the customer typed. Braces in
+the customer's text break the call, or worse, pull in the value of another parameter. Today that is a date. If a
+parameter held an internal discount code, a customer could ask for it the same way. Pass customer text as a parameter
+value, as the reader does. Parameter values are not rendered again.
+
+### Trusting the parsed object
+
+<JavaExample file="ai/springai/SpringAiPitfallsTest.java" region="missing-field" test />
+
+The JSON schema in the prompt lists `category` as required, but the converter does not check it: a missing field
+becomes `null`. Text before the JSON fails in a different way:
+
+<JavaExample file="ai/springai/SpringAiPitfallsTest.java" region="prose" test />
+
+The docs warn that "Models often add something around the JSON they were asked for". The converter removes a
+markdown code fence, but not a sentence. Check every field after parsing, and handle the exception. Spring AI also has
+native structured output, switched on with `spec.useProviderStructuredOutput()`, where the provider constrains the
+answer to the schema. It is "**not enabled by default**", and the lesson's checks would still be needed for values
+such as dates in the past.
+
+### Setting a temperature
+
+`AnthropicChatOptions.builder().temperature(0.2)` is deprecated for removal in Spring AI 2.1.1, and in a probe for
+this lesson it was not sent at all. The Spring AI Anthropic page says the matching property is "Deprecated and ignored
+with a `WARN` log". If you want steadier answers, use clearer instructions and checks, not sampling settings.
+
+### Parsing a cut-off answer
+
+If `max_tokens` is too small, the JSON stops halfway and the HTTP status is still `200`. `entity()` then throws a
+parsing exception that looks like a model mistake. Check the finish reason first, as the reader does. Spring AI maps
+Anthropic's `max_tokens` stop reason to the category `TRUNCATED`.
+
+### Building on deprecated memory
+
+The advisors page says `MessageChatMemoryAdvisor` and the `ChatMemory` API "are deprecated since 2.1.0, for removal in
+3.0.0", in favour of session memory. Many blog posts still show them. Check the version of anything you copy.
+
+### One model bean, many needs
+
+With the starter, "The auto-configured builder is bound to one `ChatModel` bean." A feature that needs a different
+model or different options needs its own `ChatClient`, built from its own `ChatModel`.
+
+## Interview questions
+
+<details class="qa">
+<summary>What does Spring AI's ChatClient give you over calling a provider's SDK directly?</summary>
+
+One API across providers, with Spring conventions: templates with parameters, conversion of answers into Java
+objects, streaming as a `Flux`, and advisors that wrap every call for logging, limits or memory. Swapping or adding a
+provider changes the `ChatModel`, not the code that uses the client. It does not hide the provider's rules. Claude
+Opus 5.6 still rejects sampling parameters, and the answer can still be wrong, so I still configure the model
+explicitly and check what comes back.
+
+</details>
+
+<details class="qa">
+<summary>How do you get structured output from Spring AI, and how far do you trust it?</summary>
+
+`entity(MyRecord.class)` adds a JSON schema and format instructions to the prompt, then converts the answer with
+Jackson. The docs say format instructions "cannot force" a format. In my tests, a missing required field became
+`null` and a sentence before the JSON made it throw. So I check the stop reason first, catch the conversion
+error, and validate every field like any other input. Native structured output, where the provider constrains the
+answer, is off by default and improves the shape, but not whether the values make sense.
+
+</details>
+
+<details class="qa">
+<summary>How do you test code that uses Spring AI without calling a model?</summary>
+
+Two kinds of test. For logic, I give the `ChatClient` a scripted `ChatModel` that returns answers I wrote, including
+bad ones: prose, cut-off JSON, impossible values. It records the prompts, so I can also check what we sent. For the
+integration, I point the real `AnthropicChatModel` at a local HTTP server and assert on the request body and headers:
+the model name, `max_tokens`, no sampling parameters. Neither tells me how good the model's answers are. That needs an
+evaluation set run against the real model.
+
+</details>
+
+<details class="qa">
+<summary>What is an advisor? Give an example you would build.</summary>
+
+An advisor is code in a chain around every `ChatClient` call. It can read or change the request before the model is
+called, and read or change the response after. I built a spend guard: before the call it checks today's spending
+against a limit and refuses if it is reached; after the call it reads the token usage from the response and adds the
+cost. Because it runs first, a refused call never reaches the model and costs nothing.
+
+</details>
+
+<details class="qa">
+<summary>When do you stream a model's answer, and what changes when you do?</summary>
+
+I stream long answers a person reads, such as a product description, because the first words arrive quickly and the
+page fills in. Three things change. I can't check the whole answer before the reader sees it, so I stream only text
+that needs no checking and render prices from the catalogue. A stream can break halfway, so I handle the error by
+keeping what was sent and adding a note. And there is no `entity()` on a stream; for an object I collect the text and
+convert it at the end.
+
+</details>
+
+## Exercise
+
+**Make the spend guard cover streamed calls.** Today `SpendGuardAdvisor` implements only `CallAdvisor`, so every
+`ProductBlurb` call bypasses the daily limit.
+
+You are done when:
+
+1. `SpendGuardAdvisor` also implements `StreamAdvisor`, and checks the limit before a stream starts.
+2. A test shows a streamed call refused at the limit never reaches the model.
+3. A test shows the cost of a finished stream is recorded once, not once per piece.
+4. You have decided what a stream that breaks halfway should cost against the limit, written the reason in a comment,
+   and a test shows it.
+
+## Quiz
+
+<Quiz id="ai-spring-ai" />
+
+## Sources
+
+<Sources />
