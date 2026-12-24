@@ -38,6 +38,17 @@ test('fast path lists six weeks', async ({ page }) => {
   await expect(page.locator('.fast-path__week')).toHaveCount(6);
 });
 
+test('capstone page lists the milestones in order', async ({ page }) => {
+  await page.goto('capstone/');
+  const milestones = lessons.filter((l) => l.id.startsWith('capstone-'));
+  await expect(page.locator('.capstone__milestone')).toHaveCount(milestones.length);
+  const titles = await page.locator('.capstone__title').allTextContents();
+  milestones.forEach((lesson, i) => expect(titles[i]).toContain(lesson.title));
+  for (const lesson of milestones.filter((l) => l.status === 'planned')) {
+    await expect(page.locator(`#${lesson.id}`)).toContainText('(planned)');
+  }
+});
+
 test('every internal link in the sidebar opens a page under the base path', async ({ page }) => {
   await page.goto('./');
   const hrefs = (
@@ -74,7 +85,7 @@ test('search is available', async ({ page }, testInfo) => {
 
 test('sitemap lists the expected pages', () => {
   const pages = allPages();
-  for (const path of ['', 'roadmap/', 'fast-path/', 'dsa/', 'practice/', 'revise/', 'settings/']) expect(pages).toContain(path);
+  for (const path of ['', 'roadmap/', 'fast-path/', 'dsa/', 'practice/', 'revise/', 'capstone/', 'settings/']) expect(pages).toContain(path);
   for (const lesson of lessons.filter((l) => l.status === 'published')) {
     expect(pages).toContain(lesson.track === 'main' ? `learn/${lesson.id}/` : `dsa/${lesson.id}/`);
   }

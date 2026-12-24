@@ -323,13 +323,13 @@ const mainLessons: readonly Lesson[] = [
 
   // Phase 6: Capstone and interviews
   {
-    id: 'capstone-brief', track: 'main', phase: 6, week: 18, hours: 2, status: PLANNED,
+    id: 'capstone-brief', track: 'main', phase: 6, week: 18, hours: 2, status: P,
     title: 'Capstone brief',
     summary: 'What the shopping agent does, its rules, and how it will be judged.',
     prerequisites: ['commerce-agentic'],
   },
   {
-    id: 'capstone-api', track: 'main', phase: 6, week: 18, hours: 8, status: PLANNED,
+    id: 'capstone-api', track: 'main', phase: 6, week: 18, hours: 8, status: P,
     title: 'Capstone: the commerce API',
     summary: 'Catalogue, stock, pricing and cart services with PostgreSQL, Redis and Kafka.',
     prerequisites: ['capstone-brief'],

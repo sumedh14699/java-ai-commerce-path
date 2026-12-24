@@ -1,0 +1,225 @@
+---
+title: "Capstone: the commerce API"
+description: The services the agent stands on, built and tested before any model is involved. One Spring Boot service in modules, the endpoints and errors an agent can act on, where PostgreSQL, Redis and Kafka fit, a build order with finish lines, and a delivery promise in India time, in tested Java.
+lastVerified: 2026-12-25
+sources:
+  - title: "Java 21 API: Instant"
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/Instant.html
+    checked: 2026-12-25
+  - title: "Java 21 API: ZoneId"
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/ZoneId.html
+    checked: 2026-12-25
+  - title: "RFC 9457: Problem Details for HTTP APIs"
+    url: https://www.rfc-editor.org/rfc/rfc9457.html
+    checked: 2026-12-25
+  - title: "Spring Boot: Apache Kafka Support"
+    url: https://docs.spring.io/spring-boot/reference/messaging/kafka.html
+    checked: 2026-12-25
+  - title: "Spring Boot: Working with NoSQL Technologies (Redis)"
+    url: https://docs.spring.io/spring-boot/reference/data/nosql.html
+    checked: 2026-12-25
+  - title: "pgvector: open-source vector similarity search for Postgres"
+    url: https://github.com/pgvector/pgvector
+    checked: 2026-12-25
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+The agent is only as good as the services it calls. If search returns a sold-out size, or the cart shows an old
+price, no prompt can fix it. So build the commerce API first, test it with no model anywhere, and make it answer
+every question the agent will ask: what matches, what it costs, whether it is in stock, and when it would arrive.
+The agent then becomes a thin layer that calls tools. This milestone is the longest, at about eight hours, because
+most of the capstone is here.
+
+## Core idea
+
+### One service, in modules
+
+In my view, the capstone should be one Spring Boot service with a package per module, not several services. One
+person builds it, it deploys once, and adding a line to a cart and holding stock can share a database transaction.
+Each module owns its tables, and other modules call it through a Java interface, never through its tables, so it
+could be split out later.
+
+| Module | Owns | Built in |
+|---|---|---|
+| `catalogue` | Products, variants by size, text and vector search | <LessonLink id="commerce-catalogue" />, <LessonLink id="ai-rag" /> |
+| `pricing` | Price lists, promotions, rounding | <LessonLink id="commerce-pricing" /> |
+| `inventory` | Stock per size, holds at checkout | <LessonLink id="commerce-cart-inventory" /> |
+| `delivery` | Zones and the delivery promise | This lesson |
+| `cart` | Carts and checkouts | <LessonLink id="commerce-cart-inventory" /> |
+| `orders` | Orders, simulated payments, refunds | <LessonLink id="commerce-orders" /> |
+
+### The API the agent calls
+
+Every endpoint returns what the agent needs to decide, and nothing it should not decide with:
+
+| Endpoint | Returns |
+|---|---|
+| `GET /products?query=&maxPrice=&size=&neededBy=` | Matches with today's price, the sizes in stock and the delivery promise |
+| `GET /products/{sku}/stock?size=` | Units free to sell in that size |
+| `POST /carts/{cartId}/lines` | The cart, priced by the pricing module. Takes an `Idempotency-Key` |
+| `POST /carts/{cartId}/checkout` | A checkout: lines, total, a stock hold and when it expires |
+| `POST /checkouts/{id}/confirm` | The order, once per checkout. This is the customer's yes: called by the customer's app, never by the agent or its tools |
+
+Search filters by stock and delivery date in the query, not afterwards, so the agent is never shown a product it
+cannot sell. The cart holds only SKUs and quantities, and checkout prices it again and holds the stock, as in
+<LessonLink id="commerce-cart-inventory" />.
+
+### Errors an agent can act on
+
+A model reads the error your API returns, and decides what to do next from it. Use problem details as in
+<LessonLink id="spring-rest" />, with a stable `type` for each failure, such as `out-of-stock`, `price-changed`
+or `cannot-deliver-by-date`, and a `detail` written for a customer. RFC 9457 allows extra members: "Problem type
+definitions MAY extend the problem details object with additional members that are specific to that problem
+type." Use that to add, for example, the units still free, so the agent can offer them instead of guessing.
+
+### Where Redis and Kafka fit
+
+- **PostgreSQL** holds everything that must be right: products, stock, prices, carts, orders, and the product
+  embeddings, through pgvector, which describes itself as "Open-source vector similarity search for Postgres".
+  One database keeps search results and stock in the same place.
+- **Redis** is a cache, never the record. Cache product details and search results for a short time, and use it
+  for a per-customer rate limit on the agent endpoint, as in <LessonLink id="design-cases" />. Never read a price
+  or a stock level for checkout from it.
+- **Kafka** carries events that leave the service: order placed, stock changed. Write them to an outbox in the
+  same transaction as the change, as in <LessonLink id="kafka-patterns" />. A consumer can refresh the search
+  index, or tell customers waiting for a size, as in <LessonLink id="interview-design" />.
+
+### "By Friday" needs a delivery promise
+
+The request says "by Friday", and so far nothing in the shop can answer it. The delivery module can: from the time
+of the order, the warehouse's cut-off, the delivery zone and the days nobody works, it gives the date an order
+placed now will arrive. Search filters on it, and the acceptance check in <LessonLink id="capstone-brief" /> checks
+against it.
+
+## Working example
+
+The shop's rules: a cut-off of 14:00, one working day to metro cities and three elsewhere, Sundays and Republic Day
+off. They are the capstone's own, made up for the example; a real shop gets them from its warehouse and courier.
+
+<JavaExample file="capstone/api/DeliveryPromise.java" region="rules" />
+
+<JavaExample file="capstone/api/DeliveryPromiseTest.java" region="shop-rules" test />
+
+The promise. The time of the order is read in India time, whatever the server's own zone is:
+
+<JavaExample file="capstone/api/DeliveryPromise.java" region="promise" />
+
+<JavaExample file="capstone/api/DeliveryPromiseTest.java" region="promise-test" test />
+
+`Instant.atZone` "Combines this instant with a time-zone to create a ZonedDateTime"; reading the clock time from
+that is what makes 14:30 in Mumbai count as after the cut-off, on a server anywhere.
+
+### A build order, with finish lines
+
+Build in this order, and finish each step with its tests before starting the next. Each step is usable by the
+agent as soon as it is done.
+
+1. **Catalogue and search.** Seed about 50 made-up products, with sizes and stock. Done when a test searches
+   "running shoes", size 9, at most ₹4,000, and gets only products that match all three.
+2. **Pricing.** Done when the price for each product comes from the pricing module, and a test covers a promotion
+   and the rounding rule.
+3. **Stock and holds.** Done when two concurrent checkouts for the last pair end with one hold and one
+   `out-of-stock` problem, in a Testcontainers test.
+4. **Cart, checkout and simulated payment.** Done when a retried `POST` with the same `Idempotency-Key` returns the
+   same result, and a declined payment releases the hold.
+5. **Delivery promise.** Done when search results carry the promised date, and `neededBy` filters on it.
+6. **Outbox, Kafka and Redis.** Done when placing an order writes an outbox row in the same transaction, and a
+   test shows a cached search result expiring.
+
+## What goes wrong
+
+**A cut-off read in the server's zone.** Servers are often set to UTC. 14:30 in India is 09:00 UTC, which is before a
+14:00 cut-off, so the order "leaves today" and the shop promises a day it cannot keep:
+
+<JavaExample file="capstone/api/CapstoneApiPitfallsTest.java" region="server-zone" test />
+
+**"Today" in the server's zone.** For the first five and a half hours of each day in India, it is still yesterday
+in UTC. If the request reader is given UTC's date, "tomorrow" means today to the customer:
+
+<JavaExample file="capstone/api/CapstoneApiPitfallsTest.java" region="server-today" test />
+
+Other mistakes:
+
+- **Filtering after the search.** Searching first and dropping sold-out sizes afterwards returns fewer results than
+  asked for, or none, and the agent decides there is nothing to buy.
+- **Prices from the cache at checkout.** A cached price is fine for browsing. At checkout, price from the pricing
+  module, or the customer pays a different amount from the one they approved.
+- **Letting the agent confirm orders.** The confirm endpoint is for the customer's app. If the agent's tools can
+  reach it, a prompt injection can too. The agent can only ask: its order tool pauses the turn until the
+  customer's app answers here, as in <LessonLink id="capstone-agent" />.
+- **Errors only as text.** "Something went wrong" leaves the agent to guess. A stable `type` lets it act, and lets
+  your evaluation set check that it did.
+- **Real brands and prices in the seed data.** Use made-up products. Real names in a public demo invite questions you
+  do not want, and real prices go out of date.
+
+## Interview questions
+
+<details class="qa">
+<summary>Why one service with modules, and not microservices?</summary>
+
+For this project, one person builds and runs it, and adding to a cart, holding stock and placing an order benefit
+from sharing a database transaction. Microservices would add network calls, distributed failures and a saga where
+a transaction would do, without a team that needs to deploy independently. The modules are kept apart in code:
+each owns its tables, and others go through its interface, so a module could become a service later if one part
+needed to scale or change on its own. I would say the same about a real shop at the start, and change my mind when
+teams or load gave a reason.
+
+</details>
+
+<details class="qa">
+<summary>How does the agent know when an order would arrive?</summary>
+
+It asks the shop. A delivery module works out the date from the time of the order in India time, the warehouse
+cut-off, the zone's transit days, and Sundays and holidays. Search returns that date with each product and can
+filter on it, so "by Friday" becomes a filter, not something the model estimates. The tests pin down the edges:
+exactly at the cut-off, a Saturday afternoon, a holiday, and a server running on UTC.
+
+</details>
+
+<details class="qa">
+<summary>What would you cache in Redis, and what never?</summary>
+
+Product details and search results, for a short time, because they are read far more than they change, and a few
+seconds of staleness while browsing is acceptable when the page says the price is confirmed at checkout. A rate
+limit per customer, because it must be shared between instances. Never the price or stock used at checkout, never
+an order, and never anything that would be lost if Redis restarted. The record is always PostgreSQL.
+
+</details>
+
+<details class="qa">
+<summary>How do you design API errors for an AI agent?</summary>
+
+The same way as for any client, with more care about the wording. Problem details with a stable `type` per
+failure, so code and the evaluation set can recognise it; a `detail` written so it could be shown to a customer,
+because the model may repeat it; and extra members with what the agent needs next, such as the units still free.
+Never put stack traces or internal names in a response, because everything a tool returns is sent to the model
+provider.
+
+</details>
+
+## Exercise
+
+**Build steps 1 to 5 of the build order** in your capstone repository.
+
+You are done when:
+
+1. Each step's finish line above has a passing test, and the build runs them all.
+2. The stock test uses PostgreSQL through Testcontainers, not an in-memory database.
+3. A test calls the search endpoint for "running shoes", size 9, at most ₹4,000, delivered by a fixed Friday, and
+   checks every result against your acceptance check from <LessonLink id="capstone-brief" />.
+4. One test sets the clock to 14:30 in India on a server zone of UTC, and the promised date is still right.
+5. No code in the repository calls a model yet.
+
+## Quiz
+
+<Quiz id="capstone-api" />
+
+## Sources
+
+<Sources />
