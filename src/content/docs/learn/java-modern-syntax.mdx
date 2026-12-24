@@ -1,0 +1,293 @@
+---
+title: Modern Java syntax
+description: Records, sealed types, pattern matching and switch expressions. Model checkout data so that the compiler tells you when a case is missing.
+lastVerified: 2026-12-24
+sources:
+  - title: Java Language Changes (Java SE 21 guide)
+    url: https://docs.oracle.com/en/java/javase/21/language/java-language-changes.html
+    checked: 2026-12-24
+  - title: Record Classes (Java SE 21 guide)
+    url: https://docs.oracle.com/en/java/javase/21/language/records.html
+    checked: 2026-12-24
+  - title: Sealed Classes and Interfaces (Java SE 21 guide)
+    url: https://docs.oracle.com/en/java/javase/21/language/sealed-classes-and-interfaces.html
+    checked: 2026-12-24
+  - title: Pattern Matching for switch (Java SE 21 guide)
+    url: https://docs.oracle.com/en/java/javase/21/language/pattern-matching-switch.html
+    checked: 2026-12-24
+  - title: Record Patterns (Java SE 21 guide)
+    url: https://docs.oracle.com/en/java/javase/21/language/record-patterns.html
+    checked: 2026-12-24
+  - title: "JEP 395: Records"
+    url: https://openjdk.org/jeps/395
+    checked: 2026-12-24
+  - title: "JEP 409: Sealed Classes"
+    url: https://openjdk.org/jeps/409
+    checked: 2026-12-24
+  - title: "JEP 441: Pattern Matching for switch"
+    url: https://openjdk.org/jeps/441
+    checked: 2026-12-24
+  - title: "JEP 456: Unnamed Variables & Patterns"
+    url: https://openjdk.org/jeps/456
+    checked: 2026-12-24
+  - title: "Java Language Specification, Java SE 21: chapter 15 (switch expressions, 15.28)"
+    url: https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html
+    checked: 2026-12-24
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+Checkout code is full of "it is one of these": a payment is a card, a UPI transfer or cash; an order is placed,
+paid or shipped. Older Java spread that knowledge across `instanceof` chains and `if` blocks, and nothing warned you
+when a new kind was added and one branch was missed. Records, sealed types and pattern matching let the compiler keep
+that list for you. Interviews for Java 17 and 21 roles ask about them to see whether you write current Java.
+
+## Core idea
+
+### Records: data with a fixed shape
+
+A *record* is a class whose job is to carry a fixed set of values, called its *components*. You list them once, in
+the header, and Java writes the rest:
+
+- a private final field for each component
+- an accessor with the same name, so `card.network()`, not `getNetwork()`
+- a *canonical constructor* that takes every component in order
+- `equals`, `hashCode` and `toString` built from the components
+
+A record is implicitly final and cannot extend another class. It can implement interfaces, and it can have methods,
+static fields and nested types.
+
+To check or clean the values, write a *compact constructor*: the constructor with no parameter list. Its parameters
+are implicit, and the fields are assigned from them when it finishes. You may reassign a parameter, such as
+`code = code.strip()`, but you may not assign the field itself. The <LessonLink id="java-collections" /> lesson shows
+why this makes records safe map keys.
+
+A record is only *shallowly* immutable. Its fields are final, but a final field that points to an `ArrayList` still
+points to a list that anyone holding it can change. Copy such values in the compact constructor.
+
+### Sealed types: a closed list of kinds
+
+A *sealed* class or interface names the classes that may extend it. Each of those must say what happens below it:
+
+- `final`: nothing extends it. Records are final already.
+- `sealed`: it has its own closed list.
+- `non-sealed`: anyone may extend it again.
+
+They must be in the same module as the sealed type, or in the same package if you do not use modules. When they are
+in the same file, you can leave out the `permits` clause, as the examples below do.
+
+Put the two together and a value can be *exactly one* of a few shapes, each with its own data. A payment method is a
+card with a network and four digits, *or* a UPI address, *or* a bank, *or* cash with no data at all. Other languages
+call this a sum type or a tagged union.
+
+### Switch expressions and patterns
+
+The old `switch` *statement* does something for each case. Without `break` it falls through into the next case, and
+it does not have to cover every value. A switch *expression* produces a value instead. Each `case X ->` arm runs on
+its own, with no fall-through. An arm that needs several statements is a block that ends with `yield value;`. And it
+must be *exhaustive*: every possible value must reach an arm, or the code does not compile.
+
+Since Java 21, a case label can be a *pattern*, not only a constant:
+
+- a *type pattern*, `case Card card ->`, matches any `Card` and names it `card`
+- a *record pattern*, `case Card(Network network, String last4) ->`, also takes the components out by position. You
+  can nest record patterns and use `var` for a component.
+- a *guard*, `case CashOnDelivery cash when total > LIMIT ->`, matches only when the condition is true
+
+Four rules decide what happens:
+
+1. **Exhaustive by type.** For a sealed type, covering every permitted subclass is enough; no `default` is needed.
+   Add a new subclass later and every such switch stops compiling, which gives you a list of places to update.
+2. **Top to bottom.** Labels are tried in order. A label that can never match, because an earlier one always matches
+   first, is a compile error. Put guarded and narrower cases first.
+3. **Null.** A switch throws `NullPointerException` when the value is null, as it always did, unless it has a
+   `case null` label.
+4. **Run time.** If a switch was compiled before a subclass existed and meets one at run time, it throws
+   `MatchException`. Recompiling turns that into a compile error.
+
+### What came when
+
+| Feature | Standard since | Looks like |
+|---|---|---|
+| Switch expressions, `->` arms and `yield` | Java 14 | `case PAID -> true;` |
+| Text blocks | Java 15 | `"""` on its own line, then the text |
+| Records | Java 16 | `record Upi(String address) {}` |
+| Pattern matching for `instanceof` | Java 16 | `if (method instanceof Card card)` |
+| Sealed classes and interfaces | Java 17 | `sealed interface PaymentMethod` |
+| Patterns in `switch`, and record patterns | Java 21 | `case Card(var network, var last4) ->` |
+| Unnamed variables and patterns, `_` | Java 22 (a preview in 21) | `case Card(var network, _) ->` |
+
+`_` needs `--enable-preview` in Java 21, so the examples here name every variable, even unused ones.
+
+## Working example
+
+Payment at checkout. The code is in the
+[examples project](https://github.com/sumedh14699/java-ai-commerce-path/tree/main/examples), and each file has tests.
+Amounts are whole paise in a `long` (₹1 is 100 paise), and the fees are made-up example values.
+
+**The kinds of payment.** A sealed interface with its records nested inside, so the `permits` clause can be left
+out. Each compact constructor rejects bad values, so a `Card` that exists always has four digits.
+
+<JavaExample file="java/modern/PaymentMethod.java" region="payment-method" />
+
+**A result that is one of two things.** Instead of a `boolean` plus a separate message, or an exception for an
+ordinary "no", the check returns a `Decision`. The caller cannot read a fee from a declined payment, because a
+`Declined` has no fee.
+
+<JavaExample file="java/modern/PaymentRules.java" region="decision" />
+
+**Checking a payment.** `case null` handles a missing choice inside the switch. The AMEX card and the large
+cash order are guarded cases, so they come before the plain `Card` and `CashOnDelivery` cases that catch the rest.
+There is no `default`: the compiler has checked that all four kinds are covered.
+
+<JavaExample file="java/modern/PaymentRules.java" region="check" />
+
+**Taking records apart.** For the receipt, record patterns pull out the fields by position. This switch has no
+`case null`, so a null throws, which is right here: a receipt without a payment is a bug, not a case to handle.
+
+<JavaExample file="java/modern/PaymentRules.java" region="label" />
+
+**A cart that is always valid.** The compact constructors check each line, and `List.copyOf` takes a copy that
+nobody else holds and that cannot be changed. `Math.multiplyExact` and `addExact` throw instead of overflowing.
+
+<JavaExample file="java/modern/Cart.java" region="cart" />
+
+**Switching over an enum.** Several constants can share an arm. The `SHIPPED` arm is a block, so it ends with
+`yield`.
+
+<JavaExample file="java/modern/OrderStatus.java" region="status" />
+
+## What goes wrong
+
+Each case below is a test in `ModernSyntaxPitfallsTest`. The compile checks hand a text block of source code to the
+JDK's own compiler, through `javax.tools`, and check the error it reports.
+
+**A `default` hides the new kind.** Someone adds `Wallet`. Without a `default`, every switch that misses it stops
+compiling. With one, the code compiles and wallets quietly get the "other" branch. On a sealed type, leave `default`
+out.
+
+<JavaExample file="java/modern/ModernSyntaxPitfallsTest.java" region="new-subtype" test />
+
+**An old switch statement need not be complete.** A statement over an enum that misses a constant compiles without a
+word; the missing case simply does nothing. The same cases written as a switch expression do not compile.
+
+<JavaExample file="java/modern/ModernSyntaxPitfallsTest.java" region="statement-not-exhaustive" test />
+
+**Fall-through.** In the old form, a missing `break` runs the next case too. Arrow arms never fall through.
+
+<JavaExample file="java/modern/ModernSyntaxPitfallsTest.java" region="fall-through" test />
+
+**Cases in the wrong order.** A plain `Card` case before a guarded `Card` case catches every card, so the compiler
+rejects the guarded one as unreachable.
+
+<JavaExample file="java/modern/ModernSyntaxPitfallsTest.java" region="dominated" test />
+
+**Null.** A pattern switch is still null-hostile unless you add `case null`. Decide for each switch whether null is a
+case or a bug.
+
+<JavaExample file="java/modern/ModernSyntaxPitfallsTest.java" region="null-selector" test />
+
+**A mutable list inside a record.** The record keeps the caller's list, the caller changes it, and the record changes
+too. Its hash code changes with it, so a `HashSet` that already holds it can no longer find it.
+
+<JavaExample file="java/modern/ModernSyntaxPitfallsTest.java" region="shallow" test />
+
+**An array inside a record.** The generated `equals` compares array components by reference, not by contents. Use a
+`List`, or write `equals` and `hashCode` yourself.
+
+<JavaExample file="java/modern/ModernSyntaxPitfallsTest.java" region="array-component" test />
+
+**Assigning a field in a compact constructor.** Reassign the parameter instead; the field is set from it at the end.
+
+<JavaExample file="java/modern/ModernSyntaxPitfallsTest.java" region="compact-assign" test />
+
+**An accessor that throws.** A record pattern calls the accessors. If one throws, the switch throws a
+`MatchException` with the original exception as its cause. Keep accessors simple.
+
+<JavaExample file="java/modern/ModernSyntaxPitfallsTest.java" region="accessor-throws" test />
+
+## Interview questions
+
+<details class="qa">
+<summary>What does a record give you, and what does it not?</summary>
+
+It gives a private final field, an accessor, a canonical constructor and value-based `equals`, `hashCode` and
+`toString` for the components you declare. It does not give deep immutability: a component that is a mutable list or
+an array can still change, so copy it in the compact constructor. A record cannot extend a class, and it cannot add
+instance fields beyond its components. It can implement interfaces and have methods and static members.
+
+</details>
+
+<details class="qa">
+<summary>Why combine a sealed interface with records? What does exhaustiveness buy you?</summary>
+
+Together they describe a value that is exactly one of a known set of shapes, each with its own data, such as the
+payment methods above. A switch over the sealed type can then list each shape without a `default`, and the compiler
+checks that none is missing. When someone adds a new shape, every switch that does not handle it fails to compile,
+instead of failing in production.
+
+</details>
+
+<details class="qa">
+<summary>How is a switch expression different from the old switch statement?</summary>
+
+A switch expression produces a value, so it can be assigned or returned. Arrow arms do not fall through. It must be
+exhaustive, and an arm that is a block gives its value with `yield`. The old statement runs code, falls through
+without `break`, and may leave cases out. Since Java 21 both forms accept patterns, and a statement that uses patterns
+must be exhaustive too.
+
+</details>
+
+<details class="qa">
+<summary>What happens when a pattern switch gets null, or a subclass it has never seen?</summary>
+
+For null, it throws `NullPointerException`, unless it has a `case null` label. `case null` can be combined only with
+`default`. For an unknown subclass, which can happen when the switch was compiled against an older version of a
+sealed hierarchy, it throws `MatchException` at run time. Recompiling turns that into a compile error that names the
+missing case.
+
+</details>
+
+<details class="qa">
+<summary>When would you not use a record?</summary>
+
+When the object has an identity and state that changes over time, such as an entity that an ORM loads and updates.
+When you must hide how the data is stored, because a record exposes every component through its accessors and
+canonical constructor. And when you need to inherit state from a base class. Records fit values: requests and
+responses, events, keys, and results such as the `Decision` above.
+
+</details>
+
+## Exercise
+
+**Delivery quotes.** Model three delivery options as a sealed interface of records: `Standard()`,
+`Express(LocalTime cutoff)` and `StorePickup(String storeCode)`. Model the answer as a sealed `Quote` with two
+records: `Offered(long feePaise, LocalDate arrives)` and `NotOffered(String reason)`. Then write
+`DeliveryQuotes.quote(Delivery option, long cartTotalPaise, LocalDateTime orderedAt)` in your own copy of the
+examples project.
+
+You are done when your JUnit tests pass for all of these:
+
+1. Standard costs ₹49 and arrives four days after the order date. It is free when the cart is ₹999 or more.
+2. Express costs ₹149. It arrives the next day when ordered before the cutoff, otherwise the day after.
+3. Store pickup is free and ready the same day. A blank store code gives `NotOffered`.
+4. A null option gives `NotOffered` with a reason, and does not throw.
+5. A negative cart total throws `IllegalArgumentException`.
+6. The switch in `quote` has no `default`. Add a fourth record, `Locker(String lockerId)`, and check that the compiler
+   now rejects the switch. Then handle it.
+
+Hint: one switch over `option` can cover all of this. Use a guard for the blank store code, and put it before the
+plain `StorePickup` case.
+
+## Quiz
+
+<Quiz id="java-modern-syntax" />
+
+## Sources
+
+<Sources />
