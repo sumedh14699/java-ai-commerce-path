@@ -58,6 +58,7 @@ class CatalogueSearchTest {
         return page.hits().stream().map(Hit::code).toList();
     }
 
+    // region same-variant-test
     @Test
     void everyFilterHoldsOnTheSameVariant() {
         Page page = search.search(Query.words("running shoes").size("9").inStock(), 10);
@@ -65,6 +66,7 @@ class CatalogueSearchTest {
         // the Trail Runner has stock, and it has a size 9, but not stock in size 9
         assertThat(codes(page)).containsExactly("RD5", "UP3");
     }
+    // endregion same-variant-test
 
     @Test
     void thePriceShownIsTheCheapestVariantThatMeetsTheFilters() {
@@ -75,13 +77,16 @@ class CatalogueSearchTest {
         assertThat(navy.hits()).containsExactly(new Hit("RD5", "Road Racer 5", "Stride", 4_299_00));
     }
 
+    // region sizes-test
     @Test
     void sizeCountsLeaveOutTheirOwnFilterAndCountProducts() {
         Page page = search.search(Query.words("running shoes").size("9").inStock(), 10);
 
-        // size 10 still shows, so the shopper can switch; the Road Racer counts once in size 9, not twice
+        // size 10 still shows, so the shopper can switch;
+        // the Road Racer counts once in size 9, not twice
         assertThat(page.sizes()).containsExactly(Map.entry("9", 2L), Map.entry("10", 1L));
     }
+    // endregion sizes-test
 
     @Test
     void withinABudget() {
@@ -93,6 +98,7 @@ class CatalogueSearchTest {
                 new Hit("UP3", "Ridge 3", "Up", 3_799_00));
     }
 
+    // region code-test
     @Test
     void aCodeOrSkuGoesStraightToItsProduct() {
         assertThat(codes(search.search(Query.words("rd5-blk-9"), 10))).containsExactly("RD5");
@@ -100,6 +106,7 @@ class CatalogueSearchTest {
         assertThat(codes(search.search(Query.words("TR-2"), 10))).containsExactly("TR2");
         assertThat(codes(search.search(Query.words("rd5blk9"), 10))).containsExactly("RD5");
     }
+    // endregion code-test
 
     @Test
     void wordsMatchOtherFormsAndColours() {
@@ -124,8 +131,10 @@ class CatalogueSearchTest {
         assertThat(codes(page)).containsExactly("RD5", "TR2");
     }
 
+    // region brand-test
     @Test
     void theBrandFilterFindsABrandThatTextSearchCannot() {
         assertThat(codes(search.search(Query.words(null).brand("Up"), 10))).containsExactly("UP3");
     }
+    // endregion brand-test
 }

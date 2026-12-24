@@ -1,0 +1,59 @@
+{
+  "questions": [
+    {
+      "question": "A query keeps products WHERE EXISTS (a variant in size 9) AND EXISTS (a variant in stock). Which product wrongly appears for \"size 9, in stock\"?",
+      "options": [
+        "None: the two subqueries look at the same product, so the result is correct",
+        "A product whose size 9 is sold out but whose size 10 is in stock",
+        "A product with no variants at all",
+        "A product whose only variant is size 9 and in stock"
+      ],
+      "answer": 1,
+      "explanation": "Each EXISTS can be met by a different variant, so size 9 matches one variant and stock matches another. Put every variant condition in one subquery, on one variant."
+    },
+    {
+      "question": "Why should the size facet leave out the size filter itself?",
+      "options": [
+        "To make the facet query faster",
+        "Because sizes are stored as text",
+        "Otherwise, once the shopper picks size 9, every other size counts zero and they cannot switch",
+        "Because the size filter is applied in Java, not in SQL"
+      ],
+      "answer": 2,
+      "explanation": "A facet count says how many products the shopper would see on picking that value. With its own filter applied, only the chosen value has any products. Every other filter stays, on the same variant."
+    },
+    {
+      "question": "A table has UNIQUE (product_code, size, colour). Two rows ('BOT1', NULL, 'red') are inserted. What happens in PostgreSQL?",
+      "options": [
+        "The second insert fails with a duplicate key error",
+        "Both rows are stored, because two nulls are not considered equal by default",
+        "The second row replaces the first",
+        "The insert fails because unique columns cannot be null"
+      ],
+      "answer": 1,
+      "explanation": "By default PostgreSQL treats nulls as distinct in a unique constraint, so the duplicate is allowed. UNIQUE NULLS NOT DISTINCT makes the second insert fail."
+    },
+    {
+      "question": "A supplier writes a shoe size as \"9½\". What does Java's Normalizer with NFKC turn it into?",
+      "options": [
+        "\"9.5\"",
+        "\"9 1/2\" with an ordinary slash",
+        "\"91⁄2\", with a fraction slash and no space",
+        "It leaves \"9½\" unchanged"
+      ],
+      "answer": 2,
+      "explanation": "NFKC replaces the compatibility character ½ with 1, a fraction slash and 2, directly after the 9. Code that keeps only digits then reads 912. Read the half before any such normalization."
+    },
+    {
+      "question": "With PostgreSQL's English configuration, what does a search for \"up running shoes\" match in a shop that sells a brand called Up?",
+      "options": [
+        "Only the Up brand's running shoes",
+        "Nothing, because the query contains a stop word",
+        "Every running shoe, because \"up\" is a stop word and drops out of the query",
+        "Only products whose name starts with \"up\""
+      ],
+      "answer": 2,
+      "explanation": "\"up\" is an English stop word, so it is dropped from both the stored words and the query. What is left, run and shoe, matches every running shoe. A brand filter, or brand words indexed with the simple configuration, finds the brand."
+    }
+  ]
+}

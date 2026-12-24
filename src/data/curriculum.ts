@@ -285,7 +285,7 @@ const mainLessons: readonly Lesson[] = [
 
   // Phase 5: Commerce engineering
   {
-    id: 'commerce-catalogue', track: 'main', phase: 5, week: 16, hours: 4, status: PLANNED,
+    id: 'commerce-catalogue', track: 'main', phase: 5, week: 16, hours: 4, status: P,
     title: 'Catalogue',
     summary: 'Products, variants, search and clean product data.',
     prerequisites: ['data-sql'],

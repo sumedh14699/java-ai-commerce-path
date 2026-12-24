@@ -75,13 +75,16 @@ public final class CatalogueSearch {
     }
 
     // region search
-    /** A product code or SKU goes straight to its product. Anything else is a text search. */
+    /**
+     * A product code or SKU goes straight to its product. Anything else is a text search.
+     */
     public Page search(Query query, int limit) {
         String typed = query.words() == null ? "" : query.words().strip();
         if (!typed.isEmpty() && !typed.contains(" ")) {
-            // "tr-2", "TR2" and "tr2" are one code; text search would read "TR-2" as "tr" and minus two
+            // "tr-2", "TR2" and "tr2" are one code;
+            // text search would read "TR-2" as "tr" and minus two
             String code = typed.toUpperCase(Locale.ROOT).replace("-", "");
-            // each half of the UNION reads one of the unique indexes on these same expressions
+            // each half of the UNION reads a unique index on the same expression
             Where exact = products(query).and("""
                     p.code IN (SELECT code FROM catalogue_products WHERE replace(code, '-', '') = ?
                                UNION
@@ -102,7 +105,8 @@ public final class CatalogueSearch {
 
     private Page page(Query query, Where products, String order, List<Object> orderValues, int limit) {
         Where variants = variants(query, true);
-        // LATERAL runs the variant query once for each product: one row per product, so LIMIT counts products
+        // LATERAL runs the variant query once for each product:
+        // one row per product, so LIMIT counts products
         String sql = """
                 SELECT p.code, p.name, p.brand, best.from_price
                 FROM catalogue_products p
@@ -122,7 +126,10 @@ public final class CatalogueSearch {
         return new Page(hits, sizes(query, products));
     }
 
-    /** Conditions on the product row. The SQL text is fixed; only values come from the shopper. */
+    /**
+     * Conditions on the product row. The SQL text is fixed; only values come from the
+     * shopper.
+     */
     private static Where products(Query query) {
         Where where = new Where();
         if (query.brand() != null) {
@@ -151,9 +158,12 @@ public final class CatalogueSearch {
     // endregion search
 
     // region sizes
-    /** For each size, how many products the shopper would see on choosing it, every other filter kept. */
+    /**
+     * For each size, how many products the shopper would see on choosing it, every other
+     * filter kept.
+     */
     private Map<String, Long> sizes(Query query, Where products) {
-        // leave out the size filter itself, or every size but the chosen one would count zero
+        // leave out the size filter, or every size but the chosen one would count zero
         Where variants = variants(query, false);
         String sql = """
                 SELECT v.size, count(DISTINCT p.code) AS products
@@ -166,7 +176,7 @@ public final class CatalogueSearch {
         List<Object> values = new ArrayList<>(variants.values());
         values.addAll(products.values());
         Map<String, Long> sizes = new LinkedHashMap<>();
-        // every size in this shop is a UK number, because the feed cleaner accepts nothing else
+        // every size here is a UK number: the feed cleaner accepts nothing else
         jdbc.query(sql, row -> {
             sizes.put(row.getString("size"), row.getLong("products"));
         }, values.toArray());

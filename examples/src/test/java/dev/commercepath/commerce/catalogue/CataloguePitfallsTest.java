@@ -103,7 +103,7 @@ class CataloguePitfallsTest {
 
     @Test
     void aGeneratedSearchColumnNeedsItsConfigurationNamed() {
-        // without 'english', the result depends on a setting, so PostgreSQL will not store it
+        // without 'english', the result depends on a setting: PostgreSQL won't store it
         assertThatThrownBy(() -> jdbc.execute("CREATE TEMP TABLE unnamed (words text,"
                 + " search tsvector GENERATED ALWAYS AS (to_tsvector(words)) STORED)"))
                 .isInstanceOf(DataAccessException.class)
@@ -121,7 +121,7 @@ class CataloguePitfallsTest {
 
         assertThat(indexed).doesNotContain("'up'");
         assertThat(search.search(Query.words("up"), 10).hits()).isEmpty();
-        // worse, "up" drops out of the query too, which leaves every running shoe in the shop
+        // worse, "up" drops out of the query too, leaving every running shoe in the shop
         assertThat(search.search(Query.words("up running shoes"), 10).hits())
                 .extracting(CatalogueSearch.Hit::code).containsExactly("RD5", "TR2", "UP3");
     }

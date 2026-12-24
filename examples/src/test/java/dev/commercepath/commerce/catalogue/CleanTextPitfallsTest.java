@@ -11,8 +11,10 @@ class CleanTextPitfallsTest {
     // region looks-same
     @Test
     void textThatLooksTheSameCanBeTwoDifferentStrings() {
-        String typed = "Caf\u00E9 Runner";       // "é" as one character
-        String pasted = "Cafe\u0301 Runner";     // "e" followed by a combining accent
+        // "é" as one character
+        String typed = "Caf\u00E9 Runner";
+        // "e" followed by a combining accent
+        String pasted = "Cafe\u0301 Runner";
 
         assertThat(typed).isNotEqualTo(pasted);
         // two products with the same name

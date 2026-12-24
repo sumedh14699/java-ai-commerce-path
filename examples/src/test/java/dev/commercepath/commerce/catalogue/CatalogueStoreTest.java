@@ -36,6 +36,7 @@ class CatalogueStoreTest {
                 .containsExactly("TR2-BLK-9", "TR2-NVY-9");
     }
 
+    // region again-test
     @Test
     void savingTheSameFeedAgainChangesNoRows() {
         store.save(FeedCleaner.clean(FEED).products());
@@ -45,6 +46,7 @@ class CatalogueStoreTest {
         assertThat(again).isEqualTo(new Report(0, List.of()));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM catalogue_variants", Integer.class)).isEqualTo(2);
     }
+    // endregion again-test
 
     @Test
     void aChangedFieldRewritesOnlyItsRow() {
@@ -59,11 +61,12 @@ class CatalogueStoreTest {
                 .isEqualTo("Trail Runner 2 GTX");
     }
 
+    // region left-out-test
     @Test
     void aVariantLeftOutOfTheFeedStaysListedAndSearchable() {
         store.save(FeedCleaner.clean(FEED).products());
 
-        // the next feed has no navy row: perhaps the supplier sold out, perhaps the row was rejected
+        // the next feed has no navy row: sold out, perhaps, or the row was rejected
         Report report = store.save(FeedCleaner.clean(FEED.subList(0, 1)).products());
 
         assertThat(report).isEqualTo(new Report(0, List.of()));
@@ -72,7 +75,9 @@ class CatalogueStoreTest {
         assertThat(jdbc.queryForObject("SELECT search_words FROM catalogue_products", String.class))
                 .endsWith("black navy");
     }
+    // endregion left-out-test
 
+    // region move-test
     @Test
     void aFeedCannotMoveASkuToAnotherProduct() {
         store.save(FeedCleaner.clean(FEED).products());
@@ -85,6 +90,7 @@ class CatalogueStoreTest {
         assertThat(report.refused()).containsExactly("TR3: TR2-NVY-9 belongs to TR2, and a feed cannot move it to TR3");
         assertThat(jdbc.queryForList("SELECT code FROM catalogue_products", String.class)).containsExactly("TR2");
     }
+    // endregion move-test
 
     @Test
     void codesThatDifferOnlyByHyphensCannotBothExist() {

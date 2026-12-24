@@ -65,7 +65,10 @@ public final class CatalogueStore {
     }
 
     // region save
-    /** Saves each product with its variants in one transaction, so no search ever sees half a product. */
+    /**
+     * Saves each product with its variants in one transaction, so no search ever sees
+     * half a product.
+     */
     public Report save(List<Product> products) {
         int changed = 0;
         List<String> refused = new ArrayList<>();
@@ -73,7 +76,7 @@ public final class CatalogueStore {
             try {
                 changed += Objects.requireNonNull(tx.execute(status -> write(product)));
             } catch (DataIntegrityViolationException refusal) {
-                // the transaction has rolled back: this product is exactly as it was before the import
+                // rolled back: this product is exactly as it was before the import
                 refused.add(product.code() + ": " + refusal.getMostSpecificCause().getMessage());
             } catch (Refused refusal) {
                 refused.add(product.code() + ": " + refusal.getMessage());
@@ -83,7 +86,7 @@ public final class CatalogueStore {
     }
 
     private int write(Product product) {
-        // the WHERE skips rows that would not change, so importing the same feed twice writes nothing
+        // the WHERE skips rows that would not change, so a repeated feed writes nothing
         int changed = jdbc.update("""
                 INSERT INTO catalogue_products (code, name, brand, category) VALUES (?, ?, ?, ?)
                 ON CONFLICT (code) DO UPDATE
@@ -94,7 +97,7 @@ public final class CatalogueStore {
         for (Variant variant : product.variants()) {
             List<String> owner = jdbc.queryForList("SELECT product_code FROM catalogue_variants WHERE sku = ?",
                     String.class, variant.sku());
-            // a SKU that changes product is more often a typo in the feed than a real move
+            // a SKU that changes product is more often a feed typo than a real move
             if (!owner.isEmpty() && !owner.getFirst().equals(product.code())) {
                 throw new Refused(variant.sku() + " belongs to " + owner.getFirst()
                         + ", and a feed cannot move it to " + product.code());
@@ -113,8 +116,9 @@ public final class CatalogueStore {
     }
 
     /**
-     * What text search can match: the product's own fields and every colour it is stored in, read back after the
-     * upserts. A variant this feed left out is still stored and still on sale, so its colour stays searchable.
+     * What text search can match: the product's own fields and every colour it is stored
+     * in, read back after the upserts. A variant this feed left out is still stored and
+     * still on sale, so its colour stays searchable.
      */
     private void refreshSearchWords(Product product) {
         List<String> colours = jdbc.queryForList("""

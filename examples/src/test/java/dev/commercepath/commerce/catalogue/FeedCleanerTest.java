@@ -18,6 +18,7 @@ class FeedCleanerTest {
         return new FeedRow(line, sku, "TR2", "Trail Runner 2", "Stride", "Footwear > Running", size, colour, null);
     }
 
+    // region sizes-test
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
         "UK 9    | 9", "uk9 | 9", "9 UK | 9", "9 | 9", "9.0 | 9",
@@ -28,6 +29,7 @@ class FeedCleanerTest {
         assertThat(FeedCleaner.shoeSize(raw, problems)).isEqualTo(size);
         assertThat(problems).isEmpty();
     }
+    // endregion sizes-test
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
@@ -89,6 +91,7 @@ class FeedCleanerTest {
         assertThat(result.products().get(1).variants().getFirst().barcode()).isEqualTo("0890123456789");
     }
 
+    // region row-test
     @Test
     void aRowWithProblemsIsRejectedWithAllOfThem() {
         FeedRow row = new FeedRow(7, "TR2-X", "TR2", " ", "Stride", "Footwear > Running", "EU 43", "Sunset Haze",
@@ -103,6 +106,7 @@ class FeedCleanerTest {
                 "colour 'Sunset Haze' is not in the shop's colour list",
                 "barcode '8.90123E+12' is not all digits")));
     }
+    // endregion row-test
 
     @Test
     void anUnknownCategoryIsNotGuessed() {
@@ -137,6 +141,7 @@ class FeedCleanerTest {
                 new Rejection(List.of(4), List.of("barcode 0890123456789 is already on line 2")));
     }
 
+    // region disagree-test
     @Test
     void rowsThatDisagreeHoldBackTheWholeProduct() {
         Result result = FeedCleaner.clean(List.of(
@@ -149,6 +154,7 @@ class FeedCleanerTest {
         assertThat(result.rejections()).containsExactly(new Rejection(List.of(2, 3, 4),
                 List.of("the rows disagree on brand: Stride / Stride Sports")));
     }
+    // endregion disagree-test
 
     @Test
     void twoSkusForOneOptionHoldBackTheProduct() {

@@ -20,7 +20,10 @@ public record Product(String code, String name, String brand, String category, S
     /** The ways variants of one product differ. A product uses one or both. */
     public enum Axis { SIZE, COLOUR }
 
-    /** One thing the shop can sell and count: a SKU, such as the Trail Runner 2 in black, UK 9. */
+    /**
+     * One thing the shop can sell and count: a SKU, such as the Trail Runner 2 in black,
+     * UK 9.
+     */
     public record Variant(String sku, String size, String colour, String barcode) {
 
         public Variant {
@@ -58,7 +61,7 @@ public record Product(String code, String name, String brand, String category, S
             if (!skus.add(v.sku())) {
                 throw new IllegalArgumentException(code + " lists SKU " + v.sku() + " twice");
             }
-            // A list allows nulls, so a product with no colour still gets one entry per size.
+            // A list allows nulls, so a product with no colour gets one entry per size.
             if (!combinations.add(Arrays.asList(v.size(), v.colour()))) {
                 throw new IllegalArgumentException(code + " has two variants in size " + v.size() + ", colour "
                         + v.colour());

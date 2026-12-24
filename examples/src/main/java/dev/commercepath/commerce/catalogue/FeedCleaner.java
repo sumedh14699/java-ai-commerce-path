@@ -57,16 +57,21 @@ public final class FeedCleaner {
     private FeedCleaner() {}
 
     // region tidy
-    /** One form for accented letters, one ordinary space, no invisible marks: the same text however it was typed. */
+    /**
+     * One form for accented letters, one ordinary space, no invisible marks: the same
+     * text however it was typed.
+     */
     static String tidy(String raw) {
         if (raw == null) {
             return null;
         }
-        // NFC, not NFKC: it joins "e" + accent into "é", but leaves characters such as "½" as they are
+        // NFC, not NFKC: it joins "e" + accent into "é",
+        // but leaves characters such as "½" as they are
         String text = Normalizer.normalize(raw, Normalizer.Form.NFC)
-                // a byte order mark, left at the start of a file by some spreadsheet exports
+                // a byte order mark, which some spreadsheet exports put at the start
                 .replace("\uFEFF", "")
-                // a zero-width space; the joiners U+200C and U+200D stay, because Indian scripts use them
+                // a zero-width space; the joiners U+200C and U+200D stay,
+                // because Indian scripts use them
                 .replace("\u200B", "")
                 // tabs, line breaks and no-break spaces become one ordinary space
                 .replaceAll("[\\s\\u00A0\\u2007\\u202F]+", " ")
@@ -78,7 +83,9 @@ public final class FeedCleaner {
     // region size
     private static final Pattern UK_SIZE = Pattern.compile("(?:uk ?)?(\\d{1,2})(?:\\.([05]))?(?: ?uk)?");
 
-    /** "UK 9", "uk9", "9 UK" and "9.0" are all size "9"; "9½" and "9 1/2" are both "9.5". */
+    /**
+     * "UK 9", "uk9", "9 UK" and "9.0" are all size "9"; "9½" and "9 1/2" are both "9.5".
+     */
     static String shoeSize(String raw, List<String> problems) {
         // read the half before anything else can change "½"
         String text = raw.toLowerCase(Locale.ROOT).replaceAll(" ?½| 1/2", ".5");
@@ -89,7 +96,7 @@ public final class FeedCleaner {
         }
         int whole = Integer.parseInt(size.group(1));
         boolean half = "5".equals(size.group(2));
-        // this shop's range; a range check also catches sizes that a broken export has mangled
+        // this shop's range; the check also catches sizes mangled by a broken export
         if (whole < 3 || whole > 13 || whole == 13 && half) {
             problems.add("size '" + raw + "' is outside the shop's range, UK 3 to 13");
             return null;
@@ -107,7 +114,10 @@ public final class FeedCleaner {
     }
 
     // region row
-    /** Checks one row on its own and collects every problem, so the supplier can fix them all in one go. */
+    /**
+     * Checks one row on its own and collects every problem, so the supplier can fix them
+     * all in one go.
+     */
     static CleanRow cleanRow(FeedRow row, List<String> problems) {
         String sku = required(row.sku(), "SKU", problems);
         String style = required(row.style(), "style", problems);
@@ -211,7 +221,10 @@ public final class FeedCleaner {
         return new Result(List.copyOf(products), List.copyOf(rejections));
     }
 
-    /** All of a product or none of it: when its rows disagree, a person decides which row is right. */
+    /**
+     * All of a product or none of it: when its rows disagree, a person decides which row
+     * is right.
+     */
     private static Product product(String style, List<CleanRow> rows, List<Rejection> rejections) {
         List<String> problems = new ArrayList<>();
         agree(rows, "name", CleanRow::name, problems);

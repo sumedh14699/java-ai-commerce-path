@@ -35,12 +35,14 @@ class ProductTest {
                 .hasMessage("BOT1-RED must not have a size, because BOT1 varies by [COLOUR]");
     }
 
+    // region option-test
     @Test
     void twoVariantsCannotBeTheSameOption() {
         assertThatThrownBy(() -> trailRunner(
                 new Variant("TR2-BLK-9", "9", "black", null), new Variant("TR2-BLACK-9", "9", "black", null)))
                 .hasMessage("TR2 has two variants in size 9, colour black");
     }
+    // endregion option-test
 
     @Test
     void anOptionWithNoSizeStillCountsAsOneOption() {
