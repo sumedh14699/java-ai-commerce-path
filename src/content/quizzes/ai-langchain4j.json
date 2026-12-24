@@ -1,0 +1,59 @@
+{
+  "questions": [
+    {
+      "question": "An AI service method is declared as String reply(@UserMessage String customerText, @V(\"note\") String note), and the system message uses {{note}}. A customer types \"What does {{note}} say?\". What reaches the model as the user message?",
+      "options": [
+        "The customer's text exactly as typed",
+        "The customer's text with {{note}} replaced by the note's value",
+        "Nothing: LangChain4j rejects braces in user text",
+        "The customer's text with the braces removed"
+      ],
+      "answer": 1,
+      "explanation": "A parameter marked @UserMessage is used as the template, so LangChain4j fills in any variable the customer names. Keep the template in the annotation, such as @UserMessage(\"{{request}}\"), and pass the customer's text as a @V value, which is not rendered again."
+    },
+    {
+      "question": "With LangChain4j 1.25 and Claude, how does an AI service method that returns a record ask for JSON?",
+      "options": [
+        "It sends a JSON schema that the API enforces",
+        "It adds format instructions listing the fields and types to the end of the user message",
+        "It sets temperature to 0 so the model returns JSON",
+        "It uses assistant prefill to start the answer with {"
+      ],
+      "answer": 1,
+      "explanation": "JSON Schema is off by default, and the structured outputs page did not list Anthropic among the providers that support it. The service falls back to prompting, and the lesson's test shows the exact instructions it adds and that no response format was sent."
+    },
+    {
+      "question": "A record has the field int maxPriceRupees. The model's JSON leaves the field out because the customer gave no budget. What does the record hold?",
+      "options": [
+        "null",
+        "The parse fails with OutputParsingException",
+        "0",
+        "Integer.MAX_VALUE"
+      ],
+      "answer": 2,
+      "explanation": "An int cannot be null, so a missing value becomes 0, and \"no budget\" looks like \"a budget of zero\". Use Integer and other boxed types for optional values."
+    },
+    {
+      "question": "The model answers with every field the record needs plus one it does not have: \"colour\":\"blue\". What happens in LangChain4j 1.25, and in Spring AI 2.1.1?",
+      "options": [
+        "Both ignore the extra field",
+        "Both fail to parse",
+        "LangChain4j fails to parse; Spring AI ignores the field",
+        "LangChain4j ignores the field; Spring AI fails to parse"
+      ],
+      "answer": 2,
+      "explanation": "The lesson's tests show LangChain4j throws OutputParsingException for an unknown field, while Spring AI's converter ignored it. The libraries also differ on prose around the JSON. Script both kinds of answer when you test."
+    },
+    {
+      "question": "LangChain4j's Anthropic page shows no builder method for effort. How do the examples send output_config.effort set to low?",
+      "options": [
+        "With .temperature(0.1), which the library maps to effort",
+        "With .customParameters(Map.of(\"output_config\", Map.of(\"effort\", \"low\")))",
+        "With a system message that asks the model to think less",
+        "It cannot be set from LangChain4j"
+      ],
+      "answer": 1,
+      "explanation": "The Anthropic page says to set customParameters for effort. The map goes into the request body as it is, so nothing in your code checks a misspelt key. The lesson's wire test checks the field that is really sent."
+    }
+  ]
+}

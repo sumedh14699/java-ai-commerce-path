@@ -596,6 +596,12 @@ a.roadmap-lesson__title {
   border-radius: var(--jacp-radius);
   cursor: pointer;
 }
+/* Option text may hold long code with no spaces; let it wrap rather than push the page sideways at 360px. */
+.quiz__option > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .quiz__option input {
   flex: none;
 }
