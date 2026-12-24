@@ -1,0 +1,213 @@
+---
+title: Capstone brief
+description: What the shopping agent does with "running shoes under ₹4,000, size 9, by Friday", the rules it must keep and where each is enforced, the decisions to write down before any code, and the acceptance check in tested Java that judges every run.
+lastVerified: 2026-12-25
+sources:
+  - title: "Spring AI: Tool Calling"
+    url: https://docs.spring.io/spring-ai/reference/tools/index.html
+    checked: 2026-12-25
+  - title: "Spring AI: Structured Output Converters"
+    url: https://docs.spring.io/spring-ai/reference/structured-output/converters.html
+    checked: 2026-12-25
+  - title: "Spring AI: Tool Confirmation"
+    url: https://docs.spring.io/spring-ai/reference/tools/confirmation.html
+    checked: 2026-12-25
+  - title: "pgvector: open-source vector similarity search for Postgres"
+    url: https://github.com/pgvector/pgvector
+    checked: 2026-12-25
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import SiteLink from '../../../components/SiteLink.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+A project without a brief grows in every direction and is never finished. Worse, nobody can say whether it works,
+because "works" was never written down. For an agent this matters twice over: its answers vary from run to run, so
+you need a definition of a good outcome that code can check every time. In an interview, "how do you know it works?"
+is the first question about the project. This brief is the answer, written before the code.
+
+## Core idea
+
+### What the agent does
+
+A customer types "running shoes under ₹4,000, size 9, by Friday". The service turns that into a cart the customer
+can approve. Each step is done either by the model or by your code, and the split is the design:
+
+| Step | Done by | Learn it in |
+|---|---|---|
+| Read the request into filters: category, budget, size, date | The model, with structured output; then checked like any input | <LessonLink id="ai-spring-ai" /> |
+| Search the catalogue with those filters, by text and by meaning | Code: PostgreSQL with full-text and vector search | <LessonLink id="commerce-catalogue" />, <LessonLink id="ai-rag" /> |
+| Check stock for size 9 | Code | <LessonLink id="commerce-cart-inventory" /> |
+| Price each candidate | Code | <LessonLink id="commerce-pricing" /> |
+| Promise a delivery date | Code | <LessonLink id="capstone-api" /> |
+| Choose products and explain the choice | The model, calling tools | <LessonLink id="ai-tools" /> |
+| Put the chosen pair in the cart | Code, through a tool | <LessonLink id="ai-tools" /> |
+| Ask the customer to confirm the exact cart and total | Code, outside the model | <LessonLink id="capstone-agent" /> |
+| Place the order, with a simulated payment | Code | <LessonLink id="commerce-orders" /> |
+
+The model reads and explains. Everything that decides money, stock or dates is code. Spring AI's documentation puts
+the boundary plainly: "The model can request a tool call and provide input arguments; the application is
+responsible for executing the tool and returning the result."
+
+### The rules, and where each is enforced
+
+A rule written only in the prompt is a wish. Each rule below has a place in code that enforces it, so a model that
+ignores the prompt still cannot break it.
+
+- **Prices and stock come only from the services.** A model can write any number, and a wrong price is a real
+  loss. *Enforced by* the cart and order code, which read their own tables, and by the acceptance check, which
+  compares the cart with the price service.
+- **No order without the customer's confirmation.** An order spends the customer's money. *Enforced by* the order
+  tool, which pauses until the customer approves the exact cart, outside the model.
+- **Payment is simulated.** No real money moves in a portfolio project. *Enforced by* a fake payment provider that
+  can succeed, decline or time out.
+- **Text from tools and product data is data, never instructions.** Product descriptions and reviews can carry
+  prompt injection. *Enforced by* tools that return data only, and by giving the model no tool that can do harm on
+  its own; see <LessonLink id="ai-security" />.
+- **Keys come from environment variables; tests use a mock model.** Secrets in a repository leak, and a test that
+  calls a model costs money. *Enforced by* a build that passes with no key set.
+
+### Decisions to write down before any code
+
+Every request hides small choices. Write each one in the README, because the evaluation set needs one right answer
+per case, and an interviewer will ask:
+
+- **"Under ₹4,000" means at most ₹4,000, for each pair.** A pair at exactly ₹4,000 is allowed. The search filter
+  and the acceptance check must agree.
+- **"By Friday" means delivered on or before the next Friday, in India time,** using the shop's delivery promise
+  for an order placed now, not the model's idea of a courier.
+- **Sizes are UK sizes**, because the sample catalogue uses them. A request in another system is asked about, not
+  converted by guesswork.
+- **When nothing fits, say so.** Offer the nearest alternatives and say which constraint each one breaks, such as
+  "₹4,299" or "arrives Monday". Never relax a constraint quietly.
+- **Out of scope:** real payments, accounts beyond a customer ID, returns, and a polished user interface. A small
+  page or plain HTTP calls are enough for the demo.
+
+### Every requirement, and where you learn it
+
+| Requirement | Lessons |
+|---|---|
+| PostgreSQL with vector search | <LessonLink id="commerce-catalogue" />, <LessonLink id="ai-rag" /> |
+| Redis | <LessonLink id="spring-caching" /> |
+| Kafka | <LessonLink id="kafka-basics" />, <LessonLink id="kafka-patterns" /> |
+| Spring AI | <LessonLink id="ai-spring-ai" />, <LessonLink id="ai-tools" /> |
+| Tools for search, stock, price and cart | <LessonLink id="ai-tools" />, <LessonLink id="capstone-agent" /> |
+| An MCP server | <LessonLink id="ai-mcp" />, <LessonLink id="capstone-agent" /> |
+| Confirmation before any order; simulated payment | <LessonLink id="commerce-orders" />, <LessonLink id="capstone-agent" /> |
+| An evaluation set of 30 or more requests, with prompt injection | <LessonLink id="ai-evals" />, <LessonLink id="ai-security" />, <LessonLink id="capstone-evals" /> |
+| Deployed on Google Cloud with a budget alert; README, diagram and demo | <LessonLink id="cloud-gcp" />, <LessonLink id="capstone-deploy" /> |
+
+The <SiteLink href="/capstone/">capstone page</SiteLink> lists the milestones in order, with your progress.
+
+## Working example
+
+The acceptance check: given the customer's request, what the agent left behind, and what the shop's services say
+now, it lists every broken rule. It is plain code, so the brief, the tests and the evaluation set judge the agent
+the same way, every time.
+
+The facts it reads come from the services, never from the cart's own copy:
+
+<JavaExample file="capstone/brief/CartCheck.java" region="facts" />
+
+<JavaExample file="capstone/brief/CartCheck.java" region="check" />
+
+The request, as the request reader from <LessonLink id="ai-spring-ai" /> fills it in:
+
+<JavaExample file="capstone/brief/CartCheckTest.java" region="request" test />
+
+<JavaExample file="capstone/brief/CartCheckTest.java" region="check-test" test />
+
+Two things are left out on purpose. Whether a product counts as "running shoes" is a judgement about the catalogue,
+so each evaluation case lists the products a careful person would accept, and <LessonLink id="capstone-evals" />
+checks the cart against that list. And whether the agent's explanation is clear is graded separately; this check
+only answers "did it break a rule?".
+
+## What goes wrong
+
+- **Building before deciding what done means.** Without a written check, the evaluation set ends up describing
+  whatever the agent happens to do.
+- **Asking the model whether it kept the rules.** A model that misread the budget will often misread it again when
+  asked to check. Rules that can be checked by code are checked by code.
+- **Trusting the cart's copy of the price.** A price written by the model, or saved before a price change, looks
+  right in the cart. The check asks the price service, and the test above catches a price that "looks better".
+- **Relaxing a constraint without saying so.** A cart with a ₹4,299 pair, offered as if it met the budget, is a
+  broken promise even if the customer might have accepted it when asked.
+- **Dates in the server's time zone.** A server on UTC thinks it is still Thursday for the first five and a half
+  hours of Friday in India, which moves "by Friday" and "tomorrow". <LessonLink id="capstone-api" /> shows the
+  test.
+- **Scope that keeps growing.** Accounts, real payments and a polished interface each take as long as the agent
+  itself, and none of them shows what this project is meant to show.
+
+## Interview questions
+
+<details class="qa">
+<summary>Walk me through your capstone in two minutes.</summary>
+
+One sentence on what it does: a Spring Boot service that turns a request like "running shoes under ₹4,000, size 9,
+by Friday" into a cart the customer approves. Then the split: the model reads the request and explains choices;
+code searches, checks stock, prices, promises a delivery date and places orders. Then the two rules that shape the
+design: prices and stock only come from the services, and nothing is ordered without the customer confirming the
+exact cart. End with how you know it works: an acceptance check in code and an evaluation set of over 30 requests,
+with its latest pass rate in the README. Then stop, and let them pick what to go deep on.
+
+</details>
+
+<details class="qa">
+<summary>How do you know the agent works?</summary>
+
+I wrote down what a good outcome is before building it: a function that takes the request, what the agent left
+behind and the services' current answers, and lists every broken rule, such as over budget, wrong size, a price
+that differs from the price service, or an order without confirmation. The evaluation set runs the agent on 30 or
+more requests, including prompt injection attempts, and grades each run with that function plus a list of
+acceptable products per case. A change ships only if no case that passed before now fails.
+
+</details>
+
+<details class="qa">
+<summary>What does the model decide, and what does code decide?</summary>
+
+The model turns free text into filters, chooses among products the services returned, and explains its choice. Code
+decides everything with money, stock or dates in it: what matches the filters, the price, whether a size is in
+stock, when it would arrive, what goes in the cart, and whether an order is placed. The model can only ask for a
+tool call; the application runs it. So a model that ignores its instructions can produce a bad explanation, but
+not a wrong price or an order nobody approved.
+
+</details>
+
+<details class="qa">
+<summary>Why not ask the model to check its own answer?</summary>
+
+Because the rules here are exact: a budget, a size, a date, a price. Code checks them the same way every time, for
+free, and a test proves the check itself is right. A model checking a model adds cost, can repeat the same
+misreading, and gives a different answer on a different run. A model as a judge has a place, for things code
+cannot check, such as whether an explanation is clear, and even then its verdicts need comparing with people's,
+as <LessonLink id="ai-evals" /> shows.
+
+</details>
+
+## Exercise
+
+**Write the brief for your own repository.** Start a new repository for the capstone, and put the brief at the top
+of its README.
+
+You are done when:
+
+1. The README says in one paragraph what the service does, using the example request.
+2. It lists the rules, and for each one, where in code it will be enforced.
+3. It records at least five decisions like the ones above, including what "under", "by Friday" and the size mean,
+   and what happens when nothing fits.
+4. Your own version of the acceptance check is in the repository, with a passing test for each rule it checks.
+5. Someone who has not seen this site can read the README and tell you what the agent should do with
+   "running shoes under ₹4,000, size 9, by Friday", and what would count as a failure.
+
+## Quiz
+
+<Quiz id="capstone-brief" />
+
+## Sources
+
+<Sources />
