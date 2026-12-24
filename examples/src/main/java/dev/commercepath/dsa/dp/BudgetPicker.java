@@ -37,7 +37,7 @@ public final class BudgetPicker {
             throw new IllegalArgumentException("budget must not be negative");
         }
         int n = wishlist.size();
-        if ((long) n * (budgetRupees + 1) > MAX_CELLS) {
+        if (Math.max(1L, n) * (budgetRupees + 1L) > MAX_CELLS) {   // long maths: budget + 1 can overflow an int
             throw new IllegalArgumentException("Too many items for this budget: " + n + " x " + budgetRupees);
         }
         int[] best = new int[budgetRupees + 1];        // one row of values, as in knapsackOneRow

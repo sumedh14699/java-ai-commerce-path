@@ -43,6 +43,9 @@ class BudgetPickerTest {
             lots.add(new Item("SKU-" + i, 100 + i, 1));
         }
         assertThatIllegalArgumentException().isThrownBy(() -> BudgetPicker.best(lots, 50_000));   // 201 x 50,001 cells
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> BudgetPicker.best(List.of(new Item("A", 10, 1)), Integer.MAX_VALUE));   // budget + 1 overflows an int
+        assertThatIllegalArgumentException().isThrownBy(() -> BudgetPicker.best(List.of(), 2_000_000_000));   // the one row alone is too big
     }
 
     @Test
