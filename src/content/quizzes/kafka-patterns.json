@@ -45,15 +45,15 @@
       "explanation": "The failure happens before there is a record to give the error handler, so the consumer never moves past it. Wrapping the deserializer in an ErrorHandlingDeserializer turns it into a failed record that can be dead-lettered with its original bytes."
     },
     {
-      "question": "Points for each order must be added and then, on cancellation, removed, in the order the events happened. A failure should be retried for up to an hour. Which design fits?",
+      "question": "The loyalty service adds points on OrderPlaced and removes them on OrderCancelled, using this lesson's error handler: short retries, then the dead-letter topic. OrderPlaced for ord-7 fails every retry. Both events have key ord-7. What happens next?",
       "options": [
-        "@RetryableTopic with retry topics spread over an hour",
-        "Short in-place retries, then the dead-letter topic, with an alert and a replay process",
-        "DefaultErrorHandler with a FixedBackOff of one hour",
-        "Auto-commit, so a failing event is skipped quickly"
+        "OrderCancelled waits in the partition until the dead letter is replayed",
+        "OrderCancelled is processed before OrderPlaced is replayed, so the handler must cope with a cancellation for points it never added",
+        "Spring Kafka moves OrderCancelled to the dead-letter topic too, to keep the order's events together",
+        "The replayed OrderPlaced is processed first, because it has the lower offset"
       ],
       "answer": 1,
-      "explanation": "Retry topics give up ordering for the topic. An hour of in-place back-off stalls the partition and can outlast max.poll.interval.ms. Short blocking retries keep order for brief outages, and the dead-letter topic plus a replay handles the rest. Skipping loses events."
+      "explanation": "After an event is dead-lettered, the consumer moves on to the next event in the partition, which here is the cancellation. Retries keep order only while they run. Either the handler copes with events out of order, or the consumer stops instead of skipping, for example with CommonContainerStoppingErrorHandler."
     }
   ]
 }

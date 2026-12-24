@@ -45,11 +45,11 @@ class OrderEventPublisherTest {
             }
         });
         TestKafka.until(Duration.ofSeconds(5), Thread::onSpinWait, () -> producer.history().size() == 1);
-        producer.errorNext(new TimeoutException("Expiring 1 record(s): 120000 ms has passed since batch creation"));
+        producer.errorNext(new TimeoutException("not acknowledged within delivery.timeout.ms"));
 
         assertThatThrownBy(call::join).rootCause()
                 .isInstanceOf(TimeoutException.class)
-                .hasMessageContaining("120000 ms");
+                .hasMessageContaining("delivery.timeout.ms");
     }
     // endregion failure-test
 

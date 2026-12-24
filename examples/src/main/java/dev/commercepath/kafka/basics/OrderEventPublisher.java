@@ -2,8 +2,6 @@ package dev.commercepath.kafka.basics;
 
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -40,11 +38,12 @@ public final class OrderEventPublisher implements AutoCloseable {
     // region send
     /**
      * Sends one event and waits for the broker to acknowledge it. send() on its own only queues the record; a
-     * failure arrives later, through the returned future, and is lost if nobody looks at it.
+     * failure arrives later, through the returned future, and is lost if nobody looks at it. The wait needs no
+     * timeout of its own: delivery.timeout.ms already bounds it, and a shorter one would give up on a record
+     * the producer is still trying to deliver.
      */
-    public RecordMetadata publish(String orderId, String event)
-            throws InterruptedException, ExecutionException, TimeoutException {
-        return producer.send(new ProducerRecord<>(topic, orderId, event)).get(30, TimeUnit.SECONDS);
+    public RecordMetadata publish(String orderId, String event) throws InterruptedException, ExecutionException {
+        return producer.send(new ProducerRecord<>(topic, orderId, event)).get();
     }
     // endregion send
 

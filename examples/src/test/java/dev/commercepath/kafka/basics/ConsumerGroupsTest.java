@@ -51,11 +51,21 @@ class ConsumerGroupsTest {
                     () -> sameGeneration(billingConsumers) && assignedOnce(billingConsumers, 2));
 
             assertThat(billingConsumers).filteredOn(consumer -> consumer.assignment().isEmpty()).hasSize(1);   // idle
+
+            publish(topic, "ord-1", "ord-2", "ord-3", "ord-4", "ord-5", "ord-6");
+            List<String> billed = new ArrayList<>();
+            TestKafka.until(Duration.ofSeconds(30),
+                    () -> billingConsumers.forEach(consumer -> consumer.poll(Duration.ofMillis(100)).forEach(r -> billed.add(r.key()))),
+                    () -> billed.size() == 6);
+            billingConsumers.forEach(KafkaConsumer::commitSync);
+
+            assertThat(billed).containsExactlyInAnyOrder("ord-1", "ord-2", "ord-3", "ord-4", "ord-5", "ord-6");
+            assertThat(billingConsumers).filteredOn(consumer -> consumer.assignment().isEmpty()).hasSize(1);   // still idle
+            assertThat(TestKafka.committed(billing).values().stream().mapToLong(Long::longValue).sum()).isEqualTo(6);
         } finally {
             billingConsumers.forEach(KafkaConsumer::close);
         }
 
-        publish(topic, "ord-1", "ord-2", "ord-3", "ord-4", "ord-5", "ord-6");
         try (KafkaConsumer<String, String> email = TestKafka.consumer(TestKafka.newGroup())) {
             email.subscribe(List.of(topic));
             assertThat(TestKafka.read(email, 6)).extracting(ConsumerRecord::key)

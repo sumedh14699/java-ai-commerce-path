@@ -66,7 +66,7 @@ The flow in this lesson's examples:
 | Step | Where | In one transaction with |
 |---|---|---|
 | Order saved, `OrderPlaced` event written to `outbox` | Order service, PostgreSQL | Each other |
-| Unpublished rows sent with key = order id, header `event-id` | Relay | Marking the rows published |
+| Unpublished rows sent with key = order id, header `event-id` | Relay | Nothing: it sends, then marks, so a crash in between sends again |
 | Event id recorded, points added | Loyalty service, PostgreSQL | Each other |
 | Failed event retried, then sent to `<topic>-dlt` | Spring Kafka error handler | Nothing; it is a new send |
 
@@ -94,8 +94,9 @@ consumer recognise a repeat.
 <JavaExample file="kafka/patterns/OutboxRelay.java" region="relay" />
 
 The relay waits for each acknowledgement before marking the row, and stops at the first failure, so a later event of
-the same order cannot overtake an earlier one. It also reads every row that is still unpublished, not "rows after the
-last id I saw", for a reason the tests show below.
+the same order cannot overtake an earlier one. The marks commit together at the end of the batch, so if the relay
+crashes part-way through, the rows it had already sent in that batch are sent again. It also reads every row that is
+still unpublished, not "rows after the last id I saw", for a reason the tests show below.
 
 <JavaExample file="kafka/patterns/OutboxRelayTest.java" region="relay-test" test />
 
@@ -145,7 +146,8 @@ the exception. The next event in the partition, `ord-2`, is processed after that
 <JavaExample file="kafka/patterns/KafkaErrorHandlingTest.java" region="not-retryable-test" test />
 
 A negative total will be negative on every attempt. `addNotRetryableExceptions` sends such failures to the
-dead-letter topic on the first attempt, which saves two seconds of pointless retries for the partition.
+dead-letter topic on the first attempt, which saves two seconds of pointless retries, during which the consumer
+thread reads nothing else.
 
 ### Poison pills
 
@@ -188,15 +190,17 @@ without any error.
 Both deliveries check before either has committed, so both see nothing and both award points. Only a unique key in
 the database closes that gap.
 
-### The default error handler drops events after ten tries
+### The default error handler skips events after ten tries
 
 <JavaExample file="kafka/patterns/KafkaRetryPitfallsTest.java" region="defaults" test />
 
 With no recoverer configured, Spring Kafka's `DefaultErrorHandler` tries a failing event ten times with no delay,
 logs it and commits past it. In the CI run the only trace was one ERROR line:
 `Backoff FixedBackOffExecution[interval=0, currentAttempts=10, maxAttempts=9] exhausted for order-events-…-0@0`. A
-database that was down for a second has cost a customer their points, and the event is not in any topic you could
-replay. Configure a recoverer, such as the dead-letter publisher, and a back-off that outlasts a short outage.
+database that was down for a second has cost a customer their points. The event is still in the topic until
+retention removes it, but the group has moved past it, and nothing except that log line says it was skipped. Getting
+it processed means finding it from the log and publishing it again by hand. Configure a recoverer, such as the
+dead-letter publisher, and a back-off that outlasts a short outage.
 
 ### A poison pill without the safety deserializer
 
@@ -205,22 +209,33 @@ replay. Configure a recoverer, such as the dead-letter publisher, and a back-off
 Here the JSON failure happens inside `poll()`, before Spring Kafka has a record to hand to anyone. The consumer cannot
 move past it, so it fails on the same offset again and again, and the good event behind it waits forever. In one CI
 run the container logged `Consumer exception` 18 times in 25 milliseconds before the test stopped it, with Spring
-Kafka's own advice in the stack trace: "This error handler cannot process 'SerializationException's directly; please consider configuring
-an 'ErrorHandlingDeserializer' in the value and/or key deserializer". In production that is a stuck partition, a
+Kafka's own advice in the stack trace: "This error handler cannot process 'SerializationException's directly;
+please consider configuring an 'ErrorHandlingDeserializer' in the value and/or key deserializer". In production that is a stuck partition, a
 growing lag and a flood of logs.
 
-### Retries hold up the partition
+### Retries hold up the consumer thread
 
-The `DefaultErrorHandler` retries in place: by default the consumer thread sleeps through the back-off, and every
-event behind the failing one in that partition waits. With a back-off of minutes, the thread can sleep longer than
-`max.poll.interval.ms` and lose its partitions; the Spring Kafka docs offer a `ContainerPausingBackOffHandler` for
-long delays. Keep in-place retries short, for brief outages.
+The `DefaultErrorHandler` retries in place: by default it suspends the consumer thread through the back-off. That
+thread reads nothing else meanwhile, so every partition it owns waits, not just the failing one. With the container
+factory's default concurrency of 1, that is every partition of the topic. With a back-off of minutes, the thread can
+sleep longer than `max.poll.interval.ms` and lose its partitions; the Spring Kafka docs offer a
+`ContainerPausingBackOffHandler` for long delays. Keep in-place retries short, for brief outages.
 
 `@RetryableTopic` does it differently: it sends a failed event to a retry topic, to be tried again after a delay, and
 the main partition carries on. The cost is order. The docs say it plainly: "By using this strategy you lose Kafka's
 ordering guarantees for that topic." They also say it does not work with batch listeners or container transactions.
 Use it where events are independent, such as sending emails, and not where an order's events must apply in
 sequence.
+
+### A dead letter breaks the order of its key
+
+Once an event goes to the dead-letter topic, the consumer carries on with the next event in the partition, which
+may be a later event for the same order. If `OrderPlaced` is dead-lettered and `OrderCancelled` follows, the
+cancellation is processed first, and the replayed `OrderPlaced` arrives after it. So either the handler copes with
+events out of order, for example by recording a cancellation for an order it has not seen and applying it when the
+placement arrives, or the consumer stops instead of skipping. Spring Kafka has a
+`CommonContainerStoppingErrorHandler` for that; the price is that one bad event halts the whole topic until someone
+acts.
 
 ### Smaller traps
 
@@ -230,11 +245,15 @@ sequence.
 - **An outbox that only grows.** Published rows are not needed after a while. Delete them on a schedule, in small
   batches.
 - **A transaction held open by the relay.** This relay keeps its transaction, and the advisory lock, open while it
-  waits for Kafka. Keep the batch small, so a slow broker does not hold the transaction for long.
+  waits for Kafka, and one send can take up to `delivery.timeout.ms`, 2 minutes by default. Keep the batch small, or
+  give the relay's producer a shorter `delivery.timeout.ms`; the producer docs say it should be at least
+  `request.timeout.ms` plus `linger.ms`.
 - **Two events of one order committing out of id order.** The relay publishes in id order, which is insert order,
-  not commit order. For one order this is only safe if the second change cannot commit before the first, for example
-  because both update the order's row and so wait for each other's lock (see <LessonLink id="data-transactions" />).
-  This is reasoning, not something this lesson's tests check.
+  not commit order. For one order this is only safe if the second change cannot insert its outbox row until the
+  first has committed. One way is for every change to lock the order's row first, for example by updating it, and
+  only then insert into the outbox (see <LessonLink id="data-transactions" />). If the outbox insert comes before
+  the lock, the ids can still end up in the wrong order. This is reasoning, not something this lesson's tests
+  check.
 
 ## Interview questions
 
@@ -274,11 +293,13 @@ record that can be dead-lettered with its original bytes.
 <details class="qa">
 <summary>Blocking or non-blocking retries: how do you choose?</summary>
 
-Blocking retries keep the event in place, so order within the partition is kept, but every event behind it waits, so
-I keep them short, for outages of a few seconds. Non-blocking retries, such as Spring Kafka's `@RetryableTopic`,
-move the event to a retry topic and let the partition continue, which suits long delays but gives up ordering. So for
-an order's state changes I use short blocking retries and then a dead-letter topic; for independent events such as
-emails I can use retry topics.
+Blocking retries keep the event in place, so order is kept while they run, but the consumer thread waits, and so
+does every partition it reads; I keep them short, for outages of a few seconds. Non-blocking retries, such as Spring
+Kafka's `@RetryableTopic`, move the event to a retry topic and let the partition continue, which suits long delays
+but gives up ordering. Even with blocking retries, once an event goes to the dead-letter topic its later events are
+processed before it is replayed. So for an order's state changes I use short blocking retries, then a dead-letter
+topic, and a handler that copes with a missing earlier event; if that is not possible, I stop the consumer instead
+of skipping. For independent events such as emails I can use retry topics.
 
 </details>
 

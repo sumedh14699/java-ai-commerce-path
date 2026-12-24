@@ -39,7 +39,7 @@ import Sources from '../../../components/Sources.astro';
 When an order is placed, payments, email, loyalty points and search all need to know. Kafka lets the order service
 write the event once and lets each of those services read it at its own pace. Interviewers ask about ordering,
 partitions, consumer groups and delivery guarantees, and the honest answers depend on settings that most code never
-writes down. This lesson tests each claim on a real Kafka 4.4 broker.
+writes down. This lesson checks the main behaviours with tests, most of them on a real Kafka 4.4 broker.
 
 ## Core idea
 
@@ -99,7 +99,9 @@ once. Both are already the defaults in Kafka 4.4; writing them down stops someon
 `send()` only puts the record in a buffer and returns a future. If the broker never acknowledges it, the error
 arrives through that future, up to `delivery.timeout.ms` later. Code that never looks at the future never learns
 that the event was lost. Waiting for each send, as here, is the simplest correct choice; a service that sends many
-events can pass a callback to `send()` instead and handle the failure there.
+events can pass a callback to `send()` instead and handle the failure there. The wait has no timeout of its own,
+because `delivery.timeout.ms` already bounds it; a shorter one would give up while the producer might still deliver
+the record, and a retry would then send it twice.
 
 <JavaExample file="kafka/basics/OrderEventPublisherTest.java" region="failure-test" test />
 
@@ -113,7 +115,7 @@ against the partition the broker reports.
 <JavaExample file="kafka/basics/PartitionsTest.java" region="order-test" test />
 
 Five orders, three events each, sent interleaved to a topic with three partitions. Read back in one stream, the
-events of different orders are mixed, but each order's events arrive as `PLACED`, `PAID`, `SHIPPED`.
+events of different orders can be mixed in any way, but each order's events arrive as `PLACED`, `PAID`, `SHIPPED`.
 
 ### Reading, then committing
 
@@ -137,8 +139,9 @@ delivery, and it is why the consumer in <LessonLink id="kafka-patterns" /> ignor
 
 <JavaExample file="kafka/basics/ConsumerGroupsTest.java" region="group-test" test />
 
-The billing group has three consumers and the topic has two partitions, so one consumer gets nothing. More consumers
-than partitions add no speed. The email group, reading the same topic, receives all six events.
+The billing group has three consumers and the topic has two partitions, so one consumer gets no partition and reads
+nothing, while the other two read all six events between them. More consumers than partitions add no speed. The
+email group, reading the same topic afterwards, receives all six events again.
 
 ## What goes wrong
 
@@ -147,8 +150,9 @@ than partitions add no speed. The email group, reading the same topic, receives 
 <JavaExample file="kafka/basics/PartitionsTest.java" region="more-partitions-test" test />
 
 After the topic grows from two partitions to four, some orders' later events go to a different partition from their
-earlier ones. A consumer can now read `PAID` before `PLACED` for those orders. Plan the partition count up front, or
-add partitions only when nothing for the existing keys is in flight. The consumer docs add a second risk: with
+earlier ones. A consumer can now read `PAID` before `PLACED` for those orders. Plan the partition count up front. If you
+must add partitions, expect events of active keys to arrive out of order around the change, and make the consumer
+cope with it. The consumer docs add a second risk: with
 `auto.offset.reset=latest`, a consumer may discover a new partition after producers have written to it, and skip
 those events.
 

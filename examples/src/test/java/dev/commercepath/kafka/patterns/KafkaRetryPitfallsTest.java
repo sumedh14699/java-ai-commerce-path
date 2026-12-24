@@ -73,7 +73,7 @@ class KafkaRetryPitfallsTest {
         } finally {
             context.close();
         }
-        assertThat(ledger.attemptsFor("ord-1")).isEqualTo(10);   // then an ERROR log line, and ord-1 is gone
+        assertThat(ledger.attemptsFor("ord-1")).isEqualTo(10);   // then one ERROR log line; the group has moved on
     }
     // endregion defaults
 

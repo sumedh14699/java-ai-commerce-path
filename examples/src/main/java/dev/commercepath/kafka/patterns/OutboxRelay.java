@@ -4,8 +4,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -13,8 +11,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Copies unpublished outbox rows to Kafka, oldest first, and marks each one published after the broker has
- * acknowledged it. Run it on a schedule. If it dies between the send and the mark, the row is sent again on the
- * next run: consumers must treat a repeated event id as a duplicate.
+ * acknowledged it. Run it on a schedule. The marks commit together when the batch ends, so if the relay dies
+ * part-way through, every row it already sent in that batch is sent again on the next run: consumers must treat
+ * a repeated event id as a duplicate.
  */
 public final class OutboxRelay {
 
@@ -67,9 +66,9 @@ public final class OutboxRelay {
         ProducerRecord<String, String> record = new ProducerRecord<>(topic, row.orderId(), row.payload());
         record.headers().add(EVENT_ID_HEADER, row.eventId().toString().getBytes(StandardCharsets.UTF_8));
         try {
-            producer.send(record).get(30, TimeUnit.SECONDS);
+            producer.send(record).get();   // bounded by the producer's delivery.timeout.ms
             return true;
-        } catch (ExecutionException | TimeoutException e) {
+        } catch (ExecutionException e) {
             return false;   // left unpublished; the next run tries again
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
