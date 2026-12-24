@@ -299,10 +299,10 @@ export const dp1d: Algorithm<Dp1dInput, unknown> = {
     { name: 'coins', label: 'Coin or pack sizes (comma separated)', kind: 'text', help: 'Up to 4 numbers from 1 to 20.', showWhen: { field: 'mode', values: ['coins'] } },
     { name: 'amount', label: 'Amount to make', kind: 'number', help: 'From 0 to 25.', showWhen: { field: 'mode', values: ['coins'] } },
   ],
-  defaults: { mode: 'stairs', steps: '6', items: '2, 7, 9, 3, 1', coins: '1, 5, 6', amount: '11' },
+  defaults: { mode: 'stairs', steps: '6', items: '6, 9, 7, 2, 1, 8', coins: '1, 5, 6', amount: '11' },
   presets: [
     { label: 'Stairs: 6 steps', values: { mode: 'stairs', steps: '6' } },
-    { label: 'No two neighbours', values: { mode: 'robber', items: '2, 7, 9, 3, 1' } },
+    { label: 'No two neighbours', values: { mode: 'robber', items: '6, 9, 7, 2, 1, 8' } },
     { label: 'Coins 1, 5, 6 for 11', values: { mode: 'coins', coins: '1, 5, 6', amount: '11' } },
     { label: 'Packs of 6 and 10 for 22', values: { mode: 'coins', coins: '6, 10', amount: '22' } },
     { label: 'Impossible amount', values: { mode: 'coins', coins: '4, 6', amount: '9' } },

@@ -17,8 +17,8 @@ class HashingTest {
 
         @Test
         void findsThePair() {
-            assertThat(Hashing.twoSum(new int[] {2, 7, 11, 15}, 9)).contains(new Pair(0, 1));
-            assertThat(Hashing.twoSum(new int[] {3, 2, 4}, 6)).contains(new Pair(1, 2));
+            assertThat(Hashing.twoSum(new int[] {4, 12, 9, 6, 13}, 15)).contains(new Pair(2, 3));
+            assertThat(Hashing.twoSum(new int[] {5, 2, 8}, 10)).contains(new Pair(1, 2));   // 5 must not pair with itself
         }
 
         @Test
@@ -29,7 +29,7 @@ class HashingTest {
 
         @Test
         void handlesDuplicates() {
-            assertThat(Hashing.twoSum(new int[] {3, 3}, 6)).contains(new Pair(0, 1));
+            assertThat(Hashing.twoSum(new int[] {5, 5}, 10)).contains(new Pair(0, 1));
             assertThat(Hashing.twoSum(new int[] {1, 1, 1}, 3)).isEmpty();
         }
 

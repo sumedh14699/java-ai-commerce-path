@@ -282,7 +282,7 @@ export default function Visualizer({ algorithm, initial }: Props) {
                       {code.map((line, i) => (
                         <li key={i} aria-current={step.line === i ? 'step' : undefined} class={step.line === i ? 'is-current' : ''}>
                           <span class="viz__code-marker" aria-hidden="true">
-                            {step.line === i ? '▶' : ''}
+                            {step.line === i ? '\u25B6\uFE0E' : ''}
                           </span>
                           <code>{line}</code>
                         </li>

@@ -45,8 +45,8 @@ describe('longest run without a repeat', () => {
   const cases: Array<[string, number]> = [
     ['', 0],
     ['a', 1],
-    ['abcabcbb', 3],
-    ['pwwkew', 3],
+    ['shopshoes', 5],
+    ['teeth', 3],
     ['dvdf', 3],
     ['aaaa', 1],
     ['abba', 2],

@@ -51,8 +51,8 @@ class StacksTest {
 
         @Test
         void answersEachDay() {
-            assertThat(Stacks.daysUntilHigher(new int[] {73, 74, 75, 71, 69, 72, 76, 73}))
-                    .containsExactly(1, 1, 4, 2, 1, 1, 0, 0);
+            assertThat(Stacks.daysUntilHigher(new int[] {120, 115, 118, 130, 125, 110, 140, 135}))
+                    .containsExactly(3, 1, 1, 3, 2, 1, 0, 0);
         }
 
         @Test

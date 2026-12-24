@@ -35,7 +35,7 @@ class LinearDpTest {
 
     @Test
     void picksTheBestItemsWithNoTwoNeighbours() {
-        assertThat(LinearDp.bestWithoutNeighbours(new int[] {2, 7, 9, 3, 1})).isEqualTo(12);   // 2 + 9 + 1
+        assertThat(LinearDp.bestWithoutNeighbours(new int[] {6, 9, 7, 2, 1, 8})).isEqualTo(21);   // 6 + 7 + 8; taking the largest first gives 19
         assertThat(LinearDp.bestWithoutNeighbours(new int[] {})).isZero();
         assertThat(LinearDp.bestWithoutNeighbours(new int[] {5})).isEqualTo(5);
         assertThat(LinearDp.bestWithoutNeighbours(new int[] {4, 4, 4, 4})).isEqualTo(8);
@@ -67,7 +67,7 @@ class LinearDpTest {
 
     @Test
     void measuresTheLongestIncreasingSubsequenceBothWays() {
-        assertThat(LinearDp.longestIncreasing(new int[] {10, 9, 2, 5, 3, 7, 101, 18})).isEqualTo(4);   // 2 3 7 18
+        assertThat(LinearDp.longestIncreasing(new int[] {6, 2, 8, 3, 7, 4, 9, 1})).isEqualTo(4);       // 2 3 4 9
         assertThat(LinearDp.longestIncreasing(new int[] {3, 1, 4, 1, 5})).isEqualTo(3);              // 3 4 5, the lesson's example
         assertThat(LinearDp.longestIncreasing(new int[] {})).isZero();
         assertThat(LinearDp.longestIncreasing(new int[] {7, 7, 7})).isOne();                          // strictly

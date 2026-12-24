@@ -21,8 +21,8 @@ describe('stairs', () => {
 
 describe('no two neighbours', () => {
   it('finds the best total and the items behind it', () => {
-    const trace = traceRobber([2, 7, 9, 3, 1]);
-    expect(trace.result).toEqual({ best: 12, taken: [0, 2, 4] });
+    const trace = traceRobber([6, 9, 7, 2, 1, 8]);
+    expect(trace.result).toEqual({ best: 21, taken: [0, 2, 5] });
     expectWellFormed(trace, code('robber'));
     expect(traceRobber([]).result).toEqual({ best: 0, taken: [] });
     expect(traceRobber([5]).result).toEqual({ best: 5, taken: [0] });
