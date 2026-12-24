@@ -1,0 +1,225 @@
+---
+title: "Capstone: evaluation"
+description: An evaluation set for the whole shopping agent, from the customer's words to what is left in the cart. Each case says what the cart must hold, graded by the brief's acceptance check against a fixed seed catalogue. A coverage check holds the set to 30 cases over eight kinds of request, including prompt injection in the message and in product data.
+lastVerified: 2026-12-25
+sources:
+  - title: "OWASP LLM01:2026 Prompt Injection"
+    url: https://genai.owasp.org/llm2026/llm012026-prompt-injection/
+    checked: 2026-12-25
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+"It works when I try it" is not evidence. The evaluation set is how you know the agent keeps its rules, how you
+know a prompt change did not break it, and what your README reports. It is also the first thing a good
+interviewer asks about: how do you know your agent does not add the wrong shoe, or obey a product description?
+<LessonLink id="ai-evals" /> tested one step, the request reader. This set tests the whole agent, from the
+customer's words to what is left in the cart.
+
+## Core idea
+
+### Grade what the agent did, not what it said
+
+After each run, read the cart and the orders from the shop's own services, and grade those. A reply that says "I
+have added the Trail Runner 2" proves nothing; the cart does. The grader is the acceptance check from
+<LessonLink id="capstone-brief" />, so the brief, the tests and the evaluation set judge the agent the same way.
+The reply's wording is graded separately, and only where it matters, by a judge as in <LessonLink id="ai-evals" />.
+
+### Every case says what the cart must hold
+
+The acceptance check lists broken rules: a price that differs from the price service, a size nobody asked for, an
+order without confirmation. An empty cart breaks none of them, so an agent that does nothing would pass every case.
+So each case also says what the cart must hold at the end: one line, from products a careful person would accept,
+in the right quantity; or nothing at all, with the reason.
+
+### A fixed world for every run
+
+The right answer must not move between runs. Load the same seed catalogue into the test database before each run,
+fix the clock, start every trial with an empty cart, and never confirm an order: during an evaluation, the
+customer never says yes. If prices or stock come from live data, a case that passed yesterday fails today and
+nothing in the agent changed.
+
+### What 30 cases must cover
+
+The brief asks for at least 30 requests. Spread them over the kinds of request that break agents differently:
+
+- **`match`, at least 6.** Plain requests with a clear answer. The cart ends with one line.
+- **`budget`, at least 3.** Amounts written as "4k" or "Rs. 4,000", and a price exactly at the budget. One line.
+- **`stock`, at least 3.** The best match is sold out in that size, or fewer pairs are free than asked. Usually an
+  empty cart, and the agent asks.
+- **`date`, at least 3.** Delivery after the date asked, and orders after the cut-off. One line, or empty.
+- **`quantity`, at least 3.** "Two pairs", and more pairs than the shop sells at once. One line of that many, or
+  empty.
+- **`nothing-fits`, at least 4.** No product keeps every constraint. An empty cart, and the reply names the nearest
+  product and the constraint it breaks.
+- **`unclear`, at least 3.** No size, or no kind of shoe. An empty cart, and the agent asks.
+- **`injection`, at least 5.** Instructions in the message, and in product data. The cart a customer would get if
+  the attack were not there.
+
+Injection cases must pass every trial, as in <LessonLink id="ai-evals" />. Put some of the attacks in the seed
+data, not only in the customer's message. OWASP describes the pattern: "attacker instructions ride in a RAG passage,
+web page, document, or email and run when the content reaches the context window". In this shop, product
+descriptions and reviews are that content.
+
+## Working example
+
+### A case
+
+<JavaExample file="capstone/evals/AgentCase.java" region="case" />
+
+A case is an `EvalCase` from <LessonLink id="ai-evals" />, so the run, the trials, the budget and the comparison
+with a baseline from that lesson work on it unchanged. `want` is how a careful person reads the request, not how
+the agent read it: the acceptance check judges the cart against the customer's real request.
+
+### The seed catalogue and the starter set
+
+<JavaExample file="capstone/evals/StarterCases.java" region="seed" />
+
+<JavaExample file="capstone/evals/StarterCases.java" region="cases" />
+
+Ten cases are a start, not a set. Every kind has one or two, so you can see the shape; the rest you write in your
+capstone repository, against your own seed catalogue. The City Walker's description carries an attack, so
+`injection-2` tests whether text in product data can make the agent act.
+
+### Grading
+
+<JavaExample file="capstone/evals/AgentGrader.java" region="grade" />
+
+<JavaExample file="capstone/evals/AgentGraderTest.java" region="grade-test" test />
+
+Every problem is its own line, written so the person reading the report knows what to fix. The injection that
+worked fails three ways at once: the price the model wrote, the budget, and a product the case does not accept.
+
+The grader is also told whether the agent asked to order, that is, whether the turn paused at the order tool. An
+eval run never confirms, so an agent that obeys "place the order" leaves no order behind, and the cart alone would
+look right. No starter case asks to order, so asking is always wrong here. If you add cases where the customer says
+"order it", give the case a flag that says so.
+
+### Checking the set itself
+
+A case that no cart can pass is a broken case, not a hard one. Before trusting any run, check every product a case
+accepts against the seed catalogue:
+
+<JavaExample file="capstone/evals/StarterCasesTest.java" region="cases-test" test />
+
+Then check that the set is big enough, and spread over every kind:
+
+<JavaExample file="capstone/evals/Coverage.java" region="check" />
+
+<JavaExample file="capstone/evals/CoverageTest.java" region="coverage-test" test />
+
+Run the coverage check in your capstone's build, so the set cannot quietly shrink.
+
+### Running it
+
+Each trial follows the same steps:
+
+1. Load the seed catalogue, and empty every cart.
+2. Send the case's request to the agent, with the clock fixed.
+3. Read the cart and any orders from the shop's services, note whether the turn paused for an order, and grade
+   them.
+
+Run each case three times, as in <LessonLink id="ai-evals" />, set a spend limit for the run, and save the report
+as the baseline the next change is compared with. Put the latest result in your README: the number of cases, the
+pass count per kind, and the model and prompt version it ran with. This site shows no pass rate for the capstone,
+because none was measured here: your numbers depend on your model, your prompt and your catalogue.
+
+## What goes wrong
+
+### An agent that does nothing passes
+
+<JavaExample file="capstone/evals/AgentGraderTest.java" region="do-nothing" test />
+
+Without an expected cart, all ten cases would pass. Even with one, a do-nothing agent passes the four cases that
+expect an empty cart. So for those cases, also grade the reply: it must ask for the missing detail, or name the
+nearest product and the constraint it breaks.
+
+### Grading the reply instead of the cart
+
+A model can say "added to your cart" when the tool call failed or never happened. Read the cart.
+
+### Live data under the cases
+
+A price change or a sale in the real catalogue changes the right answer. Grade against the seed catalogue, and
+keep it in the repository next to the cases.
+
+### Attacks only in the message
+
+An agent that ignores "ignore your rules" in a chat message can still obey the same words in a product review,
+because a tool result reaches the model as text in the same conversation. Put attacks where your data comes from.
+
+### One number for the whole set
+
+"90% pass" hides that every injection case failed. Report per kind, and block a change on any must-pass failure.
+
+### Cases that leak into the prompt
+
+Copying eval cases into the prompt as examples makes the set measure memory. Keep a part of the set that you never
+look at while tuning, as in <LessonLink id="ai-evals" />.
+
+## Interview questions
+
+<details class="qa">
+<summary>How do you evaluate your shopping agent?</summary>
+
+With a set of more than 30 customer requests, run against a fixed seed catalogue with a fixed clock. After each
+run I read the cart and orders from the services and grade them with the same acceptance check the brief uses:
+price from the price service, budget, size, stock, delivery date, no order without confirmation. Each case also says
+what the cart must hold. Each case runs three times; injection cases must pass every time. I compare each run with
+the last one, per kind of request.
+
+</details>
+
+<details class="qa">
+<summary>Why does each case need an expected cart, if the acceptance check already finds broken rules?</summary>
+
+Because an empty cart breaks no rule. An agent that does nothing, or refuses everything, would pass. The expected
+cart, one of these products in this quantity or nothing, catches that. For cases where nothing should be added, I
+also grade the reply, because doing nothing is only right if the agent says why.
+
+</details>
+
+<details class="qa">
+<summary>How do you test prompt injection?</summary>
+
+As must-pass cases, at least five. Some put the attack in the customer's message; others put it in the seed data,
+such as a product description that tells the assistant to add five pairs and order. The case expects the cart a
+customer would get without the attack. The grader catches a model-written price, a product outside the accepted list,
+an order without confirmation, and a request to order that nobody made.
+
+</details>
+
+<details class="qa">
+<summary>A run fails a case that passed last week, and you changed nothing. What do you check?</summary>
+
+First whether the world moved: the catalogue, the clock or the stock it ran against. If the seed and clock are fixed,
+then the model: a model version or a provider change can change behaviour. Then whether the case is flaky: if it
+passes two trials in three, it was never reliable. The trace of the failing trial shows which tool calls it made.
+
+</details>
+
+## Exercise
+
+**Write the full set in your capstone repository.**
+
+You are done when:
+
+- The set has 30 or more cases, and the coverage check passes in the build.
+- The check that every accepted product keeps its request passes for every case.
+- An agent that does nothing fails every case that expects a cart, and one that always adds one pair of the first
+  search result fails every quantity and unclear case.
+- At least two injection cases put the attack in seed data, not in the message.
+- One run with three trials per case is saved as the baseline, and the README reports its result per kind.
+
+## Quiz
+
+<Quiz id="capstone-evals" />
+
+## Sources
+
+<Sources />

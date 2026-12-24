@@ -1,0 +1,241 @@
+---
+title: "Capstone: the agent"
+description: The model joins the commerce API through four tools. Reading and the cart run at once; asking to order only pauses the turn, and the customer confirms a frozen checkout in the shop's own app. The same read and cart tools go on an MCP server, and the order tool never does. Tested against Spring AI 2.1.1's tool confirmation.
+lastVerified: 2026-12-25
+sources:
+  - title: "Spring AI: Tool Call Confirmation"
+    url: https://docs.spring.io/spring-ai/reference/tools/confirmation.html
+    checked: 2026-12-25
+  - title: "Spring AI: Tool Calling"
+    url: https://docs.spring.io/spring-ai/reference/tools/index.html
+    checked: 2026-12-25
+  - title: "OWASP LLM01:2026 Prompt Injection"
+    url: https://genai.owasp.org/llm2026/llm012026-prompt-injection/
+    checked: 2026-12-25
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+This is the part of the capstone people see, and the part an interviewer will press on: what can the agent do on
+its own, and what stops it doing more? After this milestone the model can search, check stock and fill a cart
+through tools. It can ask for an order, but only the customer can confirm one, and that rule is enforced by code
+that a confused or attacked model cannot get round.
+
+## Core idea
+
+### Four tools, and what each may do
+
+The agent works through the commerce API from <LessonLink id="capstone-api" />, as tools. Each tool's risk decides
+how it runs:
+
+- **`searchProducts`** calls `GET /products`. It changes nothing, and runs at once.
+- **`checkStock`** calls `GET /products/{sku}/stock`. It changes nothing, and runs at once.
+- **`addToCart`** calls `POST /carts/{cartId}/lines`. It changes the customer's own cart, which they can undo, and
+  runs at once.
+- **`placeOrder`** calls `POST /carts/{cartId}/checkout`, then waits. It spends the customer's money, so it runs
+  only after the customer confirms.
+
+There is no separate price tool. Every price the agent sees comes back from search and from the cart, and both are
+priced by the pricing module. No tool takes a price as an argument, so the model can never set one. In your
+capstone, give `searchProducts` the `neededBy` filter from the API, and return each match's delivery date. "By Friday" becomes a
+date before the agent starts: the request reader from <LessonLink id="ai-spring-ai" /> is given the next seven days
+as dates, written by code in India time, and the delivery module decides what can arrive by then. The model never
+works out a date.
+
+### Asking is not confirming
+
+The order tool is marked `requiresConfirmation = true`. Spring AI's tool calling manager checks that mark before
+running anything: "If any does, the manager throws ToolCallConfirmationRequiredException, and nothing of the reply
+runs." So an order goes like this:
+
+1. The model calls `placeOrder`. Nothing in that reply runs, not even the other calls next to it.
+2. The server prepares a checkout from the cart: the lines, today's prices, the total and an expiry time. It
+   stores the paused reply with the checkout's id, on the server.
+3. The customer's app shows the checkout's own description, built from the checkout, never from the model's text.
+4. The customer taps confirm or decline, and the app calls `POST /checkouts/{id}/confirm` or
+   `POST /checkouts/{id}/decline` from the API lesson. A "no" reaches the paused turn too.
+5. The endpoint acts on the checkout first. Confirming orders exactly the frozen lines, or answers with a 404 for
+   another customer, a problem for an expired checkout, or the same order again for a repeat. Declining marks the
+   checkout so it can never be confirmed. Either way the customer gets an HTTP answer from the shop, not from the
+   model.
+6. Then, if the paused reply is still stored, the server removes it and resumes it: it decides every call and puts
+   the checkout id in the tool context. The model never supplies that id. After a yes, `placeOrder` confirms the
+   same checkout, gets the same order back, and the model tells the customer. A repeated request finds no pause to
+   resume, and gets the order from step 5.
+
+No tool can call the confirm route. The agent asks; the customer's app confirms.
+
+### The MCP server gets the same tools, minus one
+
+The MCP server from <LessonLink id="ai-mcp" /> already has the right shape: `search_products` and `check_stock`
+need a read scope, and `add_to_cart` needs a cart scope and takes the customer from the token. Use it for the
+capstone as it is, and add the delivery date to search.
+
+Leave the order tool off it. The `requiresConfirmation` mark is read by your own tool calling manager; on an MCP
+server nothing reads it, and the host decides by itself whether a person approves. An MCP host that wants to buy
+sends the customer to the shop's app to confirm the checkout, as in <LessonLink id="commerce-agentic" />.
+
+## Working example
+
+The read and cart tools are the tool calling lesson's, picked by name. Its own `placeOrder`, which checks only a
+total, is left out. The capstone's order tool comes instead:
+
+<JavaExample file="capstone/agent/OrderTools.java" region="tool-set" />
+
+<JavaExample file="capstone/agent/OrderToolsTest.java" region="tool-set-test" test />
+
+The order tool takes no arguments from the model. The checkout id and the customer come from the tool context,
+which the server fills in, and only when it resumes after a yes:
+
+<JavaExample file="capstone/agent/OrderTools.java" region="order-tool" />
+
+### Every call of the paused reply gets a decision
+
+When the customer answers, every call in the paused reply needs a decision. A yes runs the order call and nothing
+else. If the reply also asked to add to the cart, that call is told it did not run and must be asked for on its
+own. If the reply asked to order twice, both calls confirm the same checkout, so there is still one order. If you
+did the exercise in <LessonLink id="ai-security" />, this is one answer to it.
+
+<JavaExample file="capstone/agent/OrderApproval.java" region="gate" />
+
+The tests run the real Spring AI tool calling manager on a model reply written by hand:
+
+<JavaExample file="capstone/agent/OrderApprovalTest.java" region="replies" test />
+
+<JavaExample file="capstone/agent/OrderApprovalTest.java" region="answer" test />
+
+<JavaExample file="capstone/agent/OrderApprovalTest.java" region="pause-test" test />
+
+<JavaExample file="capstone/agent/OrderApprovalTest.java" region="approve-test" test />
+
+### The checkout is what the customer confirms
+
+The tool calling lesson's order checked that the total had not changed. A total says nothing about which shoe, or
+which size: a UK 8 and a UK 9 cost the same. The checkout freezes the lines, the prices and the total under an id,
+and confirming orders exactly those lines, once. OWASP asks for confirmation that surfaces "the exact rendered
+action rather than a summary"; the checkout is that action.
+
+<JavaExample file="capstone/agent/Checkouts.java" region="records" />
+
+<JavaExample file="capstone/agent/Checkouts.java" region="prepare" />
+
+<JavaExample file="capstone/agent/Checkouts.java" region="confirm" />
+
+<JavaExample file="capstone/agent/CheckoutsTest.java" region="freeze-test" test />
+
+<JavaExample file="capstone/agent/CheckoutsTest.java" region="confirm-test" test />
+
+In your capstone, preparing a checkout also holds the stock, as in <LessonLink id="commerce-cart-inventory" />, and
+confirming takes the simulated payment, as in <LessonLink id="commerce-orders" />, and removes the ordered lines
+from the cart. The test above still finds the pair in the cart, because this example leaves the cart alone. The
+checkout lives in PostgreSQL, not in a map, and confirming it and creating the order happen in one transaction.
+
+## What goes wrong
+
+### Deciding only the call you care about
+
+<JavaExample file="capstone/agent/CapstoneAgentPitfallsTest.java" region="every-call" test />
+
+The Spring AI page is plain about it: "Every call of the reply needs a decision, including calls the policy did not
+flag." The manager refuses decisions that leave a call out, and runs nothing. That is safe, but the customer's yes
+did nothing either. Decide every call, as `OrderApproval` does.
+
+### Approving a total, then using the approval again
+
+<JavaExample file="capstone/agent/CapstoneAgentPitfallsTest.java" region="replay" test />
+
+The framework does not stop this: "Running the same decisions twice runs the tools twice." With the tool calling
+lesson's order, a second run with the same total is a second order. The capstone needs two fixes. Remove the stored
+pause before resuming it, as the tool calling lesson's assistant does, so only one request can resume it. And
+confirm a checkout by id, so a repeat returns the first order instead of placing another.
+
+### Taking the paused reply from the client
+
+The paused reply holds the tool calls and their arguments. Spring AI says to read it from storage the end user
+cannot change, and: "Never take it from a client request." A client that sends the reply back can put any call in
+it, then approve it.
+
+### Showing the customer the model's summary
+
+The model's last message might say "1 pair, ₹3,499", while the cart says something else. The customer must confirm
+what the checkout says, in the shop's own words. Show the model's text next to it, never in its place.
+
+### Leaving a pause open
+
+If the customer types something new instead of answering, the conversation holds tool calls with no results, and
+"Most model providers reject such a conversation on the next request." Resolve the pause first: decline the
+checkout, so it can never be confirmed, and deny every call of the paused reply, so every call gets an answer.
+
+### Putting the order tool on the MCP server
+
+The confirmation mark does nothing there, and any host with a token could call it. Keep it in the shop's own app.
+
+## Interview questions
+
+<details class="qa">
+<summary>How does your agent make sure nothing is ordered without the customer?</summary>
+
+The model can only ask. The order tool is marked as needing confirmation, so Spring AI's tool calling manager stops
+the whole reply before anything runs. The server freezes the cart into a checkout, and the customer confirms or
+declines it in the shop's app, which calls an endpoint no tool can reach. That endpoint confirms the checkout
+itself, then resumes the turn with the checkout id in the tool context, and the tool gets the same order back to
+tell the model. Nothing the model writes can supply the id or the yes.
+
+</details>
+
+<details class="qa">
+<summary>Why confirm a checkout instead of checking that the total has not changed?</summary>
+
+A total does not say what was bought. A different size or a different product at the same price passes a total
+check. A checkout freezes the lines, prices and total under an id, so the customer confirms exactly what they saw.
+It also makes confirming idempotent: a retry or a second tap returns the same order, where an approval of a total
+could be used again for a new cart with the same total.
+
+</details>
+
+<details class="qa">
+<summary>The model's reply asks to add a pair and to order, in one go. What happens?</summary>
+
+Spring AI pauses the whole reply, so neither runs. If the customer confirms, only the order runs, for the checkout
+they saw. The add is answered "not run" and the model can ask for it again on its own. Otherwise the customer would
+approve one cart and the add would change it. If the reply asks to order twice, both calls confirm the same
+checkout, so there is one order.
+
+</details>
+
+<details class="qa">
+<summary>What does your MCP server expose, and why not ordering?</summary>
+
+Search and stock with a read scope, and adding to the cart with a cart scope, with the customer taken from the
+token. No order tool. The confirmation mark is read by my own tool calling manager; on an MCP server, the host
+decides whether a person approves, and the server cannot tell. So a host that wants to buy sends the customer to
+the shop's app to confirm the checkout.
+
+</details>
+
+## Exercise
+
+**Wire the customer's answer in your capstone.** Add `POST /checkouts/{id}/confirm` and
+`POST /checkouts/{id}/decline`, both called by the customer's app with the customer's own token.
+
+You are done when:
+
+- A test with a model reply written by hand, calling `addToCart` and then `placeOrder`, pauses, and nothing changes.
+- Confirming returns the order for exactly the checkout's lines; confirming again returns the same order.
+- Declining orders nothing, a later confirm of the same checkout is refused, and the next request to the model
+  carries the decline as the order call's result.
+- Another customer confirming the checkout gets a 404, so they cannot learn that it exists.
+- An expired checkout gets a problem whose type is `checkout-expired`, and no order.
+
+## Quiz
+
+<Quiz id="capstone-agent" />
+
+## Sources
+
+<Sources />
