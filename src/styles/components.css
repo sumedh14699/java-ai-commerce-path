@@ -930,6 +930,11 @@ a.roadmap-lesson__title {
   overflow-wrap: anywhere;
 }
 
+/* A long file path in a code caption flows with the sentence instead. */
+.sl-markdown-content .java-example figcaption code {
+  display: inline;
+}
+
 /* In a table, code stays on one line. The table scrolls inside its own box if it must. */
 .sl-markdown-content :is(td, th) code:not(:where(.not-content *)) {
   white-space: nowrap;

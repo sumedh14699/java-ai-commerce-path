@@ -1,0 +1,61 @@
+{
+  "questions": [
+    {
+      "question": "Both tests are in one class and run in this order. What does the second one see?",
+      "code": "class CartTest {\n    private final List<String> skus = new ArrayList<>();\n\n    @Test void first()  { skus.add(\"RUN-9\"); }\n    @Test void second() { assertThat(skus).isEmpty(); }\n}",
+      "options": [
+        "[\"RUN-9\"], because the field is shared by the class",
+        "An empty list, because JUnit creates a new instance of the class for each test method",
+        "It depends on whether the tests run in parallel",
+        "null, because fields are not initialised for tests"
+      ],
+      "answer": 1,
+      "explanation": "The default per-method lifecycle gives every test a fresh instance, so instance fields start again. Static fields, files and database rows are not reset, which is where order-dependent tests usually come from."
+    },
+    {
+      "question": "A test uses MockitoExtension and stubs prices.pricePaise(\"RUN-9\"), but the code under test returns early and never calls it. What happens?",
+      "options": [
+        "The test passes; unused stubs are ignored",
+        "The test fails with UnnecessaryStubbingException, because MockitoExtension uses strict stubs by default",
+        "Mockito logs a warning and the test passes",
+        "The test fails with NullPointerException"
+      ],
+      "answer": 1,
+      "explanation": "An unused stub usually means the test is not exercising the path its author intended. Under strict stubs, Mockito reports it so you can fix the test, or remove the stub."
+    },
+    {
+      "question": "Stock.reserve(String sku, int quantity) is an interface method. What does this line do?",
+      "code": "when(stock.reserve(anyString(), any())).thenReturn(true);",
+      "options": [
+        "Stubs reserve for every SKU and quantity",
+        "Throws NullPointerException, because any() returns null and Java cannot unbox null into an int",
+        "Stubs reserve only for a quantity of 0",
+        "Fails to compile"
+      ],
+      "answer": 1,
+      "explanation": "It compiles, because any() is generic, but its null return value is unboxed for the int parameter. Use the matcher for the type: anyInt(), anyLong() and so on."
+    },
+    {
+      "question": "A coupon is valid until 31 March. The service runs in UTC and checks LocalDate.now(). At 00:30 on 1 April in India, what happens, and what is the fix?",
+      "options": [
+        "Nothing is wrong: LocalDate has no time zone",
+        "The server still thinks it is 31 March, so the expired coupon is accepted; pass in a Clock and compute the date in Asia/Kolkata",
+        "The JVM converts the date to the user's zone automatically",
+        "The coupon is rejected, which is correct"
+      ],
+      "answer": 1,
+      "explanation": "00:30 on 1 April in India is 19:00 on 31 March in UTC. Decide which zone defines the business day, and inject a Clock so tests can fix the moment and check both sides of midnight."
+    },
+    {
+      "question": "A test class uses @Testcontainers(disabledWithoutDocker = true). It runs on a CI machine that has no Docker. What does the build show?",
+      "options": [
+        "A failure, because the container cannot start",
+        "A pass, with the container tests reported as skipped, so the database code was never tested",
+        "Testcontainers falls back to an in-memory database",
+        "The tests run against the database configured in application.properties"
+      ],
+      "answer": 1,
+      "explanation": "Skipping is the right behaviour on a laptop without Docker, but in CI it hides every database test behind a green build. Check the test report for skipped tests, and make sure CI has Docker."
+    }
+  ]
+}

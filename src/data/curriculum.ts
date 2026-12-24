@@ -139,7 +139,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['java-concurrency'],
   },
   {
-    id: 'java-testing', track: 'main', phase: 1, week: 3, hours: 4, status: PLANNED,
+    id: 'java-testing', track: 'main', phase: 1, week: 3, hours: 4, status: P,
     title: 'Testing',
     summary: 'JUnit, Mockito and Testcontainers.',
     prerequisites: ['java-modern-syntax'],
