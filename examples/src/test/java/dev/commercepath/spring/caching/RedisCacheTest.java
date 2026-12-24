@@ -100,6 +100,24 @@ class RedisCacheTest {
     }
     // endregion redis-evict
 
+    // region redis-missed-evict
+    /** Copy B cannot reach Redis when it changes the price; copy A, which can, keeps serving the old one. */
+    @Test
+    void anEvictionThatCouldNotReachRedisLeavesTheOldPriceForEveryone() {
+        ProductCatalogue a = instance(CacheConfig.class);
+        AnnotationConfigApplicationContext cutOff =
+                TestCaches.startOnRedis(CacheConfig.class, TestCaches.redisThatIsDown(), source);
+        contexts.add(cutOff);
+        ProductCatalogue b = cutOff.getBean(ProductCatalogue.class);
+        a.product("RUN-9");
+
+        b.changePrice("RUN-9", 2_999_00);   // committed in the database; the eviction failed and was logged
+
+        assertThat(a.product("RUN-9").pricePaise()).isEqualTo(3_499_00);
+        assertThat(raw.getExpire(KEY, TimeUnit.SECONDS)).isPositive();   // until this runs out
+    }
+    // endregion redis-missed-evict
+
     // region redis-old-entry
     /** An entry written by an older release, before pricePaise existed, under the same key and with its TTL. */
     @Test
