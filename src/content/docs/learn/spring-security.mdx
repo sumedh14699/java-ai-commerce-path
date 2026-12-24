@@ -1,0 +1,350 @@
+---
+title: Securing an API with Spring Security
+description: An OAuth 2.0 resource server that checks JWT access tokens, tested with real RS256 tokens signed in the test. Signature, algorithm, issuer, audience and expiry checks, scopes, 401 and 403, ownership checks, method security and error handlers, CSRF, and the defaults that surprise, with Spring Security 7.2.
+lastVerified: 2026-12-24
+sources:
+  - title: "Spring Security 7.2: OAuth 2.0 Resource Server JWT"
+    url: https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html
+    checked: 2026-12-24
+  - title: "Spring Security 7.2: Servlet Architecture"
+    url: https://docs.spring.io/spring-security/reference/servlet/architecture.html
+    checked: 2026-12-24
+  - title: "Spring Security 7.2: Authorize HttpServletRequests"
+    url: https://docs.spring.io/spring-security/reference/servlet/authorization/authorize-http-requests.html
+    checked: 2026-12-24
+  - title: "Spring Security 7.2: Method Security"
+    url: https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html
+    checked: 2026-12-24
+  - title: "Spring Security 7.2: Cross Site Request Forgery (CSRF)"
+    url: https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html
+    checked: 2026-12-24
+  - title: "Spring Security 7.2: Testing OAuth 2.0"
+    url: https://docs.spring.io/spring-security/reference/servlet/test/mockmvc/oauth2.html
+    checked: 2026-12-24
+  - title: "RFC 9700: Best Current Practice for OAuth 2.0 Security"
+    url: https://www.rfc-editor.org/rfc/rfc9700
+    checked: 2026-12-24
+  - title: "RFC 6750: OAuth 2.0 Bearer Token Usage"
+    url: https://www.rfc-editor.org/rfc/rfc6750
+    checked: 2026-12-24
+  - title: "RFC 8725: JSON Web Token Best Current Practices"
+    url: https://www.rfc-editor.org/rfc/rfc8725
+    checked: 2026-12-24
+  - title: "RFC 9068: JWT Profile for OAuth 2.0 Access Tokens"
+    url: https://www.rfc-editor.org/rfc/rfc9068
+    checked: 2026-12-24
+  - title: "OWASP API Security Top 10 2023: API1 Broken Object Level Authorization"
+    url: https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/
+    checked: 2026-12-24
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+An order API that accepts a forged token, or lets one customer read another customer's orders, leaks personal data
+and money. Most such bugs are not exotic: a check that was never configured, a default that is looser than expected,
+or a test that never ran the real check. Interviews ask how a service validates a JWT, the difference between 401
+and 403, which OAuth flow to use, and how you stop one user reading another's data. This lesson shows each with a
+test that sends real signed tokens.
+
+## Core idea
+
+### Who is who in OAuth 2.0
+
+OAuth 2.0 lets a customer give an app limited access to an API without giving it a password. Four parties take part:
+
+| Role | In a shop |
+|---|---|
+| Resource owner | the customer |
+| Client | the mobile app, the website, or another backend service |
+| Authorization server | the login service that checks the customer and issues tokens |
+| Resource server | our order API, which accepts tokens and never sees a password |
+
+The client sends an **access token** with each request, in the header `Authorization: Bearer <token>`. A **bearer
+token** works for whoever holds it, like cash, so it must be short-lived and sent only over HTTPS. Its **scopes** say
+what the client may do, such as `orders:read`.
+
+Which way the client gets a token is called the **grant** or flow. RFC 9700, the current OAuth security advice, makes
+the choice simple:
+
+- An app acting for a customer uses the **authorization code** flow with **PKCE** (Proof Key for Code Exchange): the
+  customer logs in at the authorization server, and the app swaps a one-time code for a token. RFC 9700 says "Public
+  clients MUST use PKCE", where a public client is one that cannot keep a secret, such as a mobile app.
+- A backend service calling another service, with no customer involved, uses **client credentials**: it
+  authenticates as itself.
+- The password grant, where the app collects the customer's password, "MUST NOT be used". The implicit grant, which
+  returned the token in the redirect URL, should not be used either.
+
+### What a JWT is
+
+Our tokens are **JWTs** (JSON Web Tokens): three base64url parts separated by dots, a header, the claims, and a
+signature over both. The header names the signing algorithm and the key, as `alg` and `kid`. The claims are JSON:
+
+| Claim | Meaning | Who checks it |
+|---|---|---|
+| `iss` | the issuer: which authorization server made it | us, against the one we trust |
+| `aud` | the audience: which API it is for | us, against our own name |
+| `sub` | the subject: which customer or service | our code, for ownership |
+| `exp` | expiry time | us, with a small allowance for clock drift |
+| `scope` | what the client may do | our access rules |
+
+A signed JWT is not encrypted. Anyone who holds one can read its claims, so never put a secret in one. The signature
+only proves who issued it and that nobody changed it.
+
+To check the signature, the resource server needs the authorization server's public key. Authorization servers
+publish their keys as a **JWK set** (JSON Web Key set) at a URL. The resource server downloads it, caches it, and picks
+the key whose `kid` matches the token's header. Spring Security's documentation adds: "As the authorization server
+makes available new keys, Spring Security will automatically rotate the keys used to validate JWTs."
+
+### 401 or 403
+
+RFC 6750 defines the two answers. A token that "is expired, revoked, malformed, or invalid for other reasons" gets
+**401** with `error="invalid_token"`, and the client may get a new token and try again. A valid token without the
+needed scope gets **403** with `error="insufficient_scope"`. A request with no token at all gets 401 with no error
+code. In short: 401 means "I don't know who you are", 403 means "I know, and the answer is no".
+
+### Three layers of checks
+
+1. **The filter chain** checks the token on every request, before any controller runs. Spring Security reads the
+   bearer token, decodes it with a `JwtDecoder`, and turns each scope into an authority with the prefix `SCOPE_`.
+2. **URL rules** in the chain, such as "everything under `/orders` needs `SCOPE_orders:read`". Rules are checked in
+   order and the first match wins.
+3. **Method security**, `@PreAuthorize` on a method, for rules too specific for URLs.
+
+None of these knows which order belongs to which customer. That check, called **object-level authorization**, is
+your code's job, and OWASP lists its absence first in its API Security Top 10, as "API1:2023 Broken Object Level
+Authorization".
+
+## Working example
+
+The example uses Spring Security 7.2 and Spring MVC as plain libraries, configured by hand. With Spring Boot, the
+three settings in `TokenSettings` are the properties `spring.security.oauth2.resourceserver.jwt.issuer-uri`,
+`jwk-set-uri` and `audiences`, and Boot builds a similar decoder from them.
+
+### The filter chain
+
+<JavaExample file="spring/security/SecurityConfig.java" region="chain" />
+
+Two choices here protect you from yourself. `anyRequest().authenticated()` comes last, so an endpoint that nobody
+remembered to list still needs a token. And there is no session: each request carries its own token.
+
+### The decoder
+
+<JavaExample file="spring/security/SecurityConfig.java" region="decoder" />
+
+- **`jwsAlgorithm(SignatureAlgorithm.RS256)`** is an allow-list of one. RFC 8725 requires libraries to "enable the
+  caller to specify a supported set of algorithms" and to use no others. Never take the algorithm from the token.
+- **The issuer validator** rejects tokens from any other authorization server, even a validly signed one.
+- **The audience validator** rejects tokens issued for another API. Without it, a token the same authorization server
+  issued for the payments API would work on the order API too.
+- **The `exp` validator** is there because the defaults accept a token with no expiry at all. A pitfall below shows
+  it.
+
+### Real tokens in the tests
+
+The tests play the authorization server. They make an RSA key pair at start-up, sign tokens with it, and publish the
+public key as a JWK set on a local port, so every test runs the real decoder.
+
+<JavaExample file="spring/security/TestTokens.java" region="tokens" test />
+
+<JavaExample file="spring/security/TestShop.java" region="shop" test />
+
+### What is accepted and what is refused
+
+<JavaExample file="spring/security/SecurityConfigTest.java" region="accepted" test />
+
+<JavaExample file="spring/security/SecurityConfigTest.java" region="no-token" test />
+
+The second test shows that in Spring Security 7.2 the 401 challenge also links to RFC 9728 metadata about the API,
+which Spring Security serves at `/.well-known/oauth-protected-resource`.
+
+Now the tokens an attacker would try. Each one is refused with 401 and `invalid_token`:
+
+<JavaExample file="spring/security/SecurityConfigTest.java" region="rejected" test />
+
+The last one is the **algorithm confusion** attack: the attacker signs with HMAC, a shared-secret algorithm, and uses
+our public key, which anyone can download, as the secret. A decoder that let the header choose the algorithm would
+verify it with the same public key and accept it. The allow-list refuses it before any key is used.
+
+A valid token without the scope gets 403:
+
+<JavaExample file="spring/security/SecurityConfigTest.java" region="scope" test />
+
+### Ownership
+
+<JavaExample file="spring/security/ShopController.java" region="ownership" />
+
+<JavaExample file="spring/security/ShopControllerTest.java" region="ownership-test" test />
+
+The customer comes from the token's `sub`, which the authorization server signed, never from a path or a body that
+the client controls. A missing order and another customer's order get the same 404, so the API does not confirm which
+order ids exist. OWASP's advice is to check access "in every function that uses an input from the client to access a
+record in the database". In a real repository, the cleanest form is a query by both id and customer.
+
+### A staff-only action
+
+<JavaExample file="spring/security/ShopController.java" region="refund" />
+
+<JavaExample file="spring/security/ShopControllerTest.java" region="refund-test" test />
+
+## What goes wrong
+
+### A refused method call becomes a 500
+
+<LessonLink id="spring-rest" /> ends its error handler with a catch-all for any `Exception`, so that a bug never shows
+a stack trace. A refused `@PreAuthorize` throws `AccessDeniedException` inside the controller call, so that handler
+catches it first:
+
+<JavaExample file="spring/security/AccessDeniedAdviceTest.java" region="catch-all" test />
+
+A customer trying to refund gets "Something went wrong", and the logs fill with errors that are not bugs. The fix is
+an advice that runs before the catch-all and throws the exception again, so that Spring Security answers it:
+
+<JavaExample file="spring/security/AccessDeniedAdvice.java" region="advice" />
+
+### Checking the scope but not the owner
+
+The scope `orders:read` says this client may read orders, not which ones. Without the ownership check above, any
+customer could read any order by changing the id in the URL. It is the most common API flaw in OWASP's list, and no
+annotation fixes it. Write a test like `aCustomerCannotReadAnotherCustomersOrder` for every endpoint that takes an id.
+
+### A token with no expiry
+
+<JavaExample file="spring/security/SecurityPitfallsTest.java" region="no-exp" test />
+
+The default timestamp check tests `exp` only when the claim is there. A token without one, issued by mistake or by a
+misconfigured client, would never expire. That is why `SecurityConfig` adds a validator that requires it.
+
+### Expired, but still accepted
+
+<JavaExample file="spring/security/SecurityPitfallsTest.java" region="skew" test />
+
+Clocks on different machines drift, so the documentation says "By default, Resource Server configures a clock skew of
+60 seconds". It is a sensible default; just know that a token works for up to a minute after its `exp`. Short-lived
+access tokens, minutes rather than hours, keep that window small.
+
+### A standard token type is refused
+
+<JavaExample file="spring/security/SecurityPitfallsTest.java" region="typ" test />
+
+RFC 9068, the standard profile for JWT access tokens, says the header's `typ` "SHOULD be" `at+jwt`. Spring Security's
+default validators accept only `JWT` or no `typ`. If your authorization server follows RFC 9068, the Spring Security
+documentation shows the fix: `JwtValidators.createAtJwtValidator()` with the expected audience, client id and
+issuer, and `validateType(false)` on the decoder builder.
+
+### The SCOPE_ prefix
+
+<JavaExample file="spring/security/SecurityPitfallsTest.java" region="prefix" test />
+
+The rule `hasAuthority('reports:read')` never matches, because the authority is `SCOPE_reports:read`. Nobody gets in,
+which is safe but confusing. The opposite mistake, a rule that matches too much, is the dangerous one, which is why
+each rule needs a test that is refused as well as one that is let in.
+
+### A public endpoint refuses a bad token
+
+<JavaExample file="spring/security/SecurityPitfallsTest.java" region="permit-all" test />
+
+`permitAll()` lets anonymous requests in, but a request that sends a token has it checked, and a bad token is
+refused. An app that keeps sending an expired token to a public endpoint gets 401 where you might expect 200.
+
+### CSRF left on
+
+**CSRF** (cross-site request forgery) tricks a logged-in user's browser into sending a request it did not mean to
+send. It works because browsers attach cookies automatically.
+
+<JavaExample file="spring/security/SecurityPitfallsTest.java" region="csrf" test />
+
+With CSRF protection on, a request that sends a bearer token skips the check, but one with no token fails it first,
+with 403 instead of 401. Our API has no cookies and no sessions, and a browser never adds a bearer token by itself,
+so there is nothing for an attacker to forge. Spring Security's documentation says "A backend application that does
+not serve browser traffic may choose to disable CSRF." If your API uses a session cookie, keep it on.
+
+### A test that never checks the token
+
+<JavaExample file="spring/security/SecurityPitfallsTest.java" region="mock-jwt" test />
+
+Spring Security's `jwt()` test helper is useful for testing access rules quickly, but it skips the decoder. A test
+suite built only on it would pass with no issuer or audience check configured at all. Keep at least the tests in
+`SecurityConfigTest`, which send real signed tokens.
+
+## Interview questions
+
+<details class="qa">
+<summary>How does a resource server validate a JWT access token?</summary>
+
+It first checks the signature: it reads the `kid` from the header, finds that public key in the authorization
+server's JWK set, which it downloads and caches, and verifies the signature with an algorithm from its own
+allow-list, never the one the token names. Then it checks the claims: `exp` and `nbf` with a small clock skew, `iss`
+equal to the issuer it trusts, and `aud` containing its own name. In Spring Security, `NimbusJwtDecoder` does this, and
+I add the issuer and audience validators, plus one that requires `exp`, because the defaults accept a token without
+it. Then scopes become authorities for the access rules.
+
+</details>
+
+<details class="qa">
+<summary>What is the difference between 401 and 403?</summary>
+
+401 means the request is not authenticated: no token, or a token that is expired, forged, or for another issuer or
+audience. RFC 6750 says the server answers with `error="invalid_token"`, and the client may get a new token and retry.
+403 means the token is valid, so we know who is calling, but it is not allowed to do this, for example it lacks a
+scope: `error="insufficient_scope"`. Getting a new token will not help unless it has more rights. For another
+customer's order, I return 404, so the API does not confirm that the order exists.
+
+</details>
+
+<details class="qa">
+<summary>Which OAuth 2.0 flow would you use for a mobile app, and which for one service calling another?</summary>
+
+For the mobile app, the authorization code flow with PKCE: the customer logs in at the authorization server, not in
+the app, and the app exchanges a one-time code, bound to a secret it generated, for tokens. RFC 9700 says public
+clients must use PKCE, and that the password grant must not be used. For service to service, with no user, client
+credentials: the calling service authenticates as itself and gets a token with the scopes it needs, ideally with an
+audience for the one service it calls.
+
+</details>
+
+<details class="qa">
+<summary>Your endpoint has @PreAuthorize with the right scope. Why might a customer still see another customer's order?</summary>
+
+Because a scope says what kind of action a client may take, not which records. If the code loads the order by the id
+in the URL and returns it, any customer with `orders:read` can read any order by trying ids. That is broken object
+level authorization, first in OWASP's API Top 10. The fix is in the code: take the customer from the token's `sub` and
+load the order by id and customer, returning 404 otherwise. I test it with two customers' real tokens.
+
+</details>
+
+<details class="qa">
+<summary>How do you revoke a JWT before it expires?</summary>
+
+A self-contained JWT is checked locally, so the resource server cannot know it was revoked unless something tells it.
+The main defence is a short lifetime, minutes, with refresh tokens to get new ones, so revoking the refresh token at
+the authorization server ends access soon. Where an access token must stop working at once, the options are opaque
+tokens checked with the authorization server on each request, which Spring Security supports as token introspection,
+or a deny list of token ids (`jti`) that every service checks. Both add a network call or shared state.
+
+</details>
+
+## Exercise
+
+**Let customers list their own orders.** In your own copy of the examples project, add `GET /orders` to
+`ShopController`. It returns only the caller's orders.
+
+You are done when:
+
+1. A test with real signed tokens shows that `c-42` gets `ord-1` and not `ord-2`, and `c-77` gets the opposite.
+2. A token without `orders:read` gets 403, and a request with no token gets 401.
+3. A customer with no orders gets an empty list, not 404.
+4. A short note in the test says why the customer comes from the token and never from a query parameter such as
+   `?customerId=`.
+
+## Quiz
+
+<Quiz id="spring-security" />
+
+## Sources
+
+<Sources />

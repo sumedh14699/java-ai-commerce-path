@@ -1,0 +1,59 @@
+{
+  "questions": [
+    {
+      "question": "A request carries a correctly signed JWT whose aud claim is the payments API, and it is sent to the order API. What should the order API answer?",
+      "options": [
+        "200, because the signature is valid",
+        "403, because the token lacks a scope",
+        "401 with invalid_token, because the token was not issued for this API",
+        "404, so the API does not reveal that it exists"
+      ],
+      "answer": 2,
+      "explanation": "Without an audience check, a token issued for any API of the same authorization server would work everywhere. An invalid token, for whatever reason, gets 401 and error=\"invalid_token\" under RFC 6750."
+    },
+    {
+      "question": "Customer c-42 sends a valid token with scope orders:read and asks for GET /orders/ord-2, which belongs to c-77. What does this lesson's controller do, and why?",
+      "options": [
+        "Returns the order, because the scope allows reading orders",
+        "Returns 403, so the customer knows the order exists but is not theirs",
+        "Returns 401, so the client asks for a new token",
+        "Returns 404, the same as for a missing order, after comparing the order's customer with the token's sub"
+      ],
+      "answer": 3,
+      "explanation": "Scopes say what kind of action is allowed, not which records. The ownership check is code, using sub from the signed token. The same 404 for both cases avoids confirming which order ids exist."
+    },
+    {
+      "question": "Why does the decoder in SecurityConfig name RS256 with jwsAlgorithm instead of trusting the alg in the token's header?",
+      "options": [
+        "So a token signed with HMAC using the public key as the secret is refused",
+        "Because RS256 is faster to verify than other algorithms",
+        "Because the JWK set does not say which algorithm a key uses",
+        "So expired tokens are refused"
+      ],
+      "answer": 0,
+      "explanation": "In an algorithm confusion attack, the attacker chooses HMAC and signs with the public key, which anyone can download. RFC 8725 requires an allow-list of algorithms chosen by the application, and the test shows the forged token gets 401."
+    },
+    {
+      "question": "@PreAuthorize refuses a call, and the application's @RestControllerAdvice has a handler for every Exception. What does the client get, as this lesson's test shows?",
+      "options": [
+        "403, because Spring Security always handles AccessDeniedException first",
+        "500, because the catch-all handles the AccessDeniedException thrown inside the controller call",
+        "401, because the advice clears the security context",
+        "200, because the advice swallows the exception"
+      ],
+      "answer": 1,
+      "explanation": "Method security throws inside the controller call, where Spring MVC's exception handlers see it before Spring Security. An advice with higher precedence that throws it again lets Spring Security answer 403."
+    },
+    {
+      "question": "Which of these does Spring Security's default JWT validation accept, as this lesson's tests show?",
+      "options": [
+        "A token with no exp claim at all",
+        "A token whose exp was five minutes ago",
+        "A token with the RFC 9068 type at+jwt",
+        "A token with alg none"
+      ],
+      "answer": 0,
+      "explanation": "The default timestamp check tests exp only when it is present, so the example adds a validator that requires it. Five minutes is beyond the default 60-second clock skew, at+jwt fails the default type check, and an unsigned token is refused."
+    }
+  ]
+}

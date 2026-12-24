@@ -2,6 +2,7 @@ package dev.commercepath.spring.caching;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -73,9 +74,7 @@ class RedisCacheTest {
         instance(CacheConfig.class).product("RUN-9");
 
         assertThat(raw.opsForValue().get(KEY)).isEqualTo("{\"sku\":\"RUN-9\",\"name\":\"Trail runner\",\"pricePaise\":349900}");
-        Long secondsLeft = raw.getExpire(KEY, TimeUnit.SECONDS);
-        System.out.println("OBSERVED ttl seconds " + secondsLeft);
-        assertThat(secondsLeft).isBetween(530L, 660L);
+        assertThat(raw.getExpire(KEY, TimeUnit.SECONDS)).isBetween(530L, 660L);   // 10 minutes, give or take one
     }
     // endregion redis-json
 
@@ -94,16 +93,18 @@ class RedisCacheTest {
     // endregion redis-evict
 
     // region redis-old-entry
-    /** An entry written by an older release, before pricePaise existed, under the same versioned key. */
+    /** An entry written by an older release, before pricePaise existed, under the same key and with its TTL. */
     @Test
-    void anEntryInAnOldFormatIsHandledByTheErrorHandler() {
-        raw.opsForValue().set(KEY, "{\"sku\":\"RUN-9\",\"name\":\"Trail runner\"}");
+    void anEntryInAnOldFormatSendsEveryReadToTheDatabaseUntilItExpires() {
+        String old = "{\"sku\":\"RUN-9\",\"name\":\"Trail runner\"}";
+        raw.opsForValue().set(KEY, old, Duration.ofMinutes(10));
         ProductCatalogue catalogue = instance(CacheConfig.class);
 
         assertThat(catalogue.product("RUN-9").pricePaise()).isEqualTo(3_499_00);
         assertThat(catalogue.product("RUN-9").pricePaise()).isEqualTo(3_499_00);
 
-        System.out.println("OBSERVED old entry: loads " + source.loads() + ", stored " + raw.opsForValue().get(KEY));
+        assertThat(source.loads()).isEqualTo(2);                  // each read failed in the cache, and was logged
+        assertThat(raw.opsForValue().get(KEY)).isEqualTo(old);    // the broken entry is never replaced
     }
     // endregion redis-old-entry
 
@@ -138,23 +139,17 @@ class RedisCacheTest {
 
     @Test
     void theDefaultWriterLetsEveryCallerLoadEvenWithSync() throws Exception {
-        int loads = loadsForSixteenCallers(CacheConfig.class, 1);
-        System.out.println("OBSERVED lock-free, one copy: " + loads);
-        assertThat(loads).isEqualTo(16);
+        assertThat(loadsForSixteenCallers(CacheConfig.class, 1)).isEqualTo(16);
     }
 
     @Test
     void theLockingWriterLetsOneCallerLoad() throws Exception {
-        int loads = loadsForSixteenCallers(LockingCache.class, 1);
-        System.out.println("OBSERVED locking, one copy: " + loads);
-        assertThat(loads).isEqualTo(1);
+        assertThat(loadsForSixteenCallers(LockingCache.class, 1)).isEqualTo(1);
     }
 
     @Test
     void theLockingWriterLetsOneCallerLoadAcrossTwoCopies() throws Exception {
-        int loads = loadsForSixteenCallers(LockingCache.class, 2);
-        System.out.println("OBSERVED locking, two copies: " + loads);
-        assertThat(loads).isEqualTo(1);
+        assertThat(loadsForSixteenCallers(LockingCache.class, 2)).isEqualTo(1);
     }
     // endregion redis-stampede
 }

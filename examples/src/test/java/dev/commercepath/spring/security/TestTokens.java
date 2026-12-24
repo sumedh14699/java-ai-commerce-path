@@ -1,5 +1,6 @@
 package dev.commercepath.spring.security;
 
+import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
@@ -21,6 +22,9 @@ import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -82,6 +86,26 @@ final class TestTokens {
     static String signedByStranger() {
         return sign(STRANGER, "JWT", claims -> claims.issuer(ISSUER).audience(List.of(AUDIENCE)).subject("c-42")
                 .claim("scope", "orders:read").expiresAt(Instant.now().plus(Duration.ofMinutes(5))));
+    }
+
+    /**
+     * Algorithm confusion: signed with HMAC, using the public key, which anyone can download, as the secret. A
+     * decoder that trusted the alg header and used the key it holds for HMAC would accept it.
+     */
+    static String hmacWithThePublicKey() {
+        SecretKey secret;
+        try {
+            secret = new SecretKeySpec(KEY.toRSAPublicKey().getEncoded(), "HmacSHA256");
+        } catch (JOSEException e) {
+            throw new IllegalStateException(e);
+        }
+        NimbusJwtEncoder encoder = NimbusJwtEncoder.withSecretKey(secret).algorithm(MacAlgorithm.HS256)
+                .jwkPostProcessor(jwk -> jwk.keyID(KEY_ID)).build();   // claims to be the published key
+        Instant now = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder().issuer(ISSUER).audience(List.of(AUDIENCE)).subject("c-42")
+                .claim("scope", "orders:read").issuedAt(now).expiresAt(now.plus(Duration.ofMinutes(5))).build();
+        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).keyId(KEY_ID).build();
+        return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
     }
 
     /** A token with the header type RFC 9068 asks for, at+jwt, and otherwise valid. */

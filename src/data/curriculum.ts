@@ -177,13 +177,13 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['data-transactions'],
   },
   {
-    id: 'spring-caching', track: 'main', phase: 2, week: 6, hours: 4, status: PLANNED,
+    id: 'spring-caching', track: 'main', phase: 2, week: 6, hours: 4, status: P,
     title: 'Caching',
     summary: 'Redis, invalidation and cache stampede.',
     prerequisites: ['spring-core'],
   },
   {
-    id: 'spring-security', track: 'main', phase: 2, week: 7, hours: 5, status: PLANNED,
+    id: 'spring-security', track: 'main', phase: 2, week: 7, hours: 5, status: P,
     title: 'Spring Security',
     summary: 'OAuth2, JWT and the common mistakes.',
     prerequisites: ['spring-rest'],

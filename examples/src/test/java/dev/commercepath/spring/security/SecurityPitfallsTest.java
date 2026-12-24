@@ -15,7 +15,10 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -49,12 +52,20 @@ class SecurityPitfallsTest {
     // endregion skew
 
     // region no-exp
-    /** The default validators check exp only when it is there. A token with no expiry works for ever. */
+    /**
+     * The default validators check exp only when it is there, so a token with no expiry works for ever.
+     * SecurityConfig adds a validator that requires it; this decoder has only the defaults and the issuer.
+     */
     @Test
-    void aTokenWithNoExpiryIsAcceptedByDefault() {
+    void theDefaultValidatorsAcceptATokenWithNoExpiry() {
+        NimbusJwtDecoder defaults = NimbusJwtDecoder.withJwkSetUri(TestTokens.jwksUri()).build();
+        defaults.setJwtValidator(JwtValidators.createDefaultWithIssuer(TestTokens.ISSUER));
         String token = TestTokens.customer(claims -> claims.claims(all -> all.remove("exp")));
 
-        assertThat(shop.get("/orders/ord-1", token)).hasStatusOk();
+        Jwt decoded = defaults.decode(token);
+
+        assertThat(decoded.getSubject()).isEqualTo("c-42");
+        assertThat(decoded.getExpiresAt()).isNull();
     }
     // endregion no-exp
 

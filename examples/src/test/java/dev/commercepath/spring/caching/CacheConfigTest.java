@@ -1,11 +1,13 @@
 package dev.commercepath.spring.caching;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.transaction.TransactionAwareCacheDecorator;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
@@ -35,6 +37,26 @@ class CacheConfigTest {
 
             assertThat(manager.getCache("products")).isInstanceOf(TransactionAwareCacheDecorator.class);
             assertThat(manager.getCache("prodcuts")).isNull();
+        }
+    }
+
+    static class Misspelt {
+
+        @Cacheable("prodcuts")
+        public Product product(String sku) {
+            return new Product(sku, "Trail runner", 3_499_00);
+        }
+    }
+
+    @Test
+    void aMisspeltCacheNameFailsOnTheFirstCall() {
+        try (AnnotationConfigApplicationContext context = TestCaches.startOnRedis(
+                CacheConfig.class, TestCaches.redisThatIsDown(), new CountingSource(), Misspelt.class)) {
+            Misspelt misspelt = context.getBean(Misspelt.class);
+
+            assertThatThrownBy(() -> misspelt.product("RUN-9"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("prodcuts");
         }
     }
     // endregion config-test

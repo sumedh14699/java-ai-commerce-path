@@ -1,6 +1,8 @@
 package dev.commercepath.spring.security;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -10,6 +12,8 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtAudienceValidator;
+import org.springframework.security.oauth2.jwt.JwtClaimNames;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.jwt.JwtValidators;
@@ -44,7 +48,8 @@ public class SecurityConfig {
     // region decoder
     /**
      * Checks the signature with the issuer's public keys, fetched from its JWK set and cached. Then checks the
-     * expiry, the issuer, and that the token was issued for this API.
+     * claims: the defaults test exp and nbf when present, and we add the issuer, the audience, and that exp is
+     * there at all.
      */
     @Bean
     JwtDecoder jwtDecoder(TokenSettings settings) {
@@ -53,7 +58,8 @@ public class SecurityConfig {
                 .build();
         decoder.setJwtValidator(JwtValidators.createDefaultWithValidators(List.of(
                 new JwtIssuerValidator(settings.issuer()),
-                new JwtAudienceValidator(settings.audience()))));
+                new JwtAudienceValidator(settings.audience()),
+                new JwtClaimValidator<Instant>(JwtClaimNames.EXP, Objects::nonNull))));
         return decoder;
     }
     // endregion decoder

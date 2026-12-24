@@ -93,8 +93,18 @@ class SecurityConfigTest {
     }
 
     @Test
+    void aTokenWithNoExpiryIs401() {
+        assertRejected(TestTokens.customer(claims -> claims.claims(all -> all.remove("exp"))));
+    }
+
+    @Test
     void anUnsignedTokenIs401() {
         assertRejected(TestTokens.unsigned());
+    }
+
+    @Test
+    void anHmacTokenSignedWithThePublicKeyIs401() {
+        assertRejected(TestTokens.hmacWithThePublicKey());
     }
 
     private static void assertRejected(String token) {

@@ -178,6 +178,10 @@ class CachePitfallsTest {
     }
 
     static List<String> changePriceInATransaction(boolean transactionAware) {
+        return changePriceInATransaction(transactionAware, false);
+    }
+
+    static List<String> changePriceInATransaction(boolean transactionAware, boolean rollBack) {
         List<String> events = new CopyOnWriteArrayList<>();
         SimpleCacheManager manager = new SimpleCacheManager();
         manager.setCaches(List.of(new RecordingCache("products", events)));
@@ -186,7 +190,12 @@ class CachePitfallsTest {
         try (AnnotationConfigApplicationContext context = TestCaches.start(used, new CountingSource())) {
             ProductCatalogue catalogue = context.getBean(ProductCatalogue.class);
             new TransactionTemplate(new RecordingTransactions(events))
-                    .executeWithoutResult(status -> catalogue.changePrice("RUN-9", 2_999_00));
+                    .executeWithoutResult(status -> {
+                        catalogue.changePrice("RUN-9", 2_999_00);
+                        if (rollBack) {
+                            status.setRollbackOnly();
+                        }
+                    });
         }
         return new ArrayList<>(events);
     }
@@ -200,6 +209,11 @@ class CachePitfallsTest {
     @Test
     void aTransactionAwareCacheEvictsAfterTheCommit() {
         assertThat(changePriceInATransaction(true)).containsExactly("begin", "commit", "evict RUN-9");
+    }
+
+    @Test
+    void aTransactionAwareCacheEvictsNothingOnRollback() {
+        assertThat(changePriceInATransaction(true, true)).containsExactly("begin", "rollback");
     }
     // endregion before-commit
 
