@@ -315,7 +315,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['commerce-orders'],
   },
   {
-    id: 'commerce-agentic', track: 'main', phase: 5, week: 17, hours: 4, status: PLANNED,
+    id: 'commerce-agentic', track: 'main', phase: 5, week: 17, hours: 4, status: P,
     title: 'Agentic commerce',
     summary: 'Agent-readable APIs, protocols, permissions and fraud.',
     prerequisites: ['ai-mcp', 'commerce-orders'],
