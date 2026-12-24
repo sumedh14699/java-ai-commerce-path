@@ -9,6 +9,7 @@ import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -40,12 +41,30 @@ final class FakeServer implements AutoCloseable {
         return "http://127.0.0.1:" + server.getAddress().getPort();
     }
 
+    /** Waits up to 5 seconds for at least this many requests to arrive; a request can still be on its way. */
+    void awaitCalls(int expected) {
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (calls.get() < expected && System.nanoTime() < deadline) {
+            pause(10);
+        }
+    }
+
     static void reply(HttpExchange exchange, int status, String json) throws IOException {
         byte[] body = json.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json");
         exchange.sendResponseHeaders(status, body.length == 0 ? -1 : body.length);
         try (OutputStream out = exchange.getResponseBody()) {
             out.write(body);
+        }
+    }
+
+    /**
+     * The first HTTP call in a JVM pays for class loading and can take about a second. Tests that time calls
+     * against a 300 ms limit make one call first, in @BeforeAll, so that cost cannot use up a timeout.
+     */
+    static void warmUp() {
+        try (FakeServer server = new FakeServer(exchange -> reply(exchange, 200, "1"))) {
+            new StockClient(StockClient.restClient(server.url(), Duration.ofSeconds(5), Duration.ofSeconds(5))).available("RUN-9");
         }
     }
 

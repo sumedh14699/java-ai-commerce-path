@@ -2,6 +2,7 @@ package dev.commercepath.observability;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import java.time.Duration;
 
 /** How long checkouts take, kept so the slow ones stay visible. */
 public final class CheckoutTimer {
@@ -12,8 +13,8 @@ public final class CheckoutTimer {
     public static Timer register(MeterRegistry meters) {
         return Timer.builder("checkout.duration")
                 .description("Time from pressing Pay to the order being placed")
-                .publishPercentiles(0.5, 0.99)   // worked out in this instance; cannot be combined across instances
-                .publishPercentileHistogram()    // buckets that Prometheus or Atlas can combine across instances
+                .serviceLevelObjectives(Duration.ofSeconds(2))   // counts the checkouts within the 2-second target
+                .publishPercentileHistogram()                    // buckets for Prometheus or Atlas to work out percentiles
                 .register(meters);
     }
     // endregion timer

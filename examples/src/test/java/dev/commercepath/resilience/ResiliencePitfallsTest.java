@@ -19,11 +19,13 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.retry.RetryPolicy;
 import org.springframework.core.retry.RetryTemplate;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.resilience.annotation.ConcurrencyLimit;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
@@ -32,9 +34,41 @@ import org.springframework.web.client.RestClient;
 /** Each test is a tempting setting, and what it does. */
 class ResiliencePitfallsTest {
 
-    static StockClient client(FakeServer server) {
-        return new StockClient(StockClient.restClient(server.url(), Duration.ofSeconds(1), Duration.ofMillis(300)));
+    @BeforeAll
+    static void warmUp() {
+        FakeServer.warmUp();
     }
+
+    static StockClient client(FakeServer server) {
+        return new StockClient(StockClient.restClient(server.url(), Duration.ofMillis(200), Duration.ofMillis(300)));
+    }
+
+    // region no-timeout
+    @Test
+    void withoutAReadTimeoutACallWaitsAsLongAsTheServiceDoes() throws Exception {
+        CountDownLatch answer = new CountDownLatch(1);
+        ExecutorService caller = Executors.newSingleThreadExecutor();
+        try (FakeServer hanging = new FakeServer(exchange -> {
+            try {
+                answer.await(30, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            FakeServer.reply(exchange, 200, "7");
+        })) {
+            RestClient noTimeout = RestClient.builder().baseUrl(hanging.url())
+                    .requestFactory(new JdkClientHttpRequestFactory()).build();
+            Future<Integer> call = caller.submit(() -> new StockClient(noTimeout).available("RUN-9"));
+
+            assertThatThrownBy(() -> call.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);   // still waiting
+            answer.countDown();
+            assertThat(call.get(5, TimeUnit.SECONDS)).isEqualTo(7);   // it would have waited 30 s, or forever
+        } finally {
+            answer.countDown();
+            caller.shutdownNow();
+        }
+    }
+    // endregion no-timeout
 
     // region retry-everything
     @Test
@@ -161,6 +195,7 @@ class ResiliencePitfallsTest {
             Future<Integer> checkout = requestThreads.submit(() -> stock.available("RUN-9"));
 
             assertThatThrownBy(() -> checkout.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+            slow.awaitCalls(2);
             assertThat(slow.calls).hasValue(2);   // the limit held, but the third thread is stuck waiting for it
         } finally {
             recover.countDown();

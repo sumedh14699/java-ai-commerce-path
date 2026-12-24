@@ -1,7 +1,7 @@
 {
   "questions": [
     {
-      "question": "A RetryTemplate uses RetryPolicy.builder().includes(ResourceAccessException.class).maxRetries(2). The service times out on every attempt. How many requests does it receive for one call?",
+      "question": "A RetryTemplate uses RetryPolicy.builder().includes(ResourceAccessException.class).maxRetries(2). The client has a read timeout, and the service never sends a response. How many requests does the service receive for one call?",
       "options": [
         "2",
         "3",

@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.retry.RetryTemplate;
 import org.springframework.web.client.HttpClientErrorException;
@@ -20,8 +21,13 @@ class StockRetriesTest {
 
     RetryTemplate retry = new RetryTemplate(StockRetries.policy());
 
+    @BeforeAll
+    static void warmUp() {
+        FakeServer.warmUp();
+    }
+
     static StockClient client(FakeServer server) {
-        return new StockClient(StockClient.restClient(server.url(), Duration.ofSeconds(1), Duration.ofMillis(300)));
+        return new StockClient(StockClient.restClient(server.url(), Duration.ofMillis(200), Duration.ofMillis(300)));
     }
 
     // region retry-test

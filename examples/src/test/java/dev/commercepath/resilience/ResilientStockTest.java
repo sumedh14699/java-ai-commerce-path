@@ -6,16 +6,22 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.time.Duration;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.client.HttpServerErrorException;
 
 class ResilientStockTest {
 
+    @BeforeAll
+    static void warmUp() {
+        FakeServer.warmUp();
+    }
+
     // region combined-test
     @Test
     void onceTheBreakerOpensCallsFailAtOnceWithoutReachingTheServiceOrRetrying() {
         try (FakeServer down = new FakeServer(exchange -> FakeServer.reply(exchange, 503, "{}"))) {
-            StockClient client = new StockClient(StockClient.restClient(down.url(), Duration.ofSeconds(1), Duration.ofMillis(300)));
+            StockClient client = new StockClient(StockClient.restClient(down.url(), Duration.ofMillis(200), Duration.ofMillis(300)));
             ResilientStock stock = new ResilientStock(client,
                     CircuitBreaker.of("stock", StockBreaker.config(new MutableClock())), StockRetries.policy());
 

@@ -29,6 +29,7 @@ import java.util.List;
  */
 public final class Telemetry implements AutoCloseable {
 
+    // region log-correlation
     /** Copies the current trace and span ids into the logging MDC as traceId and spanId. */
     private static final Slf4JEventListener LOG_CORRELATION = new Slf4JEventListener();
 
@@ -37,6 +38,7 @@ public final class Telemetry implements AutoCloseable {
         // This must happen before the first context is used in the JVM.
         ContextStorage.addWrapper(new EventPublishingContextWrapper(LOG_CORRELATION::onEvent));
     }
+    // endregion log-correlation
 
     public final ObservationRegistry observations;
     public final Tracer tracer;

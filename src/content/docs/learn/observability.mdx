@@ -55,8 +55,9 @@ attributes, and a parent. All spans of one request share a **trace id**.
 
 The trace id travels between services as **trace context**. The W3C Trace Context standard puts it in a
 `traceparent` header, such as `00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01`. After the version `00`
-comes the trace id, "the ID of the whole trace", then the parent id, "the ID of this request as known by the
-caller", then flags, where `01` means sampled: the caller "may have recorded trace data". Inside one service, the
+comes the trace id, which "is used to uniquely identify a distributed trace through a system", then the parent id,
+"the ID of this request as known by the caller", then flags, where `01` means sampled: the caller "may have
+recorded trace data". Inside one service, the
 current span lives in a thread-local, and a library copies its ids into the logging MDC (mapped diagnostic context)
 so every log line can print them.
 
@@ -87,9 +88,14 @@ Spring Boot wires all of this from properties. This lesson wires it by hand so t
 - The **meter handler** turns each observation into a timer named after it, tagged with its low-cardinality values.
 - The **tracing handlers** turn it into a span. The sender handler writes `traceparent` into outgoing requests, and
   the receiver handler reads it from incoming ones.
-- `Slf4JEventListener`, registered in the class's static block, copies the current trace and span ids into the
-  MDC as `traceId` and `spanId`. Spring Boot prints these by default: "If you are using Micrometer Tracing, Spring
-  Boot will include correlation IDs in your logs by default."
+
+The ids reach the log lines through the start of the same class:
+
+<JavaExample file="observability/Telemetry.java" region="log-correlation" />
+
+OpenTelemetry reports each change of the current context to the listener, which copies the current trace and span
+ids into the MDC as `traceId` and `spanId`. Spring Boot prints these by default: "If you are using Micrometer
+Tracing, Spring Boot will include correlation IDs in your logs by default."
 
 `TelemetryTest` checks this wiring on its own: one observation makes one timer, one span and the MDC ids, and an
 observation that receives a `traceparent` continues the caller's trace instead of starting a new one.
@@ -118,24 +124,31 @@ the confirmation thread. Searching the logs for that id finds this checkout's li
 The order id is on each span, where you need it to find one checkout. The metric has one timer for both orders,
 tagged only with the payment method, which has a handful of values.
 
-### Percentiles, not averages
+### The slow checkouts an average hides
 
 <JavaExample file="observability/CheckoutTimer.java" region="timer" />
 
 <JavaExample file="observability/CheckoutTimerTest.java" region="tail-test" test />
 
 Ninety-five checkouts take 200 ms and five take 8 seconds. The mean is exactly 590 ms, which looks healthy. The
-99th percentile, the time that 99% of checkouts stay within, is about 8 seconds: one customer in twenty waited that
+2-second target bucket shows the problem: 5 of 100 checkouts missed it, and the slowest took 8 seconds. The 99th
+percentile, the time that 99% of checkouts stay within, is 8 seconds here, because the slowest 5% all took that
 long.
 
-The timer publishes percentiles in two ways, because they are combined differently:
+The timer asks for two kinds of bucket:
 
-- `publishPercentiles` works out the percentile inside this instance. Micrometer warns that "it is not possible to
-  aggregate percentile approximations across tags", so averaging ten instances' p99 values does not give the
-  cluster's p99.
-- `publishPercentileHistogram` sends bucket counts, and the monitoring system works out the percentile. Micrometer:
-  "Currently, only Prometheus and Atlas support histogram-based percentile approximations", and with them "you can
-  aggregate the histograms across dimensions".
+- `serviceLevelObjectives` adds a bucket at each target you name. Every registry records it. On a system without
+  percentile support, Micrometer says it "causes a histogram to be published with only these buckets", which is
+  what the test's in-memory registry keeps.
+- `publishPercentileHistogram` adds many buckets chosen by Micrometer, from which the monitoring system works out
+  percentiles. "Currently, only Prometheus and Atlas support histogram-based percentile approximations", and with
+  them "you can aggregate the histograms across dimensions": add up the buckets from ten instances, and the
+  percentile is right for the whole cluster.
+
+Micrometer can also work out a percentile inside each instance, with `publishPercentiles(0.99)`. This timer does
+not, for two reasons. Micrometer warns that "it is not possible to aggregate percentile approximations across tags",
+so averaging ten instances' p99 values does not give the cluster's p99. And "Prometheus Java Client (1.x) does not
+support having both under the same metric name".
 
 ## What goes wrong
 
@@ -226,7 +239,8 @@ real paths.
 <summary>Why look at p99 rather than the average, and how do you get p99 across ten instances?</summary>
 
 An average mixes the many fast requests with the few slow ones, so it hides the customers who waited. In my test,
-5% of checkouts took 8 seconds and the mean was still 590 ms; the p99 showed about 8 seconds. Across instances I
+5% of checkouts took 8 seconds and the mean was still 590 ms, while a 2-second target bucket showed 5 of 100
+checkouts missing it. Across instances I
 cannot average each instance's p99, because percentiles cannot be combined. I publish histogram buckets instead,
 and the monitoring system, such as Prometheus, sums the buckets and works out the percentile for the whole cluster.
 

@@ -16,14 +16,12 @@ import org.springframework.web.client.RestClientException;
 class StockClientTest {
 
     static StockClient client(FakeServer server) {
-        return new StockClient(StockClient.restClient(server.url(), Duration.ofSeconds(1), Duration.ofMillis(300)));
+        return new StockClient(StockClient.restClient(server.url(), Duration.ofMillis(200), Duration.ofMillis(300)));
     }
 
     @BeforeAll
-    static void warmUp() {   // the first call in a JVM pays for class loading; keep it out of the timings
-        try (FakeServer server = new FakeServer(exchange -> FakeServer.reply(exchange, 200, "1"))) {
-            client(server).available("RUN-9");
-        }
+    static void warmUp() {
+        FakeServer.warmUp();
     }
 
     static long millisSince(long start) {

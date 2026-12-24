@@ -31,7 +31,7 @@
         "Mean 590 ms, p99 about 8 s"
       ],
       "answer": 3,
-      "explanation": "(95 × 200 + 5 × 8000) / 100 = 590 ms, which looks healthy. The slowest 5% are all 8 seconds, so the 99th percentile is in that group. The lesson's test asserts both numbers."
+      "explanation": "(95 × 200 + 5 × 8000) / 100 = 590 ms, which looks healthy. The slowest 5% are all 8 seconds, so the 99th percentile is in that group. The lesson's test asserts the mean, and its target bucket shows the 5 slow checkouts."
     },
     {
       "question": "Inside a traced checkout, code submits a task to Executors.newFixedThreadPool(2), and the task writes a log line. What trace id does that line carry?",

@@ -18,13 +18,14 @@ public final class StockClient {
 
     // region timeouts
     /**
-     * Without the read timeout, the JDK client waits for an answer forever. The connect timeout limits only the
-     * opening of a new connection, not a request on a connection that is already open.
+     * Spring enforces the read timeout itself. It starts when the request is sent and covers connecting, the
+     * headers and the body. Without it, nothing limits the wait. The connect timeout applies only when a new
+     * connection is opened, and fails sooner when the service cannot be reached at all.
      */
     public static RestClient restClient(String baseUrl, Duration connectTimeout, Duration readTimeout) {
         HttpClient http = HttpClient.newBuilder().connectTimeout(connectTimeout).build();
         JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(http);
-        requests.setReadTimeout(readTimeout);   // becomes the JDK request timeout: see the tests for what it covers
+        requests.setReadTimeout(readTimeout);   // the limit for the whole attempt: see the tests
         return RestClient.builder().baseUrl(baseUrl).requestFactory(requests).build();
     }
     // endregion timeouts

@@ -63,7 +63,8 @@ class RecommendationsTest {
             Future<Integer> checkout = requestThreads.submit(() -> stock.available("RUN-9"));
 
             assertThat(checkout.get(5, TimeUnit.SECONDS)).isEqualTo(7);   // the third page was refused, freeing a thread
-            assertThat(slowRecommendations.calls).hasValue(2);
+            slowRecommendations.awaitCalls(2);
+            assertThat(slowRecommendations.calls).hasValue(2);   // two pages wait; the limit let no third call through
             assertThat(pages.stream().filter(Future::isDone).toList()).hasSize(1);
         }
     }
