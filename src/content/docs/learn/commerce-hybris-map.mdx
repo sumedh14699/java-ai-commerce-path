@@ -1,0 +1,339 @@
+---
+title: SAP Commerce (Hybris), mapped
+description: SAP Commerce (Hybris) ideas named in general terms, for interviews outside SAP shops. The type system, ServiceLayer, ImpEx, stock, prices and processes mapped to earlier lessons, where the general version differs, and catalogue synchronisation from staged to online built in plain Java and PostgreSQL 17.
+lastVerified: 2026-12-25
+sources:
+  - title: "SAP Commerce Cloud 2211: Synchronizing Catalogs"
+    url: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/8c6a38118669101481bdf1303d70949e.html?locale=en-US&version=v2211
+    checked: 2026-12-25
+  - title: "SAP Commerce Cloud 2211: Editing Synchronization Rules"
+    url: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/e1d742dac110467c81ce6d6b139879e8.html?locale=en-US&version=v2211
+    checked: 2026-12-25
+  - title: "SAP Commerce Cloud 2211: Front End Visibility Controls"
+    url: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/d8eb7348d8584c80a778f70986b5aaff.html?locale=en-US&version=v2211
+    checked: 2026-12-25
+  - title: "SAP Commerce Cloud 2211: About Stock Service"
+    url: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/e1391e5265574bfbb56ca4c0573ba1dc/8c63e4ad8669101480079df9ecbfcc6f.html?locale=en-US&version=v2211
+    checked: 2026-12-25
+  - title: "SAP Commerce Cloud 2211: ImpEx header modes"
+    url: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/1c8f5bebdc6e434782ff0cfdb0ca1847.html?locale=en-US&version=v2211
+    checked: 2026-12-25
+  - title: "SAP Commerce Cloud 2211: Solr indexing process"
+    url: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/8bf4a40e86691014a5b8ad934407c56e.html?locale=en-US&version=v2211
+    checked: 2026-12-25
+  - title: "SAP Commerce Cloud 2211: items.xml"
+    url: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/8bffa9cc86691014bb70ac2d012708bc.html?locale=en-US&version=v2211
+    checked: 2026-12-25
+  - title: "SAP Commerce Cloud 2211: ServiceLayer Architecture"
+    url: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/8c59b23586691014a903dc21e06413c4.html?locale=en-US&version=v2211
+    checked: 2026-12-25
+  - title: "SAP Commerce Cloud 2211: Interceptors"
+    url: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/8bfbf43e8669101480d0f060d79b1baa.html?locale=en-US&version=v2211
+    checked: 2026-12-25
+  - title: "SAP Commerce Cloud 2211: FlexibleSearch"
+    url: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/3aa47afb5d494fb6837998dd0772f056/8bc399c186691014b8fce25e96614547.html?locale=en-US&version=v2211
+    checked: 2026-12-25
+  - title: "SAP Commerce Cloud 2211: The Cronjob Service"
+    url: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/8b9ce4868669101499b2f0f25ef9395f.html?locale=en-US&version=v2211
+    checked: 2026-12-25
+  - title: "SAP Commerce Cloud 2211: Business Process Management"
+    url: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/8b6f51f086691014936abd9055aae431.html?locale=en-US&version=v2211
+    checked: 2026-12-25
+  - title: "SAP Commerce Cloud 2211: Price Calculation"
+    url: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/aa417173fe4a4ba5a473c93eb730a417/961b19dfdcd34eff8c6659e0fad865b2.html?locale=en-US&version=v2211
+    checked: 2026-12-25
+  - title: "SAP Commerce Cloud 2211: Promotion Engine"
+    url: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/e1391e5265574bfbb56ca4c0573ba1dc/e7e7a2ef7d97405983ca0cb60e8f380a.html?locale=en-US&version=v2211
+    checked: 2026-12-25
+  - title: "SAP Commerce Cloud 2211: Omni Commerce Connect"
+    url: https://help.sap.com/docs/SAP_COMMERCE_CLOUD_PUBLIC_CLOUD/3476714bba0b4cb9b3eb58c270e44439/8c19ab00866910148f87bf32d4a60d38.html?locale=en-US&version=v2211
+    checked: 2026-12-25
+  - title: "PostgreSQL 17: WITH queries (data-modifying statements)"
+    url: https://www.postgresql.org/docs/17/queries-with.html
+    checked: 2026-12-25
+  - title: "PostgreSQL 17: Row and array comparisons (IS DISTINCT FROM)"
+    url: https://www.postgresql.org/docs/17/functions-comparisons.html
+    checked: 2026-12-25
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+Years of SAP Commerce work can look narrow to a team that has never used it. The ideas underneath are not narrow: a
+type system that generates the data layer, a staged and an online catalogue, stock that may be oversold, price rows,
+a process engine for orders. Interviewers outside SAP shops want to hear what you built in words they know. This
+lesson names each idea in general terms, says where the general version differs, and builds one of them,
+catalogue synchronisation, in plain Java and PostgreSQL.
+
+## Core idea
+
+### The map
+
+SAP Commerce was called Hybris before SAP bought it, and many people still use the old name. The facts here come
+from the SAP Commerce Cloud documentation for version 2211, checked on the date at the top of this page.
+
+| SAP Commerce | In general terms | Lesson |
+|---|---|---|
+| `items.xml` types | A schema, with generated entity classes | <LessonLink id="data-jpa" /> |
+| ServiceLayer services | Services over a persistence layer | <LessonLink id="spring-core" /> |
+| Interceptors | Hooks before save, load or delete | <LessonLink id="spring-core" /> |
+| FlexibleSearch | SQL written against types | <LessonLink id="data-sql" /> |
+| ImpEx `INSERT_UPDATE` | A CSV upsert by key | <LessonLink id="commerce-catalogue" hash="importing-twice-must-be-safe">Catalogue</LessonLink> |
+| Staged and Online versions | Draft and published copies | This lesson |
+| Catalogue sync, CronJobs | A scheduled publish job | This lesson |
+| Price rows | A price list, best match wins | <LessonLink id="commerce-pricing" /> |
+| Promotion engine | Rules of conditions and actions | <LessonLink id="commerce-pricing" /> |
+| Stock, reserve, release | Stock counts and holds | <LessonLink id="commerce-cart-inventory" /> |
+| Business processes | An orchestrated saga | <LessonLink id="commerce-orders" /> |
+| Solr indexing | A search index fed from the database | <LessonLink id="commerce-catalogue" hash="search-over-products-filters-over-variants">Catalogue</LessonLink> |
+| OCC | The shop's public REST API | <LessonLink id="spring-rest" /> |
+
+Each row is short on purpose. The sections below say what the documentation says, and where the general version
+works differently.
+
+### A type system, not tables
+
+The `items.xml` file "specifies types of an extension", and from it the platform generates the model classes you
+use in code. You do not write `CREATE TABLE`. FlexibleSearch queries name types, not tables, and run in "two phases:
+pre-parsing into an SQL-compliant statement and running that statement on the database". The documentation's own
+example turns `{Product}` with a localised `name` into a join of two tables and a filter on type codes.
+
+The ServiceLayer is "a layer of services on top of the persistence layer", and its services should hold "functional
+logic and no persistence-related code". That is the Spring service layer of most Java shops. Interceptors run at
+steps in a model's life, such as before it is saved; "it is possible to modify the model or raise an exception to
+interrupt the step". JPA entity listeners and Bean Validation play the same part.
+
+The difference worth saying in an interview: outside SAP Commerce, you own the schema. Indexes, query plans and
+migrations are your job, not the platform's.
+
+### ImpEx is an upsert, with one trap
+
+ImpEx imports CSV-like files. In `INSERT_UPDATE` mode, "if an item with the values of all key attributes exists, this
+item is updated. If no item exists that matches the combination of all key attributes, the value line is used to
+create the item". The key attributes are the columns marked `[unique=true]`. In SQL that is `INSERT ... ON CONFLICT
+(key) DO UPDATE`.
+
+The trap carries over too. In `UPDATE` mode, attributes named in the header "for which no values are specified in the
+value line are not ignored, but are explicitly set to null". An SQL upsert that sets every column from the incoming
+row does the same thing to a blank cell.
+
+### Same word, different meaning: reserved
+
+SAP's Stock Service keeps an *actual* stock level, the number a warehouse last reported, and tracks reserved
+quantities since that report. The documentation says "Reserved products can be treated as sold but still
+returnable". Its example: a warehouse reports 250 caps, a customer buys 2, and the local stock level is 248, with 2
+reserved. `reserve` throws `InsufficientStockLevelException` when there is not enough. A stock level can also allow
+*overselling*: "the sale of more products than are available in a warehouse".
+
+In <LessonLink id="commerce-cart-inventory" />, `reserved` counts checkout holds, which are released when a payment
+never comes. Both are "on hand less something", but the something differs. Say which one you mean.
+
+### Two copies of the catalogue
+
+SAP Commerce keeps catalogue *versions*. "The single catalog that is visible to your customers is called online, and
+the catalogs that are not visible to customers are staged." People edit staged. A synchronisation job copies the
+changes to online, and "works in a unidirectional manner only, from staged to online". Synchronisations "are
+CronJobs as well", so they run on a schedule. A cron job in SAP Commerce splits the work three ways: "a Job defines
+what has to be done, a Trigger says when, and a CronJob specifies the setup used by Job".
+
+Two settings decide what a shopper sees: "only the catalog version marked active is visible in the frontend", and
+"Only products with an approval status of approved are visible by default in the front end".
+
+The job does not compare every product each time. "Whether a product is considered to be new and therefore,
+synchronized or not, depends on the last point of time when the product was changed." Once a product is copied, its
+change time "is stored with that rule". That stamp is what this lesson's example builds.
+
+There is another way to publish: make staged the live copy by changing access rights, instead of copying. The
+documentation advises against it, "because you will not have a backup of your online catalog". A search index does
+swap, but only after building the new copy in full: in SAP's `TWO_PHASE` mode for a full Solr index, "indexing occurs on a temporary index. After a
+successful operation, the temporary index replaces the current live one."
+
+### Processes, prices and APIs
+
+- **Business processes.** "A business process is usually modeled as a flowchart, in which there may be loops and
+  parallel paths joining a number of actions." The order process is the orchestrated saga of
+  <LessonLink id="commerce-orders" />, drawn as a flowchart.
+- **Price rows.** SAP Commerce "stores all possible prices for products and customers as price row objects", and
+  for an order the price factory "chooses the best matching PriceRow". What "best" means is a rule to write down, as
+  <LessonLink id="commerce-pricing" hash="the-most-specific-price-wins">the pricing lesson</LessonLink> shows.
+- **Promotions.** "You create promotions by combining conditions and actions". The general skill is deciding the
+  order in which they apply.
+- **OCC.** The Omni Commerce Connect API "exposes a broad set of commerce and data services": the shop's REST API.
+  If your project used it, note that "As of 2205 release, Addons-based OCC v2 is deprecated", in favour of the
+  extension-based version.
+
+## Working example
+
+The example rebuilds catalogue synchronisation with two tables and three statements. It copies every field the job
+covers, in one direction, and only for products that changed. It is not SAP's code. It shows the same idea in a
+form you could build in any Java service.
+
+### The tables
+
+<JavaExample file="commerce/hybris/CatalogSync.java" region="schema" />
+
+<JavaExample file="commerce/hybris/CatalogSync.java" region="model" />
+
+Staged and online are two values of `version`, so one table holds both copies. A *stamp* records, for one job and one
+product, the staged change time that the job last copied.
+
+### Saving in staged
+
+<JavaExample file="commerce/hybris/CatalogSync.java" region="save" />
+
+The change time moves only when a value changes. `IS DISTINCT FROM` compares two rows field by field and treats two
+nulls as equal: "any null value is considered unequal to (distinct from) any non-null value, and any two nulls are
+considered equal". Plain `<>` gives null, not true, when the only change is adding or removing the Hindi name, so
+that edit would be lost. SAP behaves the same way here: saving a product without changing it does not change its
+timestamp.
+
+### Copying what changed
+
+<JavaExample file="commerce/hybris/CatalogSync.java" region="sync" />
+
+The job picks every staged product whose change time is *different* from its stamp, not later than it. That covers
+an edit saved by a server whose clock runs behind.
+
+The copy and the stamp are two parts of one statement. In PostgreSQL, "All the statements are executed with the same
+snapshot", so both parts see the same rows. With two separate statements, an edit committed between them could be
+stamped without being copied, and the next run would skip it.
+
+### What the shop shows
+
+<JavaExample file="commerce/hybris/CatalogSync.java" region="shop" />
+
+<JavaExample file="commerce/hybris/CatalogSyncTest.java" region="first-sync" test />
+
+The socks are online but still waiting for approval, so the shop does not show them. A second run copies nothing,
+because nothing changed.
+
+<JavaExample file="commerce/hybris/CatalogSyncTest.java" region="changes" test />
+
+<JavaExample file="commerce/hybris/CatalogSyncTest.java" region="approval" test />
+
+In this example, approval is copied like any other field, so withdrawing a product in staged hides it only after
+the next sync. In your own project, check which fields its sync job copies before you rely on this.
+
+<JavaExample file="commerce/hybris/CatalogSyncTest.java" region="jobs" test />
+
+## What goes wrong
+
+### An edited job copies nothing
+
+<JavaExample file="commerce/hybris/CatalogSyncPitfallsTest.java" region="edited-job" test />
+
+This is the documented behaviour, not a bug in the example. SAP's page says that once a product is copied, "Unless
+the product's last change date changes, that product will not be synchronized any more with that rule, even if the
+rule was edited." Its advice is to change the product and change it back, which moves the change time. A general
+fix is to store a fingerprint of the job's settings with each stamp, and treat a stamp with an old fingerprint as
+missing. That costs a full copy every time the job changes, which is the point.
+
+### A watermark by time
+
+<JavaExample file="commerce/hybris/CatalogSyncPitfallsTest.java" region="watermark" test />
+
+"Copy what changed since the last run" sounds the same as a stamp, but it is not. A change time is set when the
+edit is made, and the edit becomes visible only when it commits. In PostgreSQL, `now()` is the time the transaction
+began. An edit that began before a run and committed during it has a time before the next watermark, so no run ever
+copies it. <LessonLink id="kafka-patterns" hash="reading-the-outbox-by-the-last-id-seen">The outbox relay</LessonLink>
+has the same problem with ids.
+
+### Deleted in staged, still on sale
+
+<JavaExample file="commerce/hybris/CatalogSyncPitfallsTest.java" region="deleted" test />
+
+A job that copies changes never sees a product that is gone. SAP's sync rules have an option for this: "existing
+products in the target catalog version that do not exist in the source catalog version should be removed". Search
+indexes have the same gap. For Solr, SAP recommends running a full index "regularly to make sure the data, which has
+already been removed from the database, is also removed from solr".
+
+### Other mistakes
+
+- **Fixing a product in online.** A one-way sync overwrites the fields it copies. A fix made straight in online
+  lasts until the next time that product is copied, so make fixes in staged.
+- **A heavy sync at the busiest hour.** SAP's documentation notes that synchronisations "may cause heavy load on
+  your servers" and suggests running them when load is low. A large catalogue sync competes with shoppers for the
+  same database.
+- **A partial `UPDATE` line in ImpEx.** Blank cells for header columns become nulls, not "leave as it is".
+- **SAP words in a general interview.** "I wrote a prepare interceptor" means little outside SAP shops. "I
+  validated and filled in fields before every save, in a hook the platform calls" is the same work in words
+  everyone knows.
+
+## Interview questions
+
+<details class="qa">
+<summary>You worked on SAP Commerce. Explain what you built to someone who has never used it.</summary>
+
+I start from the general idea and add the SAP name second. For example: "The product data had a draft copy that
+merchandisers edited and a published copy the shop read. A scheduled job copied changed products from draft to
+published. In SAP Commerce these are the Staged and Online catalogue versions and a sync job." Then I talk about the
+problems I solved, such as edits that never reached the shop, which are the same in any stack.
+
+</details>
+
+<details class="qa">
+<summary>How do staged and online catalogues work, and how would you build them without SAP Commerce?</summary>
+
+People edit staged. The shop reads only online, and only approved products. A sync job copies staged to online in
+one direction. It does not compare everything each run: it stores, per job and product, the change time it last
+copied, and copies products whose change time is different now. Without SAP Commerce, I would keep both copies in
+one table with a version column, save a stamp per job and product, and do the copy and the stamp in one statement,
+so both see the same rows.
+
+</details>
+
+<details class="qa">
+<summary>A merchandiser changed the sync job to copy one more attribute, and nothing changed online. Why?</summary>
+
+The job copies only products whose change time differs from its stamp, and editing the job does not change any
+product. SAP's documentation describes exactly this, and its workaround is to change a product and change it back.
+A better design stores a fingerprint of the job's settings with each stamp, so a changed job copies everything once.
+
+</details>
+
+<details class="qa">
+<summary>What does reserved stock mean in SAP Commerce, and how is it different from a checkout hold?</summary>
+
+In SAP Commerce, the actual stock level is what the warehouse last reported, and reserved counts what has been
+sold since then: "treated as sold but still returnable". A checkout hold is stock set aside for a shopper who has
+not paid yet, released if they never pay. Both reduce what the shop can still sell, but a hold can still come back
+on its own. In an interview I say which one I mean.
+
+</details>
+
+<details class="qa">
+<summary>What would you keep, and what would you change, moving an SAP Commerce shop to Spring Boot services?</summary>
+
+In my view, keep the ideas: draft and published catalogue data, price lists with written rules, a process that
+drives the order, and stock that is checked and changed in one step. Change what the platform did for you without
+you seeing it: own the schema and its indexes, write queries in SQL you can read in a query plan, and make the
+order process an explicit state machine with tests for every event. Move one area at a time, behind the same API,
+rather than all at once.
+
+</details>
+
+## Exercise
+
+**Remove what staged no longer has.** In your own copy of the examples project, add a `removeMissing` setting to
+`SyncJob`, as SAP's sync rules have.
+
+You are done when:
+
+1. A job with `removeMissing` deletes online products that staged no longer has, and their stamps, after it copies.
+2. A product deleted from staged and later saved again with the same values and time is copied again. Explain in a
+   comment why this needs the stamp gone.
+3. If staged has no products at all, the job removes nothing and says why: an empty staged catalogue is more likely
+   a failed import than a closed shop.
+4. `aProductDeletedFromStagedIsStillSoldOnline` still passes for a job without the setting.
+
+## Quiz
+
+<Quiz id="commerce-hybris-map" />
+
+## Sources
+
+<Sources />

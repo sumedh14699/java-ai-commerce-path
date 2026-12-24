@@ -309,7 +309,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['commerce-cart-inventory', 'kafka-patterns'],
   },
   {
-    id: 'commerce-hybris-map', track: 'main', phase: 5, week: 17, hours: 3, status: PLANNED,
+    id: 'commerce-hybris-map', track: 'main', phase: 5, week: 17, hours: 3, status: P,
     title: 'Hybris concepts, mapped',
     summary: 'SAP Commerce (Hybris) concepts mapped to general architecture.',
     prerequisites: ['commerce-orders'],
