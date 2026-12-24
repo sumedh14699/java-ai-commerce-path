@@ -285,19 +285,19 @@ const mainLessons: readonly Lesson[] = [
 
   // Phase 5: Commerce engineering
   {
-    id: 'commerce-catalogue', track: 'main', phase: 5, week: 16, hours: 4, status: PLANNED,
+    id: 'commerce-catalogue', track: 'main', phase: 5, week: 16, hours: 4, status: P,
     title: 'Catalogue',
     summary: 'Products, variants, search and clean product data.',
     prerequisites: ['data-sql'],
   },
   {
-    id: 'commerce-pricing', track: 'main', phase: 5, week: 16, hours: 4, status: PLANNED,
+    id: 'commerce-pricing', track: 'main', phase: 5, week: 16, hours: 4, status: P,
     title: 'Pricing and promotions',
     summary: 'Price lists, promotions, rounding and coupon stacking.',
     prerequisites: ['commerce-catalogue'],
   },
   {
-    id: 'commerce-cart-inventory', track: 'main', phase: 5, week: 16, hours: 4, status: PLANNED,
+    id: 'commerce-cart-inventory', track: 'main', phase: 5, week: 16, hours: 4, status: P,
     title: 'Cart and inventory',
     summary: 'Reservations, overselling and concurrency.',
     prerequisites: ['commerce-pricing', 'data-transactions'],

@@ -1,0 +1,410 @@
+---
+title: Catalogue
+description: Products and the variants a shop actually sells, a supplier feed cleaned into the shop's own sizes, colours and categories with every problem reported, an import that can run twice safely, and PostgreSQL search with filters that hold on one variant and size counts that leave out their own filter, each shown with tested Java.
+lastVerified: 2026-12-25
+sources:
+  - title: "Unicode Standard Annex #15: Unicode Normalization Forms"
+    url: https://www.unicode.org/reports/tr15/
+    checked: 2026-12-25
+  - title: "Java 21 API: Normalizer"
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/text/Normalizer.html
+    checked: 2026-12-25
+  - title: "Java 21 API: Character.isWhitespace"
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Character.html
+    checked: 2026-12-25
+  - title: "Unicode FAQ: Indic scripts and joiners"
+    url: https://www.unicode.org/faq/indic.html
+    checked: 2026-12-25
+  - title: "PostgreSQL 17: Generated Columns"
+    url: https://www.postgresql.org/docs/17/ddl-generated-columns.html
+    checked: 2026-12-25
+  - title: "PostgreSQL 17: Constraints (unique constraints and NULL)"
+    url: https://www.postgresql.org/docs/17/ddl-constraints.html
+    checked: 2026-12-25
+  - title: "PostgreSQL 17: INSERT, ON CONFLICT"
+    url: https://www.postgresql.org/docs/17/sql-insert.html
+    checked: 2026-12-25
+  - title: "PostgreSQL 17: Controlling Text Search"
+    url: https://www.postgresql.org/docs/17/textsearch-controls.html
+    checked: 2026-12-25
+  - title: "PostgreSQL 17: Text Search Dictionaries (stop words)"
+    url: https://www.postgresql.org/docs/17/textsearch-dictionaries.html
+    checked: 2026-12-25
+  - title: "PostgreSQL 17: Text Search Parsers"
+    url: https://www.postgresql.org/docs/17/textsearch-parsers.html
+    checked: 2026-12-25
+  - title: "PostgreSQL 17: Table Expressions (LATERAL)"
+    url: https://www.postgresql.org/docs/17/queries-table-expressions.html
+    checked: 2026-12-25
+  - title: "PostgreSQL 17: Indexes on Expressions"
+    url: https://www.postgresql.org/docs/17/indexes-expressional.html
+    checked: 2026-12-25
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+Search, the cart, pricing and any AI assistant all read the catalogue. If it lists one shoe as two products, accepts
+a size nobody can read, or shows a product as in stock in size 9 when only size 10 is left, every system after it
+passes the mistake on to the customer. Interviews ask how you model products with sizes and colours, how you import
+messy supplier data, and how search filters and counts work.
+
+## Core idea
+
+### Products and variants
+
+A *product* is what a customer thinks of: the Trail Runner 2. A *variant* is one thing the shop can sell and count:
+the Trail Runner 2 in black, UK size 9. Each variant has a *SKU* (stock keeping unit), the code that stock, prices,
+carts and orders all use.
+
+The ways a product's variants differ are its *axes*. Running shoes vary by size and colour; a water bottle varies
+only by colour. The product's category decides its axes, and every variant must have a value for each axis and
+no other. Two variants of one product can never be the same option, such as two SKUs for black, size 9.
+
+Price and stock belong to the SKU, and to their own services. The catalogue keeps a copy of them only so that search
+can filter by them. The cart and checkout ask the real services again, as in <LessonLink id="commerce-pricing" />
+and <LessonLink id="commerce-cart-inventory" />.
+
+### A supplier feed is untrusted input
+
+Suppliers send product data as spreadsheets or CSV files, one row per SKU. The same size arrives as "UK 9", "uk9" and
+"9 UK". Names carry invisible characters from copying and pasting. Categories use the supplier's words, not the
+shop's. Cleaning turns each row into the shop's own vocabulary, or rejects it:
+
+1. **Tidy the text.** One form for accented letters, one ordinary space, no invisible marks.
+2. **Read each value into the shop's terms.** Sizes, colours and categories each have a small parser with a fixed
+   list of what the shop accepts.
+3. **Refuse what it cannot read.** An EU size, a colour not on the list or a barcode that is not all digits goes back
+   to the supplier with a reason. A guess that is wrong sells the wrong shoe.
+4. **Collect every problem in a row**, so the supplier can fix them all at once.
+5. **Check each product as a whole.** If one style's rows disagree about the brand, or give two SKUs for one option,
+   a person decides which row is right. The whole product waits, because half a product is worse than none.
+
+Good products still import while others are rejected.
+
+### Unicode: same look, different text
+
+Two strings can look the same and still differ. "é" can be one character, or "e" followed by a combining accent.
+Unicode calls these *canonically equivalent*: they represent the same character and "when correctly displayed should
+always have the same visual appearance and behavior". *Normalization Form C* (NFC) turns every such sequence into
+one standard form, so equal-looking names compare equal.
+
+There is a stronger form, NFKC, which also folds *compatibility* characters, such as "½", into plain ones. Unicode
+calls compatibility equivalence "a weaker type of equivalence", for characters that "may have distinct visual
+appearances or behaviors". It is useful for matching, but it changes meaning: a pitfall below shows what it does to
+a shoe size of 9½. The cleaner uses NFC for all text, and reads "½" as a half before anything else can change it.
+
+Some invisible characters matter. In Devanagari, Unicode says a ZERO WIDTH JOINER "should be inserted after the
+virama" to force a half letter form. The cleaner removes zero-width spaces and byte order marks, but keeps the two
+joiners.
+
+### Importing twice must be safe
+
+Imports fail halfway and get run again, so each one must be safe to repeat:
+
+- **Upsert on keys from the feed.** The SKU and the product code come from the data, so the second import finds the
+  rows the first one wrote. A key generated during the import would create every product again.
+- **Skip rows that would not change.** `ON CONFLICT DO UPDATE ... WHERE` updates a row only when a value differs.
+  PostgreSQL says "only rows for which this expression returns true will be updated". The second import reports
+  zero rows changed, which is also an easy check that nothing surprising happened.
+- **One transaction per product.** A product and its variants are saved together or not at all, so search never sees
+  half a product. A product the database refuses leaves everything else alone.
+- **Refuse what needs a person.** A SKU that moves to another product is more often a typo than a real move.
+- **A missing row is not a delete.** A feed may leave out a SKU because it sold out, because the row was rejected, or
+  by mistake. The variant stays listed. Stopping a product is a separate decision with its own steps.
+
+### Search over products, filters over variants
+
+The shopper searches for products, but filters by things that belong to variants: size 9, in stock, under ₹4,000.
+Two rules keep the results honest:
+
+- **Every variant filter must hold on the same variant.** "Size 9 and in stock" means a size 9 that is in stock, not a
+  product with a size 9 somewhere and stock somewhere else.
+- **Each result is one product.** The page limit counts products, and the price shown is the cheapest variant that
+  meets the filters.
+
+Text search uses PostgreSQL's full-text search: a `tsvector` column with the words of each product, a GIN index, and
+`websearch_to_tsquery` for what the shopper types. <LessonLink id="design-cases" /> covers these basics, ranking, and
+a fallback for typos. This lesson adds the catalogue's side:
+
+- The searchable words include every colour the product is sold in, so "black running shoes" works.
+- A product code or SKU, such as `TR2` or `TR2-BLK-9`, goes straight to its product before any text search. Text search
+  reads codes badly, as a pitfall shows.
+- **Facets**, the counts beside each filter such as "size 9 (2)", count products, and leave out their own filter.
+  Otherwise, once the shopper picks size 9, every other size shows zero, and they cannot switch.
+
+## Working example
+
+### The model
+
+<JavaExample file="commerce/catalogue/Product.java" region="model" />
+
+The checks live in the record's constructor, so no code anywhere can build a product that breaks them.
+
+<JavaExample file="commerce/catalogue/ProductTest.java" region="option-test" test />
+
+### Cleaning the feed
+
+Text first. The comments say why each step is there.
+
+<JavaExample file="commerce/catalogue/FeedCleaner.java" region="tidy" />
+
+Sizes have their own small parser. The range check is the shop's own rule, and it also catches sizes that a broken
+export has mangled.
+
+<JavaExample file="commerce/catalogue/FeedCleaner.java" region="size" />
+
+<JavaExample file="commerce/catalogue/FeedCleanerTest.java" region="sizes-test" test />
+
+A row is checked on its own, and every problem is collected:
+
+<JavaExample file="commerce/catalogue/FeedCleaner.java" region="row" />
+
+<JavaExample file="commerce/catalogue/FeedCleanerTest.java" region="row-test" test />
+
+"8.90123E+12" is what a long barcode looks like after a spreadsheet has shown it in scientific notation. Its last
+digits are gone, so the row must go back to the supplier.
+
+Then rows become products. A SKU or barcode seen twice rejects the later row; rows of one style that disagree hold
+back the whole product:
+
+<JavaExample file="commerce/catalogue/FeedCleaner.java" region="group" />
+
+<JavaExample file="commerce/catalogue/FeedCleanerTest.java" region="disagree-test" test />
+
+### Storing it
+
+<JavaExample file="commerce/catalogue/CatalogueStore.java" region="schema" />
+
+A few choices in this schema:
+
+- `search` is a *generated column*: PostgreSQL works it out from `search_words` whenever the row is written. The
+  PostgreSQL 17 documentation says "PostgreSQL currently implements only stored generated columns", and
+  "the keyword STORED must be specified".
+- `UNIQUE NULLS NOT DISTINCT` makes two bottles with no size and the same colour a duplicate. A plain `UNIQUE` would
+  allow it, as a pitfall shows.
+- The two unique indexes on `replace(code, '-', '')` and `replace(sku, '-', '')` are *indexes on expressions*. In the
+  documentation's words, an index column "can be a function or scalar expression computed from one or more columns
+  of the table". Search uses them to find a code typed with or without hyphens, and they stop `TR-2` and `TR2` from
+  ever being two products.
+
+<JavaExample file="commerce/catalogue/CatalogueStore.java" region="save" />
+
+The search words are worked out after the variants are saved, from what is stored. A colour that this feed did not
+mention is still for sale, so it stays searchable.
+
+<JavaExample file="commerce/catalogue/CatalogueStoreTest.java" region="again-test" test />
+
+<JavaExample file="commerce/catalogue/CatalogueStoreTest.java" region="left-out-test" test />
+
+<JavaExample file="commerce/catalogue/CatalogueStoreTest.java" region="move-test" test />
+
+### Searching it
+
+The SQL is built from fixed pieces in the code. Every value the shopper typed is sent as a parameter.
+
+<JavaExample file="commerce/catalogue/CatalogueSearch.java" region="search" />
+
+`CROSS JOIN LATERAL` runs the variant query once for each product, with that product's code. The PostgreSQL
+documentation explains that `LATERAL` lets a subquery "reference columns provided by preceding FROM items". An
+aggregate with no `GROUP BY` always returns one row, so `best.from_price` is null exactly when no variant meets the
+filters.
+
+<JavaExample file="commerce/catalogue/CatalogueSearch.java" region="sizes" />
+
+The tests use a small shop. The Trail Runner 2 is sold out in size 9 but has stock in size 10; the Road Racer 5 has
+size 9 in stock in two colours.
+
+<JavaExample file="commerce/catalogue/CatalogueSearchTest.java" region="same-variant-test" test />
+
+<JavaExample file="commerce/catalogue/CatalogueSearchTest.java" region="sizes-test" test />
+
+<JavaExample file="commerce/catalogue/CatalogueSearchTest.java" region="code-test" test />
+
+## What goes wrong
+
+### Separate EXISTS for each filter
+
+<JavaExample file="commerce/catalogue/CataloguePitfallsTest.java" region="separate-exists" test />
+
+Each `EXISTS` can be met by a different variant. The shopper opens the Trail Runner, picks size 9, and finds it sold
+out. Put all the variant conditions in one subquery, on one variant.
+
+### A plain join and LIMIT
+
+<JavaExample file="commerce/catalogue/CataloguePitfallsTest.java" region="join-limit" test />
+
+A product appears once for each variant that matches. The page of two shows one product, and the next page starts in
+the wrong place. `DISTINCT` hides the repeats, but then the price shown has to come from somewhere; the `LATERAL`
+query gives one row per product with its cheapest matching price.
+
+### Counting variants in facets
+
+<JavaExample file="commerce/catalogue/CataloguePitfallsTest.java" region="count-variants" test />
+
+The facet says 3, the shopper picks it and sees 2 products. Count `DISTINCT` products.
+
+### A missing size is not a value to UNIQUE
+
+<JavaExample file="commerce/catalogue/CataloguePitfallsTest.java" region="nulls" test />
+
+The PostgreSQL documentation says: "By default, two null values are not considered equal in this comparison. That
+means even in the presence of a unique constraint it is possible to store duplicate rows that contain a null value
+in at least one of the constrained columns." `NULLS NOT DISTINCT` changes that.
+
+### Generated columns see one row
+
+<JavaExample file="commerce/catalogue/CataloguePitfallsTest.java" region="generated" test />
+
+The documentation is direct: "The generation expression can only use immutable functions and cannot use subqueries
+or reference anything other than the current row in any way." The colours live in another table, so the import
+writes them into `search_words`. `to_tsvector` without a configuration name depends on a setting, so it is not
+immutable either. The same goes for `concat_ws`, which is why the column is built from one text column.
+
+### A brand that is a stop word
+
+<JavaExample file="commerce/catalogue/CataloguePitfallsTest.java" region="stop-word" test />
+
+PostgreSQL drops *stop words*, which the documentation describes as words that "are very common, appear in almost
+every document, and have no discrimination value". In the English configuration these include "up", "on", "off" and
+"over", so a brand with such a name cannot be found by text search, in this lesson's own `CatalogueSearch` too. Worse,
+the word disappears from the query, so "up running shoes" finds every running shoe. The remedy shown here is the
+brand filter, which compares the brand column exactly:
+
+<JavaExample file="commerce/catalogue/CatalogueSearchTest.java" region="brand-test" test />
+
+If the shop sells such a brand, its name also needs a place in text search that does not drop stop words, such as a
+second `tsvector` built with the `simple` configuration.
+
+### Codes in text search
+
+<JavaExample file="commerce/catalogue/CataloguePitfallsTest.java" region="hyphen" test />
+
+The text search parser reads "TR-2" as the word "tr" followed by a *signed integer*, a token type its documentation
+lists with the example "-1234". So "TR-2" never matches "TR2". This is why `CatalogueSearch` looks for an exact code
+or SKU first, with hyphens removed on both sides.
+
+### Text that looks the same
+
+<JavaExample file="commerce/catalogue/CleanTextPitfallsTest.java" region="looks-same" test />
+
+A name typed on one keyboard and pasted from another document can create two products, or fail to find one. The Java
+documentation for `Normalizer` puts it plainly: "When you are searching or comparing text, you must ensure that these
+two sequences are treated as equivalent."
+
+### strip() and the no-break space
+
+<JavaExample file="commerce/catalogue/CleanTextPitfallsTest.java" region="strip" test />
+
+`String.strip` removes characters that `Character.isWhitespace` accepts, and that method excludes "a non-breaking
+space ('\u00A0', '\u2007', '\u202F')". A no-break space looks like any other space, so nobody notices it in a
+feed until two names fail to match.
+
+### NFKC and nine and a half
+
+<JavaExample file="commerce/catalogue/CleanTextPitfallsTest.java" region="nfkc" test />
+
+NFKC spells "½" as "1⁄2", using a fraction slash, with no space after the 9. A clean-up that keeps only digits then
+reads size 912, and one that stops at the slash reads 91. The cleaner reads the half first, and its range check would
+refuse either number.
+
+### A barcode stored as a number
+
+<JavaExample file="commerce/catalogue/CleanTextPitfallsTest.java" region="barcode" test />
+
+A barcode is an identifier made of digits, not a quantity. Keep it as text. The same goes for phone numbers, PIN
+codes and SKUs that happen to be all digits.
+
+### Other mistakes
+
+- **Guessing.** Converting EU sizes, mapping an unknown category to the nearest one, or accepting "Sunset Haze" as
+  red each sells the wrong item to someone. Reject with a reason, and let the business add the mapping.
+- **Deleting what a feed left out.** Orders, carts and reviews still point at those SKUs. Mark products as no longer
+  sold through a separate, deliberate step.
+- **Sorting sizes as text.** As text, "10" sorts before "9". `CatalogueSearch` sorts sizes as numbers, which is safe
+  only because the cleaner accepts nothing else.
+- **One colour field for display and filters.** Real catalogues often keep the supplier's colour name, such as
+  "Midnight Navy", for display, and map it to a colour family, "navy", for the filter. This example keeps one field
+  to stay short.
+
+## Interview questions
+
+<details class="qa">
+<summary>How would you model products that come in sizes and colours?</summary>
+
+I separate the product, which customers see and search for, from its variants, which the shop sells and counts.
+Each variant has its own SKU, and stock, prices and order lines all refer to the SKU. The product's category decides
+which axes its variants vary by, and every variant has exactly those values. A unique constraint on the product and
+its axis values stops two SKUs for one option; in PostgreSQL I use `NULLS NOT DISTINCT`, so a missing axis value still
+counts. I keep price and stock in their own services and copy them into the catalogue only for search filters.
+
+</details>
+
+<details class="qa">
+<summary>A search for running shoes, size 9, in stock, shows a product whose size 9 is sold out. Why, and how do you fix it?</summary>
+
+The query almost certainly checks each filter on its own, for example with two `EXISTS` subqueries, so the size
+matches one variant and the stock matches another. Every variant filter must hold on the same variant, so I put
+them all in one subquery over the product's variants. In PostgreSQL, a `LATERAL` subquery that takes the cheapest
+matching price gives one row per product, so `LIMIT` counts products and the price shown is one the shopper can
+actually buy.
+
+</details>
+
+<details class="qa">
+<summary>How would you import a supplier feed of 50,000 rows safely?</summary>
+
+I treat it as untrusted input. Each row is tidied, with Unicode normalization and whitespace clean-up, then each
+value is read into the shop's own vocabulary or rejected with a reason, and every problem in the row is collected.
+Rows are grouped into products, and a product whose rows disagree is held back as a whole. Saving is an upsert keyed
+by values from the feed, skipping rows that would not change, with one transaction per product, so a rerun is safe
+and a refused product leaves everything else alone. The import reports rows changed and every rejection, and it
+never deletes what a feed left out.
+
+</details>
+
+<details class="qa">
+<summary>How do facet counts work, and what goes wrong with them?</summary>
+
+A facet count says how many products the shopper would see if they picked that value, with all their other filters
+kept. So each facet must leave out its own filter; otherwise, after picking size 9, every other size shows zero. It
+must count distinct products, not variants, because a product with two colours in size 9 is one result. And it must
+apply the other variant filters to the same variant, the same way the results do, or the counts and the results
+disagree.
+
+</details>
+
+<details class="qa">
+<summary>Why look up product codes before running text search?</summary>
+
+Shoppers, support staff and AI agents often type a code, and text search handles codes badly. PostgreSQL's parser
+reads "TR-2" as the word "tr" and the number minus two, so it never matches "TR2", and English stop words can remove
+parts of a query entirely. An exact lookup on the code or SKU, with hyphens removed and backed by an index on that
+expression, is fast and precise. Text search then handles everything else.
+
+</details>
+
+## Exercise
+
+**Add colour counts.** Add a `colours` map to `CatalogueSearch.Page`, built the same way as `sizes`: for each colour,
+how many products the shopper would see if they picked it.
+
+You are done when:
+
+1. For `Query.words("running shoes").size("9").colour("black").inStock()` on the test shop, the results are only
+   the Road Racer 5, and the colour counts are black 1, navy 1, red 1, in that order.
+2. The size counts for the same query are 9: 1 and 10: 1.
+3. The colour counts leave out the colour filter but keep every other filter, on the same variant.
+4. A test shows a product that comes in two matching colours counted once under each colour.
+
+## Quiz
+
+<Quiz id="commerce-catalogue" />
+
+## Sources
+
+<Sources />

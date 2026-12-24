@@ -1,0 +1,59 @@
+{
+  "questions": [
+    {
+      "question": "Ten shoppers each try to hold one of the last three pairs at the same moment, each running UPDATE stock SET reserved = reserved + 1 WHERE sku = ? AND on_hand - reserved >= 1 in its own transaction. How many get a hold?",
+      "options": [
+        "Exactly three",
+        "Up to ten, depending on thread timing",
+        "Exactly one, because the row is locked",
+        "None, because the transactions deadlock"
+      ],
+      "answer": 0,
+      "explanation": "Each update waits for the one before it on the same row, then re-checks its WHERE against the new counts. After three holds, on_hand - reserved is 0 and the other seven update nothing."
+    },
+    {
+      "question": "A checkout asks for shoes and socks. The socks line is held, then the shoes line falls short. What should the shop hold for this order?",
+      "options": [
+        "The socks, so the shopper can pay for them on their own",
+        "Nothing: the whole checkout rolls back, order row included",
+        "The socks, until the hold runs out",
+        "Both lines, and let the payment step fail"
+      ],
+      "answer": 1,
+      "explanation": "A checkout is one decision. setRollbackOnly undoes the socks line and the order row, so the answer OutOfStock is the whole truth and a retry starts clean."
+    },
+    {
+      "question": "After the payment succeeds, confirm returns RELEASED. What does that mean, and what should happen next?",
+      "options": [
+        "The stock was sold; nothing more to do",
+        "The confirm failed and should be retried with the same order reference until it returns SOLD",
+        "The hold ended before the payment was recorded; refund, or hold the stock again under a new order reference",
+        "The sweeper made a mistake and the stock should be taken anyway"
+      ],
+      "answer": 2,
+      "explanation": "The stock went back on sale and may now be held by someone else. The old order reference answers Finished, so a new hold needs a new reference. If that hold fails, refund."
+    },
+    {
+      "question": "Why does the sweeper select due holds with FOR UPDATE SKIP LOCKED?",
+      "options": [
+        "So several sweepers take different batches and none waits for an order that a confirm is changing",
+        "So it can release orders even while a confirm holds their lock",
+        "Because SKIP LOCKED makes the CHECK constraints run later",
+        "Because PostgreSQL refuses LIMIT without it"
+      ],
+      "answer": 0,
+      "explanation": "Locked rows are skipped, not waited for. An order a confirm is changing is left alone, and if it is still HELD after that, the next run picks it up."
+    },
+    {
+      "question": "Both pairs on the shelf are held online. The shop till runs UPDATE stock SET on_hand = on_hand - 1 for that SKU. What happens with CHECK (reserved <= on_hand) in place?",
+      "options": [
+        "The sale goes through and available becomes -1",
+        "The sale goes through and one online hold is released",
+        "The update waits until one of the holds ends",
+        "The update is refused, because 2 pairs would be held with 1 on the shelf"
+      ],
+      "answer": 3,
+      "explanation": "The constraint stops the till from selling a held pair. The right fix is for every channel to sell from available stock, with the same conditional update or the same reserve call."
+    }
+  ]
+}
