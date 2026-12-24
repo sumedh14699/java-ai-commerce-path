@@ -43,7 +43,7 @@ class EvalTracingTest {
 
     // region wiring
     ChatClient observedClient() {
-        // The token counter. Spring Boot registers this handler for you; wired by hand, nothing counts tokens.
+        // The token counter. Spring AI's auto-configuration adds it when there is a MeterRegistry; by hand, you do.
         telemetry.observations.observationConfig().observationHandler(new ChatModelMeterObservationHandler(meters));
         AnthropicChatModel model = AnthropicChatModel.builder()
                 .options(ClaudeModels.create("test-key", api.baseUrl(), Duration.ofSeconds(5)).getOptions())

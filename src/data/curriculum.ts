@@ -271,7 +271,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['ai-tools', 'spring-security'],
   },
   {
-    id: 'ai-evals', track: 'main', phase: 4, week: 15, hours: 5, status: PLANNED,
+    id: 'ai-evals', track: 'main', phase: 4, week: 15, hours: 5, status: P,
     title: 'Evaluating AI features',
     summary: 'Test sets, regression checks, tracing and cost limits.',
     prerequisites: ['ai-rag', 'ai-tools'],

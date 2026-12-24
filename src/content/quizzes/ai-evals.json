@@ -1,0 +1,59 @@
+{
+  "questions": [
+    {
+      "question": "A prompt change keeps the pass rate at 80%. One case that passed before now fails, and one that failed before now passes. What should the regression check do?",
+      "options": [
+        "Approve it: the pass rate did not drop",
+        "Block it, and name the case that broke",
+        "Approve it, because one fix makes up for one break",
+        "Ask for more trials, because the rate is the same"
+      ],
+      "answer": 1,
+      "explanation": "An average can hide a case that broke. Customers who send that kind of request get worse results, whatever the total says. Compare case by case and block on a case that went from passing to failing."
+    },
+    {
+      "question": "A case expects the reader to refuse with \"no product category\". The reader returns NotUnderstood(\"the model did not finish: max_tokens\"). How should the grader score it?",
+      "options": [
+        "Pass: the reader refused, as the case expects",
+        "Fail: it refused for another reason, so the case did not show what it tests",
+        "Skip it, because a cut-off answer is not the model's fault",
+        "Pass, but mark the case as flaky"
+      ],
+      "answer": 1,
+      "explanation": "A cut-off answer and a bad JSON answer are also NotUnderstood. Graded on the type alone, a refusal case would pass on a broken reply. Grade the reason."
+    },
+    {
+      "question": "Spring AI 2.1.1's RelevancyEvaluator asks the judge model for YES or NO. The judge replies \"Yes.\" What is the result?",
+      "options": [
+        "A pass, with the judge's reply as feedback",
+        "A pass with a score of 1",
+        "A fail with empty feedback, because only a bare \"yes\" counts",
+        "An exception, because the reply is not JSON"
+      ],
+      "answer": 2,
+      "explanation": "The evaluator passes only when the whole stripped reply equals \"yes\", ignoring case. \"Yes.\" fails, and the feedback is an empty string, so a judge that agreed looks the same as one that said no."
+    },
+    {
+      "question": "A spend guard advisor runs before Spring AI's ToolCallingAdvisor. It checks the limit, then records the call's tokens. One call makes three tool rounds. What happens?",
+      "options": [
+        "The guard checks the limit before each round",
+        "The guard records only the last round's tokens",
+        "The guard records all three rounds, but checked the limit only once, before the first",
+        "The tool loop is refused because the guard is outside it"
+      ],
+      "answer": 2,
+      "explanation": "An advisor before ToolCallingAdvisor runs once per call. The tool calling advisor adds up every round's usage on the final response, so the guard records the whole loop, but one call can go well past the limit. Put a per-round check after the tool calling advisor."
+    },
+    {
+      "question": "A dashboard adds up every series of Spring AI's gen_ai.client.token.usage counter to show tokens used. What does it show?",
+      "options": [
+        "The right total",
+        "Only the input tokens",
+        "Twice the real number, because there are input, output and total series",
+        "Nothing, because the counter is a timer"
+      ],
+      "answer": 2,
+      "explanation": "Spring AI records input, output and total tokens as separate series of the same counter, told apart by gen_ai.token.type. Summing all of them counts every token twice. Filter on the token type."
+    }
+  ]
+}

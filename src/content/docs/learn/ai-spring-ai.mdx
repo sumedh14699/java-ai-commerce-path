@@ -174,7 +174,9 @@ token counts in the response.
 <JavaExample file="ai/springai/SpendGuardAdvisorTest.java" region="advisor-test" test />
 
 The second call throws before it reaches the model, so it costs nothing. As its comment says, the advisor only
-covers `call()`: streamed calls would need a `StreamAdvisor` too.
+covers `call()`: streamed calls would need a `StreamAdvisor` too. With tools, it sees one call however many rounds
+the tool loop takes. It records every round's tokens, but checks the limit only before the first round;
+<LessonLink id="ai-evals" /> shows a limit that is checked before every round.
 
 ### Streaming a description
 

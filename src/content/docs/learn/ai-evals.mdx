@@ -1,0 +1,387 @@
+---
+title: Evaluating AI features
+description: How to measure an AI feature instead of guessing. An eval set for the request reader, graded by code, run several times per case, with a spending limit inside the tool loop, a regression check against a stored baseline, a trace for every case, and a model judge that is checked against people before it is trusted. Every result on this page comes from scripted answers; a separate command runs the same set against Claude.
+lastVerified: 2026-12-24
+sources:
+  - title: "Anthropic: Define success criteria and build evaluations"
+    url: https://platform.claude.com/docs/en/test-and-evaluate/develop-tests
+    checked: 2026-12-24
+  - title: "Spring AI: Evaluation and Testing"
+    url: https://docs.spring.io/spring-ai/reference/evaluation/index.html
+    checked: 2026-12-24
+  - title: "Spring AI: Evaluators"
+    url: https://docs.spring.io/spring-ai/reference/evaluation/evaluators.html
+    checked: 2026-12-24
+  - title: "Spring AI: LLM Response Evaluation with LLM-as-a-Judge"
+    url: https://docs.spring.io/spring-ai/reference/evaluation/llm-as-judge.html
+    checked: 2026-12-24
+  - title: "Spring AI: Advisors API"
+    url: https://docs.spring.io/spring-ai/reference/api/advisors.html
+    checked: 2026-12-24
+  - title: "Spring AI: Observability"
+    url: https://docs.spring.io/spring-ai/reference/observability/index.html
+    checked: 2026-12-24
+  - title: "OpenTelemetry: Semantic conventions for generative AI client inference"
+    url: https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/client-inference.md
+    checked: 2026-12-24
+---
+
+import FlowDiagram from '../../../components/diagrams/FlowDiagram.astro';
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+The earlier AI lessons tested the code around the model with scripted answers. That proves what your code does with
+an answer. It says nothing about how often a real model gives a good one. An **evaluation** measures that, on many
+requests, and measures it again whenever the prompt, the model or the retrieval changes. Without one, "the new
+prompt seems better" is a guess.
+
+Three questions are still open. <LessonLink id="ai-llm-basics" /> asked whether the cheaper model is good enough.
+<LessonLink id="ai-rag" /> asked whether Claude reliably replies `NO_ANSWER` to a stock question. The
+<LessonLink id="ai-spring-ai" /> lesson asked how well a real model reads shopping requests. This lesson builds the tools to answer them. It does not answer them for you, because the answers come from runs
+against the real model with your own cases.
+
+## Core idea
+
+Anthropic's guide describes a loop: write test cases, write a first prompt, test it against the cases, refine it,
+and finally test against **held-out** cases before you ship. Each pass through the loop is an eval run.
+
+| Term | Meaning |
+|---|---|
+| Eval case | One input, with what a right answer looks like |
+| Eval set | All the cases, kept in the repository next to the code they test |
+| Grader | What decides pass or fail for one answer: code, a model or a person |
+| Trial | One run of one case. The same input can get different answers, so each case runs several times |
+| Baseline | The stored report of the version you trust. The next run is compared with it |
+| Regression | A case that passed in the baseline and fails now |
+| Judge | A model used as a grader, for answers that code cannot grade |
+| Held-out set | Cases you do not look at while you tune the prompt, kept for the final check |
+
+For graders, the same guide says to "choose the fastest, most reliable, most scalable method". Code comes first:
+"Fastest and most reliable, extremely scalable, but also lacks nuance". A model judge is "Fast and flexible,
+scalable and suitable for complex judgment. Test to ensure reliability first, then scale." People are "Most flexible
+and high quality, but slow and expensive. Avoid if possible."
+
+<FlowDiagram
+  caption="One eval run. Everything except the model call is ordinary code, so it is tested like any other code."
+  paths={[{
+    label: 'An eval run, top to bottom',
+    steps: [
+      { name: 'Eval set', detail: '13 requests, each with the filters it should produce' },
+      { name: 'RequestReader', detail: 'the real prompt and code, with a fixed clock', via: 'each case, three trials' },
+      { name: 'ReaderGrader', detail: 'compares each field in code', via: 'the reading' },
+      { name: 'EvalRun', detail: 'counts passes, stops at the budget, keeps a trace id', via: 'pass or the problems' },
+      { name: 'RegressionCheck', detail: 'case by case against the baseline', via: 'the report' },
+      { name: 'Merge or block', detail: 'with the cases that changed, and why' },
+    ],
+  }]}
+/>
+
+A run cannot make the model's answers repeatable. As <LessonLink id="ai-llm-basics" /> showed, Claude no longer
+accepts a temperature, and even temperature 0 was never fully deterministic. So each case runs more than once, and
+the report says which cases passed every time.
+
+## Working example
+
+### The eval set
+
+<JavaExample file="ai/evals/ReaderCase.java" region="case" />
+
+<JavaExample file="ai/evals/ReaderEvalSet.java" region="clock" />
+
+<JavaExample file="ai/evals/ReaderEvalSet.java" region="cases" />
+
+Each case has an id that never changes, so runs can be compared case by case. The tag says what kind of request it
+is: plain, missing details, unusual formats, dates, requests to refuse, and prompt injection. The injection cases are
+must-pass: any trial that follows the customer's text instead of the rules blocks the change.
+<LessonLink id="ai-security" /> covers injection in depth.
+
+The clock is fixed, so "by Friday" has one right answer. A case lists every name that counts as right for a
+product, because the reader returns free text.
+
+Thirteen cases are enough to show the code and far too few to trust. Anthropic's guide says to "Prioritize volume
+over quality": "More questions with slightly lower signal automated grading is better than fewer questions with
+high-quality human hand-graded evals." A real set grows from real requests, with personal details removed. Every
+new kind of failure seen in production becomes a case.
+
+### Grading by code
+
+<JavaExample file="ai/evals/ReaderGrader.java" region="grade" />
+
+<JavaExample file="ai/evals/ReaderGrader.java" region="same" />
+
+<JavaExample file="ai/evals/ReaderGraderTest.java" region="grader-test" test />
+
+Each wrong field gets its own line, with what was expected. A report that only says "failed" sends someone to read
+logs. Deciding what counts as the same answer, such as "UK 9" and "9", happens once, in code, and not differently
+by each person who reads a result.
+
+A refusal is graded on its reason. The reader also returns `NotUnderstood` when the answer was cut off or was not
+JSON. Graded only on the type, a refusal case would pass on a broken reply.
+
+### Several trials per case
+
+<JavaExample file="ai/evals/EvalRun.java" region="results" />
+
+<JavaExample file="ai/evals/EvalRun.java" region="run" />
+
+<JavaExample file="ai/evals/EvalRunTest.java" region="run-test" test />
+
+A case that passes every trial is `PASSED`, one that never passes is `FAILED`, and one in between is `FLAKY`. A
+flaky case is a finding in itself: the customer gets the right filters on some days and not on others.
+
+An exception is an `ERROR`, kept apart from the failures. A timeout says nothing about how well the model reads
+requests, so it must not lower the score. It must not raise it either: a run with errors cannot approve a change.
+The same goes for cases that did not run because the budget ran out.
+
+### A budget for the run
+
+<JavaExample file="ai/evals/EvalBudget.java" region="budget" />
+
+<JavaExample file="ai/evals/EvalBudgetTest.java" region="budget-test" test />
+
+Every trial is a paid model call, and a judge adds more. The budget uses the cost meter from
+<LessonLink id="ai-llm-basics" />, with the prices of the model the run is for. The second test shows why: the
+scripted response names Opus 5.6, but the run is priced as Haiku.
+
+The order puts the budget after the tool calling advisor. Spring AI's advisors page explains the effect: "An advisor
+before ToolCallingAdvisor runs once per call. An advisor after it runs again for every tool round, and sees each
+intermediate request and response." So the limit is checked before every round. It can still go over by one round,
+never by a whole tool loop.
+
+### Comparing with the baseline
+
+<JavaExample file="ai/evals/RegressionCheck.java" region="compare" />
+
+<JavaExample file="ai/evals/RegressionCheckTest.java" region="gate-test" test />
+
+<JavaExample file="ai/evals/EvalRun.java" region="report" />
+
+The report is stored as JSON next to the eval set, and its label says what ran: the prompt version, the model and
+its settings. A change to the prompt or the model runs the set again and compares the two reports.
+
+The check is strict where it must be and loose where it can be. A case that went from passing to failing blocks
+the change. A must-pass case blocks on any trial. A case that became flaky is a note, because three trials of a
+case that varies can come out either way. If the set itself changed, the two runs are not comparable, so the check
+says to run the baseline again.
+
+### A trace for every case
+
+<JavaExample file="ai/evals/EvalTracingTest.java" region="wiring" test />
+
+<JavaExample file="ai/evals/EvalTracingTest.java" region="trace-test" test />
+
+Spring AI records an observation for each `ChatClient` call and each model call, and the tracing from
+<LessonLink id="observability" /> turns them into spans. The runner opens an `eval.case` span around each trial, so
+the model call's span sits inside it. The report keeps the trace id of the first failing trial: the line for a
+failed case leads straight to its trace.
+
+Spring AI's observability page says: "Prompts, completions, tool arguments and other content are never recorded by
+default, because they can be large and can contain personal data." The last assertion checks that. Its page also
+notes that "Spring Boot samples traces at 10% by default". The tracing setup here keeps every trace, which is what
+an eval run needs. In production, the trace you want may not have been kept.
+
+### A judge for answers code cannot grade
+
+The reader's filters can be compared in code. A help bot's answer cannot: "within 30 days" and "for a month" are
+both right. For those, a model can act as the judge.
+
+<JavaExample file="ai/evals/Judge.java" region="judge" />
+
+<JavaExample file="ai/evals/JudgeTest.java" region="judge-test" test />
+
+Anthropic's tips for model grading are to "Have detailed, clear rubrics", to "Be empirical or specific" and to use a
+grader with thinking on, "so that it reasons before it produces an evaluation score." The rubric asks one narrow
+question: is every fact in the answer stated in the extracts? The verdict has a reason, so a person can check it. An
+answer the judge cannot parse is an error, not a "no".
+
+Spring AI's evaluators page advises: "Select the best AI model for the evaluation, which may not be the same model
+used to generate the response." Before trusting any judge, measure it against answers that people have graded.
+
+<JavaExample file="ai/evals/JudgeAgreement.java" region="agreement" />
+
+<JavaExample file="ai/evals/JudgeAgreementTest.java" region="agreement-test" test />
+
+The two kinds of disagreement cost different amounts. A false pass lets an answer with a made-up promise reach
+customers. A false fail sends a good answer to a person for review. Count them apart, and decide in advance which
+rate is acceptable. Measure again whenever the judge's model or rubric changes.
+
+### Running it against Claude
+
+<JavaExample file="ai/evals/LiveReaderEval.java" region="main" />
+
+<JavaExample file="ai/evals/LiveReaderEvalTest.java" region="live-test" test />
+
+The live run is a program, not a test. A test that called the real API whenever a key was set would spend money on
+every build of every developer who has one. This program says how many calls it may make, stops at the limit and
+prints the report as JSON to keep as the baseline. Run it from `examples/` with a key in `ANTHROPIC_API_KEY`:
+
+```bash
+./mvnw -q compile exec:java -Dexec.mainClass=dev.commercepath.ai.evals.LiveReaderEval \
+  -Dexec.args="claude-haiku-5-5 0.50 3"
+```
+
+Without a key it stops before any call, with "Set ANTHROPIC_API_KEY to call the model". The tests above run the
+same code against the local fake server. **No run against Claude was made for this lesson**, so this page shows no
+pass rates. Every result above comes from scripted answers.
+
+To answer the first open question, run the set on Opus 5.6 and keep the report as the baseline. Then run it on
+Haiku 5.5 and compare the two reports with `RegressionCheck`. The comparison lists the cases Haiku gets wrong, and
+each run prints what it cost. Whether the saving is worth those cases is a product decision. The eval makes it a
+decision about named cases, not a feeling.
+
+## What goes wrong
+
+### An average that hides a broken case
+
+<JavaExample file="ai/evals/EvalsPitfallsTest.java" region="average" test />
+
+A new prompt fixed one case and broke another. The pass rate did not move. A gate on the average would merge it, and
+the customers who send the first kind of request would get worse filters. Compare case by case.
+
+### One trial per case
+
+<JavaExample file="ai/evals/EvalsPitfallsTest.java" region="one-trial" test />
+
+A case that passes half the time looks steady in a single run, and looks like a regression or a fix in the next.
+Run each case several times. Three trials will not measure a rate precisely, but they show which cases vary.
+
+### Spring AI's evaluators read only a bare "yes"
+
+<JavaExample file="ai/evals/EvalsPitfallsTest.java" region="spring-judge" test />
+
+In Spring AI 2.1.1, `RelevancyEvaluator` and `FactCheckingEvaluator` pass only when the whole reply, without spaces
+around it, equals "yes" in any case. A judge that answers "Yes." agreed, and the case still fails. The feedback is
+empty, so nothing says why. A broken judge looks the same as a judge that said no. Ask for a structured verdict
+instead, as `Judge` does.
+
+### A judge nobody checked
+
+<JavaExample file="ai/evals/EvalsPitfallsTest.java" region="always-yes" test />
+
+A judge that says yes to everything gives a perfect score to the help bot. Only answers that people have graded
+show it. Spring AI's judge page shows an advisor that retries an answer with the judge's feedback until it passes.
+Each retry is another paid call to two models. In my view, that belongs in an eval run first, where its cost and its
+agreement with people can be measured.
+
+### A spend limit checked once per call
+
+<JavaExample file="ai/evals/EvalsPitfallsTest.java" region="guard-once" test />
+
+The spend guard from the <LessonLink id="ai-spring-ai" /> lesson sits outside the tool loop. Spring AI adds up every round's
+tokens on the final response, so the guard records the whole loop. But it checks the limit only before the first
+round. One call spent $0.0144 against a $0.005 limit. `EvalBudget` sits inside the loop for that reason.
+
+### Summing the token counter
+
+<JavaExample file="ai/evals/EvalTracingTest.java" region="tokens-test" test />
+
+`gen_ai.client.token.usage` has one series for input tokens, one for output and one for the total. A dashboard that
+sums every series counts each token twice. Filter on `gen_ai.token.type`.
+
+The counter needs `ChatModelMeterObservationHandler`. Spring AI's auto-configuration defines it when the
+application has a `MeterRegistry`. Wired by hand, as here, nothing counts tokens until you register it yourself.
+
+### Metric names that are not settled
+
+Spring AI 2.1.1 emits `gen_ai.client.token.usage`, with span keys such as `gen_ai.usage.input_tokens`.
+OpenTelemetry's conventions for generative AI use the same `gen_ai` prefix, and they are still marked
+"Development". They have moved to their own repository and now name the token metrics
+`gen_ai.client.inference.usage.input_tokens` and similar. A dashboard built on today's names may break on an
+upgrade. Build it on what your library version emits, and check the names when you upgrade.
+
+### Prompts in the logs
+
+Spring AI can log every prompt and completion, with `spring.ai.chat.observations.log-prompt` and
+`log-completion`. The docs warn: "If you enable logging of the chat prompt and completion data, there's a risk of
+exposing sensitive or private information." In a shop, a prompt holds what a customer typed. Turn it on in a test
+environment with test data, not in production.
+
+### Tuning on the whole set
+
+If you change the prompt until every case passes, the set stops measuring anything: the prompt now fits these 13
+requests. Keep some cases back, the held-out set, and run them only when you think you are done. If they do much
+worse than the rest, the prompt was tuned to the cases, not to the task.
+
+## Interview questions
+
+<details class="qa">
+<summary>How do you test a feature built on an LLM when its answers vary?</summary>
+
+In two layers. Ordinary tests use a scripted model, and check what my code does with each kind of answer: good,
+cut off, not JSON, impossible values. They run on every build and cost nothing. On top, an eval set runs the real
+prompt against the real model, several trials per case, graded by code where possible. It runs when the prompt,
+model or retrieval changes, with a spending limit, and is compared case by case with a stored baseline. Must-pass
+cases, such as prompt injection, block a change on any failed trial.
+
+</details>
+
+<details class="qa">
+<summary>How would you decide whether a cheaper model can replace the current one?</summary>
+
+I run the same eval set on both models, with the same prompt and several trials per case, and keep the current
+model's report as the baseline. The regression check lists the cases the cheaper model gets wrong, and each run
+reports what it cost. Then the decision is concrete: these three date cases fail, and the saving is this much a day
+at our traffic. I would also look at flaky cases, because a model that is right two times in three is a support
+problem.
+
+</details>
+
+<details class="qa">
+<summary>When do you use an LLM as a judge, and how do you know it can be trusted?</summary>
+
+Only for answers that code cannot grade, such as whether a help answer is supported by the pages it cites. I give
+the judge one narrow question and a rubric, and ask for a structured verdict with a reason. Before relying on it, I
+run it on answers that people have graded and count false passes and false fails separately. A false pass on a help
+bot means a made-up promise reaches customers, so that rate decides whether the judge is usable. I measure it again
+when the judge's model or rubric changes.
+
+</details>
+
+<details class="qa">
+<summary>The pass rate is the same after a prompt change. Is it safe to ship?</summary>
+
+Not on that alone. The same rate can hide one case fixed and another broken. I compare case by case: any case that
+passed before and fails now blocks the change, and so does a must-pass case that failed any trial. Cases that became
+flaky are worth reading even when they do not block. And if some cases did not run, because of the budget or an
+error, the run cannot approve anything.
+
+</details>
+
+<details class="qa">
+<summary>How do you keep evaluation runs from costing too much?</summary>
+
+Each run has a budget in dollars, priced with the model it is for, and checked before every model round, inside the
+tool loop, so one long loop cannot overrun it. When the budget runs out, the remaining cases are reported as not
+run, never as passes or failures. Code graders cost nothing, so I use a judge only where code cannot grade. Runs are
+started on purpose, not on every build, and the live run is a program, not a test that a key in the environment
+could trigger.
+
+</details>
+
+## Exercise
+
+**Evaluate the help bot.** <LessonLink id="ai-rag" /> left a question open: does Claude reply `NO_ANSWER` when a
+stock question reaches it? Build an eval set for `HelpAnswerer` with the same runner.
+
+You are done when:
+
+- A `HelpCase` implements `EvalCase` and expects either an answer that cites given pages, or a `NoAnswer` with a
+  reason. "Is the Trail Runner 2 in stock in size 9?" expects the reason "the help pages do not cover this", and is
+  must-pass.
+- A test shows that "no help page matches the question", the refusal made before the model is called, does not pass
+  a case that expects the model's own refusal.
+- Answered cases are graded by `Judge`, and an answer the judge cannot parse counts as an error.
+- With a scripted model, a reply such as "Yes, it is in stock [sizes-1]." for the stock question makes
+  `RegressionCheck` block the change.
+
+## Quiz
+
+<Quiz id="ai-evals" />
+
+## Sources
+
+<Sources />
