@@ -1,0 +1,59 @@
+{
+  "questions": [
+    {
+      "question": "A page loads 20 orders with a derived query, then shows each order's lines. OrderLine.product is LAZY, and the lines use 6 distinct products. How many SQL statements run in one transaction, with no batch fetching?",
+      "options": [
+        "1",
+        "2",
+        "21",
+        "27"
+      ],
+      "answer": 3,
+      "explanation": "One for the orders, one per order for its lines (20), and one per distinct product (6), because the persistence context returns an already loaded product without a query. That is 27, the N+1 problem plus more."
+    },
+    {
+      "question": "Inside a @Transactional method you load a Product, call setPricePaise on it, and never call save(). What happens at commit?",
+      "options": [
+        "Nothing: without save() the change is lost",
+        "Hibernate writes an UPDATE, because dirty checking finds the changed managed entity",
+        "Spring throws an exception about an unsaved entity",
+        "The change is written only if the entity has a @Version field"
+      ],
+      "answer": 1,
+      "explanation": "Entities loaded in a transaction are managed. At flush, by default at commit, Hibernate compares them with their loaded state and writes the differences. That is convenient, and a surprise when code changes an entity only to calculate something."
+    },
+    {
+      "question": "A controller calls a @Transactional service that returns an Order entity, then reads order.getLines() while building JSON, and gets LazyInitializationException. Which fix is best?",
+      "options": [
+        "Map lines with FetchType.EAGER",
+        "Catch the exception and return an empty list",
+        "Fetch the lines in the service query, with a join fetch, entity graph or projection, and return a DTO",
+        "Turn on spring.jpa.open-in-view"
+      ],
+      "answer": 2,
+      "explanation": "The lines must be loaded while the persistence context is open, and only for the use case that needs them. EAGER loads them everywhere, and open-in-view hides the problem by running the queries during serialisation."
+    },
+    {
+      "question": "ShopOrder has an id assigned by the application and no @Version field. What does orderRepository.save(new ShopOrder(99, \"c-9\")) send to the database?",
+      "options": [
+        "A SELECT for order 99, then an INSERT, because Spring Data treats an entity with an id as possibly existing and calls merge()",
+        "Only an INSERT, because the object was just created with new",
+        "Only a SELECT, because merge() never inserts",
+        "An UPDATE, which fails because the row does not exist"
+      ],
+      "answer": 0,
+      "explanation": "Spring Data JPA checks a non-primitive version first, and without one it checks the id: a non-null id means not new, so it calls merge, which looks the row up. A Long @Version that is null, or implementing Persistable, tells it the entity is new."
+    },
+    {
+      "question": "On Hibernate 7.4 with PostgreSQL, a repository method pages a query that join fetches order lines. What happens?",
+      "options": [
+        "Hibernate reads every matching row and applies the page in memory",
+        "The limit is applied to the orders in SQL, and each order comes back with all its lines",
+        "It always fails, because a fetch join cannot be paged",
+        "The page counts order lines, so an order can be cut in half"
+      ],
+      "answer": 1,
+      "explanation": "Hibernate 7.4 processes the limit as part of the SQL query when the database supports limits inside subqueries. Hibernate 6 and earlier 7.x versions applied it in memory, which is why older advice warns against it."
+    }
+  ]
+}

@@ -159,19 +159,19 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['spring-core'],
   },
   {
-    id: 'data-sql', track: 'main', phase: 2, week: 5, hours: 5, status: PLANNED,
+    id: 'data-sql', track: 'main', phase: 2, week: 5, hours: 5, status: P,
     title: 'SQL that performs',
     summary: 'Joins, indexes and reading query plans.',
     prerequisites: [],
   },
   {
-    id: 'data-transactions', track: 'main', phase: 2, week: 5, hours: 5, status: PLANNED,
+    id: 'data-transactions', track: 'main', phase: 2, week: 5, hours: 5, status: P,
     title: 'Transactions and locking',
     summary: 'Isolation levels, propagation, optimistic and pessimistic locks.',
     prerequisites: ['data-sql', 'spring-core'],
   },
   {
-    id: 'data-jpa', track: 'main', phase: 2, week: 6, hours: 5, status: PLANNED,
+    id: 'data-jpa', track: 'main', phase: 2, week: 6, hours: 5, status: P,
     title: 'JPA without surprises',
     summary: 'N+1 queries, fetching strategies, and when to use plain SQL.',
     prerequisites: ['data-transactions'],

@@ -1,0 +1,59 @@
+{
+  "questions": [
+    {
+      "question": "At Read Committed, two requests each run SELECT available (both get 1), check it in Java, then run UPDATE stock SET available = 0. Both commit. What happened?",
+      "options": [
+        "The second UPDATE failed with a serialization error",
+        "The second request waited, saw 0 and declined",
+        "Both customers were sold the one item, and nothing reported an error",
+        "The CHECK (available >= 0) constraint rejected the second write"
+      ],
+      "answer": 2,
+      "explanation": "This is a lost update. Read Committed does not stop it, both writes set a valid value, and no statement fails. A conditional UPDATE, a FOR UPDATE lock or a version check prevents it."
+    },
+    {
+      "question": "Twenty concurrent requests run UPDATE stock SET available = available - 1 WHERE sku = 'SOX-1' AND available >= 1 at Read Committed, with 10 in stock. How many change a row?",
+      "options": [
+        "Exactly 10, because a waiting UPDATE re-checks its WHERE against the newly committed row",
+        "Possibly more than 10, because each statement read the count before the others committed",
+        "Only 1, because the row is locked by the first",
+        "None, because Read Committed cannot run concurrent updates on one row"
+      ],
+      "answer": 0,
+      "explanation": "PostgreSQL makes the second updater wait for the first, then re-evaluates the WHERE clause on the updated version of the row. Once the count reaches 0, the remaining updates match no row."
+    },
+    {
+      "question": "Each campaign redemption reads the sum of existing redemptions, then inserts a new row if the budget allows. Under which PostgreSQL isolation level can two concurrent redemptions no longer both succeed and overspend?",
+      "options": [
+        "Read Uncommitted",
+        "Read Committed",
+        "Repeatable Read",
+        "Serializable"
+      ],
+      "answer": 3,
+      "explanation": "This is write skew: the transactions read the same rows but write different ones, so no row lock or update conflict stops them. Only Serializable detects that no one-at-a-time order gives this result, and aborts one of them with 40001."
+    },
+    {
+      "question": "A Serializable transaction runs inside a @Transactional method. Where should the retry on serialization failure go?",
+      "options": [
+        "In a try/catch around the SQL inside the @Transactional method",
+        "Around the call to the @Transactional method, so every attempt is a new transaction from the start",
+        "In a finally block that calls commit again",
+        "Nowhere: Spring retries serialization failures automatically"
+      ],
+      "answer": 1,
+      "explanation": "The failure can arrive at commit, after the method body has finished, and a failed transaction cannot continue. The whole transaction must run again with fresh reads, so the retry wraps the transactional call from outside."
+    },
+    {
+      "question": "checkout() and award() are both @Transactional with the default propagation. checkout() calls award(), which throws an exception that triggers rollback, and checkout() catches it and returns normally. What happens?",
+      "options": [
+        "The order commits and the points are skipped",
+        "Only award()'s insert is rolled back",
+        "Spring rolls back everything and throws UnexpectedRollbackException when checkout() tries to commit",
+        "The exception is swallowed and nothing is written, with no error"
+      ],
+      "answer": 2,
+      "explanation": "With REQUIRED both methods share one transaction, and award()'s failure marks it rollback-only. Catching the exception does not clear the mark, so the commit becomes a rollback and Spring says so with UnexpectedRollbackException."
+    }
+  ]
+}
