@@ -1,0 +1,381 @@
+---
+title: MCP servers in Java
+description: The shop's catalogue offered to other AI applications through a Model Context Protocol server, built with Spring AI 2.1 and the MCP Java SDK. The server is an OAuth 2.0 resource server that checks every token's audience and scopes, refuses web pages from other sites, takes the customer from the token and decides every word a client sees when a tool fails. Tests use a real MCP client over HTTP, raw HTTP for the headers, and Claude on the host side.
+lastVerified: 2026-12-24
+sources:
+  - title: "Spring AI: Model Context Protocol (MCP)"
+    url: https://docs.spring.io/spring-ai/reference/mcp/index.html
+    checked: 2026-12-24
+  - title: "Spring AI: MCP Server Boot Starter"
+    url: https://docs.spring.io/spring-ai/reference/mcp/server/index.html
+    checked: 2026-12-24
+  - title: "Spring AI: Stateless Streamable-HTTP MCP Servers"
+    url: https://docs.spring.io/spring-ai/reference/mcp/server/stateless.html
+    checked: 2026-12-24
+  - title: "Spring AI: MCP 2026-07-28 (\"Modern\") Servers"
+    url: https://docs.spring.io/spring-ai/reference/mcp/server/modern.html
+    checked: 2026-12-24
+  - title: "Spring AI: MCP Server Annotations"
+    url: https://docs.spring.io/spring-ai/reference/mcp/annotations/server.html
+    checked: 2026-12-24
+  - title: "Spring AI: MCP Tool Callbacks"
+    url: https://docs.spring.io/spring-ai/reference/mcp/client/tools.html
+    checked: 2026-12-24
+  - title: "Spring AI: Using MCP Tools"
+    url: https://docs.spring.io/spring-ai/reference/tools/mcp.html
+    checked: 2026-12-24
+  - title: "MCP specification 2025-11-25: Transports"
+    url: https://modelcontextprotocol.io/specification/2025-11-25/basic/transports
+    checked: 2026-12-24
+  - title: "MCP specification 2025-11-25: Authorization"
+    url: https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization
+    checked: 2026-12-24
+  - title: "MCP specification 2025-11-25: Security Best Practices"
+    url: https://modelcontextprotocol.io/specification/2025-11-25/basic/security_best_practices
+    checked: 2026-12-24
+  - title: "MCP specification 2025-11-25: Tools"
+    url: https://modelcontextprotocol.io/specification/2025-11-25/server/tools
+    checked: 2026-12-24
+  - title: "RFC 9728: OAuth 2.0 Protected Resource Metadata"
+    url: https://www.rfc-editor.org/rfc/rfc9728
+    checked: 2026-12-24
+  - title: "Spring Security: OAuth 2.0 Protected Resource Metadata"
+    url: https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/protected-resource-metadata.html
+    checked: 2026-12-24
+  - title: "Anthropic: MCP connector"
+    url: https://platform.claude.com/docs/en/agents-and-tools/mcp-connector
+    checked: 2026-12-24
+---
+
+import FlowDiagram from '../../../components/diagrams/FlowDiagram.astro';
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+In <LessonLink id="ai-tools" />, the shop's tools lived inside one application. The Model Context Protocol (MCP)
+lets other AI applications use them too: a desktop assistant, an agent in an IDE, or another team's chatbot. That
+turns the tools into a public API that a model drives. The server must decide who may call what, and what each
+caller is told, exactly as for any other API.
+
+## Core idea
+
+MCP is an open protocol. An AI application, the **host**, runs one **MCP client** for each **MCP server** it uses.
+The client asks the server for its tools (`tools/list`) and calls them (`tools/call`). The host passes the tools to
+its model, as in the tool calling lesson, and runs a call when the model asks for one. Messages are JSON-RPC: a
+request has a method and parameters, and the reply has a result or an error.
+
+| Term | Meaning |
+|---|---|
+| Host | The AI application. It holds the model and decides which servers to use |
+| MCP client | The part of the host that talks to one server |
+| MCP server | Your program. It offers tools, and can also offer resources and prompts |
+| Transport | How messages travel: stdio for a server the host starts as a child process, Streamable HTTP for a remote one |
+| Stateless server | A Streamable HTTP server that keeps no session, so any instance can answer any request |
+| Tool execution error | A normal result with `isError: true`, which the model reads. It is not a JSON-RPC error |
+
+<FlowDiagram
+  caption="One tool call to the shop's MCP server. The transport checks nothing about who is calling: Spring Security does."
+  paths={[{
+    label: 'A call, top to bottom',
+    steps: [
+      { name: 'Host', detail: 'Claude asks for search_products' },
+      { name: 'Spring Security', detail: 'token: signature, issuer, audience, scope', via: 'POST /mcp, Bearer token' },
+      { name: 'MCP transport', detail: 'checks the Origin header, stores the caller', via: 'the checked token' },
+      { name: 'MCP server', detail: 'lists only the tools the token allows', via: 'JSON-RPC' },
+      { name: 'CatalogueTools', detail: 'checks the scope again, builds the result', via: 'arguments and caller' },
+      { name: 'Shop', detail: 'prices, stock, carts' },
+    ],
+  }]}
+/>
+
+The server in this lesson offers three tools: `search_products`, `check_stock` and `add_to_cart`. It does not offer
+`place_order`. The reason comes up below, in what goes wrong.
+
+### Versions
+
+The examples use Spring AI 2.1.1 with the MCP Java SDK 2.2.1, and Spring AI's plain modules: `spring-ai-mcp`,
+`spring-ai-mcp-annotations` and `mcp-spring-webmvc`. In Spring AI 2.0 the Spring MVC and WebFlux transports moved
+out of the SDK into Spring AI, under the group `org.springframework.ai`.
+
+MCP now has two generations. The 2026-07-28 revision of the specification has no handshake and no session, and every
+request stands alone. Earlier revisions, up to 2025-11-25, start with an `initialize` handshake. Spring AI supports
+both, and its overview warns: "The two generations cannot talk to each other, so choose the one that the other side
+speaks." This server speaks the 2025-11-25 revision, in its stateless form, so the rules quoted here come from that
+revision. Anthropic's MCP connector page says a server must be reachable over HTTP and "supports both Streamable HTTP
+and SSE transports". It does not mention the 2026-07-28 revision. Check what each host you need supports.
+
+The Spring AI docs build such a server with the starter `spring-ai-starter-mcp-server-webmvc` and
+`spring.ai.mcp.server.protocol=STATELESS`. The examples build the same pieces by hand, so you can see each one, and
+so other applications in the examples project do not get an MCP endpoint from auto-configuration.
+
+## Working example
+
+### The tools
+
+<JavaExample file="ai/mcp/CatalogueTools.java" region="read-tools" />
+
+<JavaExample file="ai/mcp/CatalogueTools.java" region="cart-tool" />
+
+`@McpTool` turns a method into a tool, and its parameters into a JSON schema. The annotation hints tell a client
+that the two read tools change nothing. They are only hints: the specification says "clients MUST consider tool
+annotations to be untrusted unless they come from trusted servers."
+
+The `McpTransportContext` parameter is filled in by the server and left out of the schema, so the model never
+chooses it. That is where the customer comes from. No tool takes a customer id, and every price comes from the shop.
+
+### Who is calling
+
+<JavaExample file="ai/mcp/CatalogueMcpServer.java" region="transport" />
+
+<JavaExample file="ai/mcp/Caller.java" region="caller" />
+
+The transport's context extractor runs once per request, after Spring Security has checked the token. It stores a
+`Caller`: the token's subject and its scopes. It does not store the token. A tool that never sees the token cannot
+pass it on to another service.
+
+### The same scopes for the list and the call
+
+<JavaExample file="ai/mcp/CatalogueTools.java" region="scopes" />
+
+<JavaExample file="ai/mcp/CatalogueMcpServer.java" region="server" />
+
+A token with only `catalogue:read` sees two tools. A token that also has `cart:write` sees three. The list filter
+only hides tools, so every tool checks its scope again when it is called. A later test shows why both checks are
+needed.
+
+<JavaExample file="ai/mcp/CatalogueMcpServerTest.java" region="list-test" test />
+
+<JavaExample file="ai/mcp/CatalogueMcpServerTest.java" region="refusal-test" test />
+
+These tests use the MCP Java SDK's client over real HTTP, as a host would. The client's connection code is in
+`McpTokens`:
+
+<JavaExample file="ai/mcp/McpTokens.java" region="tokens" test />
+
+### Results the server controls
+
+<JavaExample file="ai/mcp/ToolResults.java" region="results" />
+
+<JavaExample file="ai/mcp/ToolResultsTest.java" region="results-test" test />
+
+The specification defines two kinds of error. A malformed request or an unknown tool gets a JSON-RPC error. A tool
+that ran and failed returns a result with `isError: true`, and "Clients SHOULD provide tool execution errors to
+language models to enable self-correction." So anything in an error result will probably reach a model, and the
+model provider. Every tool here returns its result through `ToolResults`: a shop refusal passes on, and any other
+failure becomes one fixed sentence.
+
+### A resource server in front
+
+<JavaExample file="ai/mcp/McpSecurity.java" region="chain" />
+
+<JavaExample file="ai/mcp/McpSecurity.java" region="decoder" />
+
+The MCP authorization specification treats the server as an OAuth 2.0 resource server. Two of its rules matter most:
+"MCP servers MUST validate that access tokens were issued specifically for them as the intended audience", and "MCP
+servers MUST NOT accept or transit any other tokens." The decoder's audience is the MCP server's own URL. A token
+from the same issuer for the shop's REST API is refused.
+
+<JavaExample file="ai/mcp/McpSecurityTest.java" region="token-tests" test />
+
+A client without a token gets a 401 whose `WWW-Authenticate` header points to the metadata document, at
+`/.well-known/oauth-protected-resource`. That document, defined in RFC 9728, names the authorization server and
+the scopes. Spring Security 7.2 serves it. Two details are easy to miss:
+
+- **`resource` must be the exact public URL.** RFC 9728 says the value "MUST be identical to the URL that the
+  client used to make the request to the resource server", or the client must not use the data. The 401 header is
+  built from the request's own host, so behind a proxy the application must see the public host.
+- **One claim was not set by this code.** Left alone, Spring writes
+  `"tls_client_certificate_bound_access_tokens": true`. That claims support for tokens bound to a client certificate. This server does not check that, so the chain sets it
+  to `false`, which RFC 9728 says is the default when the field is left out.
+
+A token that is valid but lacks a scope gets a 403. For that case the specification says the server SHOULD send
+`error="insufficient_scope"`, the `scope` the request needs and `resource_metadata`, so the client can ask for a
+token with more scopes. Spring Security's own 403 names the error but sends neither of the other two, so the chain
+uses its own handler for `/mcp`:
+
+<JavaExample file="ai/mcp/McpSecurity.java" region="denied" />
+
+That covers the scope the security chain can see, because it belongs to the URL. A call to `add_to_cart` without
+`cart:write` is different. The tool's name is inside the JSON-RPC body, which the chain does not read, so that call
+gets an error result that names the missing scope, with HTTP status 200. A host that wants to ask for more scopes at
+that point has only the text to go on. A proper 403 there would need a filter that reads and parses every request
+before the transport does.
+
+### Web pages from other sites
+
+<JavaExample file="ai/mcp/McpSecurityTest.java" region="origin-tests" test />
+
+The transports page of the specification says "Servers MUST validate the Origin header on all incoming connections
+to prevent DNS rebinding attacks", and "If the Origin header is present and invalid, servers MUST respond with HTTP
+403 Forbidden." A browser adds `Origin` to a page's requests, so a page on another site is refused. A client that
+is not a web page, such as the SDK client in these tests, sends no `Origin` unless it chooses to, and is served. The
+same page adds: "When
+running locally, servers SHOULD bind only to localhost (127.0.0.1) rather than all network interfaces (0.0.0.0)".
+
+### Claude on the other side
+
+<JavaExample file="ai/mcp/McpHostTest.java" region="host-test" test />
+
+On the host, Spring AI's `SyncMcpToolCallbackProvider` turns the server's tools into ordinary tool callbacks. The
+model gets the server's names, descriptions and schemas exactly as the server wrote them, and only the tools this
+token may see. The result comes back to Claude as the MCP content blocks in JSON, with the shop's JSON inside.
+
+## What goes wrong
+
+### The transport alone is open to anyone
+
+<JavaExample file="ai/mcp/McpPitfallsTest.java" region="naive-tools" test />
+
+<JavaExample file="ai/mcp/McpPitfallsTest.java" region="open-endpoint" test />
+
+The Spring AI server page is direct about it: "With the default configuration the MCP endpoint (POST /mcp by
+default) accepts all requests, allowing any network-accessible client to enumerate and invoke your registered tools,
+resources, and prompts without credentials." It adds that the transports do not check `Origin` by default either.
+Here a caller with no token fills a cart for a customer id it made up. Listening only on localhost does not save
+you: "A web page opened in a local browser can reach a localhost server through cross-origin requests and DNS
+rebinding."
+
+### Hiding a tool does not block it
+
+<JavaExample file="ai/mcp/McpPitfallsTest.java" region="hidden-tool" test />
+
+A list filter decides what `tools/list` returns. It does not stop `tools/call` for a name the client already knows,
+from documentation, an old list or a guess. Check the permission where the tool runs, as `CatalogueTools` does.
+
+### Exception text and its root cause reach the client
+
+<JavaExample file="ai/mcp/McpPitfallsTest.java" region="error-leak" test />
+
+The annotations page says a RuntimeException "is converted to an error CallToolResult and conveyed to the model".
+Spring AI 2.1.1 builds the text from the exception's message and its root cause's message. Here that is a database
+user and host. A safe outer message does not help, because the root cause is added anyway. An exception with no
+cause has its message repeated, and the separator is the operating system's, so the text differs between Windows and
+Linux. Build the result yourself, as `ToolResults` does.
+
+### Bridging in-app tools that need approval
+
+<JavaExample file="ai/mcp/McpPitfallsTest.java" region="confirmation" test />
+
+The tool calling lesson's `placeOrder` is marked `requiresConfirmation = true`. That mark is read by Spring AI's
+`ToolCallingManager` inside your own application. Bridged to MCP, nothing reads it: the tool is listed like any
+other, and a call runs the method at once. Its description still says "The shop then asks the customer to approve
+the total before anything is ordered", which is no longer true. Only the method's own check, that an approved total
+came with the call, stopped the order.
+
+The specification puts the approval step on the host's side: there "SHOULD always be a human in the loop with the
+ability to deny tool invocations". The server cannot see whether that happened. So in my view a tool that spends a
+customer's money does not belong on a server that any host can call. Keep it in the shop's own app, or have it
+create something the customer confirms in the shop's own interface.
+
+### Tool context goes to the MCP server
+
+<JavaExample file="ai/mcp/McpHostTest.java" region="meta-test" test />
+
+In the tool calling lesson, the tool context stayed in the application. With MCP tools it does not. Spring AI's
+default converter "Passes through all other context entries as metadata", in the `_meta` field of every
+`tools/call`. The docs even suggest using it to pass "additional contextual information (e.g. user id, secrets
+token)". Here a session secret goes to the server. If the server belongs to someone else, set
+`ToolContextToMcpMetaConverter.noOp()`, or a converter that copies only the keys that server should have.
+
+### Accepting a token meant for another API
+
+A server that accepts any token from the right issuer can be used with a token stolen from, or meant for, another
+service. Worse is **token passthrough**: the server takes the client's token and sends it on to a downstream API. The
+security best practices call this "an anti-pattern" and the authorization spec forbids it. Check the audience, as
+the decoder above does, and call downstream services with the server's own credentials.
+
+### The starter's default transport
+
+With the starter, "Without the protocol property, a WebMVC or WebFlux server uses the deprecated SSE protocol." Set
+`spring.ai.mcp.server.protocol` explicitly.
+
+### Tool lists that change
+
+A server can change its tools at any time. Anthropic's connector page warns that "If an unpinned list changes, the
+next request can fail the prefix check on thinking blocks and get a 400 error." That is the same check as in the
+tool calling lesson: on Claude Opus 5.6, the tools sent with a conversation must not change. With the connector, pin
+the list. In your own host, read the list once per conversation. Names matter too. Outside `ChatClient`, Spring AI's
+docs warn that "A remote MCP tool that happens to share a name with a trusted local tool can therefore execute in its
+place."
+
+### Trusting a server you do not run
+
+A remote server's tool descriptions go into your model's request word for word, as the host test shows. A server
+you do not control can write instructions into them, or into its results. Allow only the tools you need, with an
+`McpToolFilter` on the host. <LessonLink id="ai-security" /> covers prompt injection in depth.
+
+## Interview questions
+
+<details class="qa">
+<summary>What is MCP, and when would you offer a service through an MCP server rather than only a REST API?</summary>
+
+MCP is an open protocol through which AI applications use tools, resources and prompts that other programs provide.
+The application, the host, runs a client for each server and gives the server's tools to its model. I would add an
+MCP server when other AI applications, which I do not build, should use my service: an assistant, an IDE agent,
+another team's chatbot. Each of them then needs no code of its own for my service. Behind it I keep the same REST
+API and domain code. The MCP server is a thin layer that chooses which operations to offer and checks every call.
+</details>
+
+<details class="qa">
+<summary>How do you secure a remote MCP server?</summary>
+
+I treat it as an OAuth 2.0 resource server, as the MCP authorization spec does. Every request needs a bearer token,
+and I check its signature, issuer, expiry and audience, which must be this server's URL. Scopes decide which tools a
+token may see and call, and each tool checks its scope again when it runs. The 401 points to the protected resource
+metadata, so clients can find the authorization server, and a 403 names the scope that is missing. I validate the Origin header against DNS rebinding, and I
+build every tool result myself, so no exception text leaks. The tools take the customer from the token, never from
+an argument.
+</details>
+
+<details class="qa">
+<summary>Why must an MCP server check the token's audience?</summary>
+
+Because a token for another API, even from the same issuer, would otherwise work here. Anyone holding a token for any
+of the company's services could call my tools. The MCP spec says servers must check that tokens "were issued
+specifically for them", and must not accept or pass on any other token. Passing a client's token on to a downstream
+API is called token passthrough and is forbidden: the downstream API cannot tell who is really calling, and its own
+checks are bypassed. I call downstream services with the server's own credentials.
+</details>
+
+<details class="qa">
+<summary>Some users should not see a tool. Is hiding it from tools/list enough?</summary>
+
+No. The list filter only changes what `tools/list` returns. A client that knows the name, from documentation or an
+old list, can still call it. I check the permission inside the call as well, from the same table the filter uses, so
+the two cannot drift apart. The list filter is still useful: a model that never sees a tool will not try to use it.
+</details>
+
+<details class="qa">
+<summary>Would you offer place_order on the shop's MCP server?</summary>
+
+Not as a tool that places the order at once. The MCP spec leaves the human approval step to the host, and my server
+cannot see whether the host asked the customer. Spring AI's requiresConfirmation flag only works inside my own
+application's loop. A tool that spends money could prepare a checkout that the customer confirms in the shop's own
+interface, with a total the shop worked out. In my view that is the line: the agent may prepare, the customer
+confirms where the shop can see it.
+</details>
+
+## Exercise
+
+**Limit add_to_cart per customer.** The tools specification says servers "MUST" rate limit tool invocations. Add a
+limit of 10 `add_to_cart` calls per customer per minute.
+
+You are done when:
+
+- A test with the SDK client makes 11 calls in a row for one customer. The 11th gets an error result that tells
+  the model to wait, and it does not reach the shop. Some of the first 10 may be refused for stock; that is fine.
+- A second customer, calling at the same time, is not affected.
+- The limit is keyed on the customer from the token, not on anything the model sends.
+- A comment says what happens when the server runs on more than one instance, and one way to share the limit.
+  <LessonLink id="dsa-sliding-window" /> builds a rate limiter you can reuse.
+
+## Quiz
+
+<Quiz id="ai-mcp" />
+
+## Sources
+
+<Sources />

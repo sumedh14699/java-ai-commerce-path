@@ -265,10 +265,10 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['ai-spring-ai'],
   },
   {
-    id: 'ai-mcp', track: 'main', phase: 4, week: 14, hours: 4, status: PLANNED,
+    id: 'ai-mcp', track: 'main', phase: 4, week: 14, hours: 4, status: P,
     title: 'MCP servers in Java',
     summary: 'Exposing a Java service through a Model Context Protocol server.',
-    prerequisites: ['ai-tools'],
+    prerequisites: ['ai-tools', 'spring-security'],
   },
   {
     id: 'ai-evals', track: 'main', phase: 4, week: 15, hours: 5, status: PLANNED,

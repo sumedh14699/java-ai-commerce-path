@@ -1,0 +1,59 @@
+{
+  "questions": [
+    {
+      "question": "An MCP server is built from Spring AI's stateless Spring MVC transport and the SDK's server, with nothing else in front of it. Who can call its tools?",
+      "options": [
+        "Only MCP clients that complete the initialize handshake",
+        "Anyone who can reach the endpoint, with no credentials, including a web page through the browser",
+        "Only clients on the same machine",
+        "Only clients that send an MCP-Protocol-Version header"
+      ],
+      "answer": 1,
+      "explanation": "The transports check no credentials, and the legacy ones check no Origin header by default either. Spring AI's docs say the default endpoint lets any network-accessible client list and call every tool. A security layer such as Spring Security has to sit in front, even on localhost, because a browser page can reach localhost through cross-origin requests and DNS rebinding."
+    },
+    {
+      "question": "The MCP server's token decoder checks the signature, issuer and expiry, but not the audience. What can go wrong?",
+      "options": [
+        "Nothing: the issuer is trusted, so its tokens are fine",
+        "Tokens expire too late",
+        "A token the same issuer gave for another API, or one stolen from it, also works on the MCP server",
+        "The server cannot read the token's scopes"
+      ],
+      "answer": 2,
+      "explanation": "The MCP authorization spec says servers must check that a token was issued specifically for them as the audience, and must not accept or pass on any other token. Here the audience is the MCP server's own URL, so a token for the shop's REST API gets a 401."
+    },
+    {
+      "question": "A tool filter hides add_to_cart from tools/list for tokens without the cart:write scope. A client with such a token sends tools/call for add_to_cart anyway. What happens if the tool does not check the scope itself?",
+      "options": [
+        "The server answers Unknown tool, because the filter removed it",
+        "The call runs: the filter only changes what the list shows",
+        "Spring Security blocks the request with a 403",
+        "The client cannot send a call for a tool it was not shown"
+      ],
+      "answer": 1,
+      "explanation": "In the stateless server, the list filter decides what tools/list returns and nothing more. A client that knows the name can still call the tool. Check the permission inside the call too, from the same table the filter uses."
+    },
+    {
+      "question": "An @McpTool method throws new IllegalStateException(\"Stock lookup failed\", sqlException), where the SQLException names the database user and host. With Spring AI 2.1.1's defaults, what does the client get?",
+      "options": [
+        "A JSON-RPC error with a generic message",
+        "An error result with only \"Stock lookup failed\"",
+        "An error result with both messages, the database details included, joined by the operating system's line separator",
+        "Nothing: the call times out"
+      ],
+      "answer": 2,
+      "explanation": "Spring AI builds the error text from the exception's message and its root cause's message. A safe outer message does not hide the root cause. Return the result yourself, as ToolResults does, and keep the details in your logs."
+    },
+    {
+      "question": "A host calls a remote MCP tool with chatClient.prompt().toolContext(Map.of(\"customerId\", id, \"sessionSecret\", secret)). With Spring AI's default MCP client settings, where does the secret go?",
+      "options": [
+        "Nowhere: tool context never leaves the application",
+        "To the model provider, inside the tool definitions",
+        "To the MCP server, in the _meta field of the tools/call request",
+        "Only into the application's logs"
+      ],
+      "answer": 2,
+      "explanation": "The default ToolContextToMcpMetaConverter passes the tool context entries through as metadata on every MCP tool call. They do not reach the model, but they do reach the server. For a server you do not run, use ToolContextToMcpMetaConverter.noOp() or a converter that copies only the keys that server should have."
+    }
+  ]
+}
