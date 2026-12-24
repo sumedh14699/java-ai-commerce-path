@@ -64,12 +64,14 @@ in text. One question from a customer can take several of these **rounds**, and 
   }]}
 />
 
-| The model decides | Your code decides |
+| Decision | Who makes it |
 |---|---|
-| Which tool to call, and with which arguments | Whether the call may run at all |
-| How to word the answer | Who the customer is |
-| | Every price, total and stock number |
-| | Whether a person must approve first |
+| Which tool to call, and with which arguments | The model |
+| Whether that call may run at all | Your code |
+| Who the customer is | Your code |
+| Every price, total and stock number | Your code |
+| Whether a person must approve first | Your code |
+| How to word the answer | The model |
 
 Tools cost tokens. Their definitions go with every request, and the API adds its own system prompt for tool use:
 Anthropic's overview lists 285 tokens for Claude Opus 5.6. Keep the tool list short and the descriptions precise.
@@ -83,8 +85,8 @@ unchanged.
 
 ## Working example
 
-The tests use the real Spring AI Anthropic client against a local fake of the Messages API, as in
-<LessonLink id="ai-spring-ai" />. The fake replies are scripted, so the tests check what goes over the wire and
+The tests use the real Spring AI Anthropic client against a local fake of the Messages API, as in the
+<LessonLink id="ai-spring-ai" /> lesson. The fake replies are scripted, so the tests check what goes over the wire and
 what the shop does. They do not show how well Claude picks its tools.
 
 ### The shop owns the facts
