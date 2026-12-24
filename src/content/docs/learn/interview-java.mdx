@@ -1,0 +1,257 @@
+---
+title: "Interview: Java and Spring"
+description: A timed mock round of Java, Spring and data questions, a way to answer each one in about two minutes, and a code review drill on a class with five problems, three of them shown by tests.
+lastVerified: 2026-12-25
+sources:
+  - title: "Java 21 API: HashMap"
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/HashMap.html
+    checked: 2026-12-25
+  - title: "Java 21 API: ConcurrentHashMap"
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ConcurrentHashMap.html
+    checked: 2026-12-25
+  - title: "Java Language Specification, Java SE 21: Chapter 15, Expressions"
+    url: https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html
+    checked: 2026-12-25
+  - title: "Spring Framework 7.1: DispatcherServlet"
+    url: https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-servlet.html
+    checked: 2026-12-25
+  - title: "Spring Framework 7.1: Rolling Back a Declarative Transaction"
+    url: https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/rolling-back.html
+    checked: 2026-12-25
+  - title: "Spring Security: Servlet Architecture"
+    url: https://docs.spring.io/spring-security/reference/servlet/architecture.html
+    checked: 2026-12-25
+  - title: "Spring Boot: Embedded Web Servers"
+    url: https://docs.spring.io/spring-boot/how-to/webserver.html
+    checked: 2026-12-25
+  - title: "Spring Boot: SQL Databases"
+    url: https://docs.spring.io/spring-boot/reference/data/sql.html
+    checked: 2026-12-25
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+A Java backend round checks three things: that you can explain the tools you use every day, that you can read code
+you have never seen and say what breaks, and that you can do both against the clock. Knowing an answer is not
+enough. You have about two minutes to give it, with an example, and the follow-up question goes one level deeper.
+This page gives you one full mock round to practise on, a way to shape each answer, and a code review drill.
+
+## Core idea
+
+### How this mock round runs
+
+Real rounds differ between companies and between interviewers. Many also include a coding problem, which the DSA
+track covers. The format below is one I suggest for practice, not a description of any company's process.
+
+| Part | Minutes | What you do |
+|---|---|---|
+| Introduction | 5 | Your current system in two sentences, and your part in it |
+| Quick questions | 25 | Twelve questions, about two minutes each, from the list in the exercise |
+| Code review | 20 | Read a class you have not seen, and say what you would change, worst problem first |
+| Your questions | 5 to 10 | Ask about the team's systems, on-call and how work is reviewed |
+
+Do it out loud, with a timer, and record it. Answers that feel complete in your head are usually half as long and
+twice as vague when you hear them back.
+
+### How to answer one question
+
+In my view, a strong answer has four parts, in this order:
+
+1. **The answer, in one sentence.** The interviewer then knows where you are going.
+2. **How it works, one level down.** The mechanism, not a definition.
+3. **Where it breaks, or what it costs.** This is what separates use from understanding.
+4. **Where you met it.** One concrete case from your work, or from the lessons.
+
+Take "Are Spring singleton beans thread-safe?" One sentence: no; singleton means one instance per container, not
+safe for many threads. How it works: every request thread calls the same object, so any field that changes is shared
+by all of them. Where it breaks: a field that holds the current customer's cart leaks one customer's data to another
+under load, and no single-threaded test shows it. Where you met it: say where you have seen state in a bean, or the
+fix you use, which is to keep request data in parameters and local variables. The full answer is in
+<LessonLink id="spring-core" hash="interview-questions">the Spring core questions</LessonLink>.
+
+When you do not know, say so, then reason aloud from what you do know, and say how you would find out. "I have not
+used Kafka transactions. I know the producer can write to several partitions atomically, so I would expect..." is a
+good answer. A confident wrong answer is not, because the next question exposes it.
+
+### How to review code in a round
+
+Read the whole class before you say anything. Then ask how it is used: how many instances, called from how many
+threads, holding which data. The same line can be fine in a command-line tool and wrong in a service.
+
+Then give your findings in order of harm: wrong money or lost data first, then concurrency, then problems in the
+class's contract, such as what it lets callers do, then design, then style. For each one, say what goes wrong, the
+fix, and the test that would have caught it. A review that starts with naming and brace style while a money bug
+waits loses the room.
+
+## Working example
+
+The code review part of the round. One instance of this class serves every request, as a Spring singleton bean
+would. Set a timer for 10 minutes and write down what you would change before you read on.
+
+<JavaExample file="interview/java/CouponUses.java" region="under-review" />
+
+The author's test uses one coupon once, and it passes. Here is what a review should find, in the order you would
+give it. The first two findings and the fourth show up in tests on the class as it was submitted:
+
+<JavaExample file="interview/java/CouponUsesTest.java" region="findings" test />
+
+1. **Every discount under 100% is zero.** `percent / 100` divides two `int` values, and the Java Language
+   Specification says "Integer division rounds toward 0". So 10 / 100 is 0, and a 10% coupon takes nothing off. The
+   customer sees a coupon that does not work; with a different formula the same mistake gives money away.
+2. **Two customers can share one count.** `customerId + code` turns customer `C1` with coupon `2SAVE` and customer
+   `C12` with coupon `SAVE` into the same key, `C12SAVE`. One customer's use counts against the other's.
+3. **A race between the check and the update.** The `HashMap` documentation says plainly: "Note that this
+   implementation is not synchronized." Two requests for the same customer can both read 0 uses and both succeed,
+   which breaks the limit. Concurrent writes can also lose entries. A test cannot show this reliably without forcing
+   the threads into the gap, which <LessonLink id="java-concurrency" hash="what-goes-wrong">the concurrency
+   lesson</LessonLink> does.
+4. **Callers can change the counts.** `usesSoFar` returns the live map. Any caller can clear it, and a caller that
+   reads it while a request writes may see an exception.
+5. **The design keeps the count in one JVM.** Run three instances of the service and a customer can use the coupon
+   three times as often; restart one and its counts are gone. It is not a bug in the code, so it comes after the code
+   findings, but do not leave it out: even with every fix above, this is what would let a coupon be overused in
+   production. The fix is in the database: a row per use with a unique key, or a conditional update, as in
+   <LessonLink id="data-transactions" />.
+
+The fixed class deals with the first four:
+
+<JavaExample file="interview/java/CouponUsesFixed.java" region="fixed" />
+
+`ConcurrentHashMap.compute` runs the check and the update as one step for that key: its documentation says "The
+entire method invocation is performed atomically". The key is a record with two parts, so it can never collide the
+way joined strings do. The discount follows the rounding rule from <LessonLink id="commerce-pricing" />: work in
+paise and round once, half up. The tests check each fix, and run 32 threads against a limit of 3, twenty times:
+
+<JavaExample file="interview/java/CouponUsesFixedTest.java" region="fixed-checks" test />
+
+A passing concurrency test does not prove there is no race; it only fails to find one. The fix is safe because
+`compute` is documented to be atomic, and the test is there to catch someone replacing it later.
+
+## What goes wrong
+
+These are the mistakes that cost candidates a round. They are my opinion, from the format above, not data.
+
+- **Answering a question that was not asked.** "How would you make this faster?" has no answer until you know what is
+  slow. Ask one short question, then answer.
+- **Definitions instead of mechanisms.** "A circuit breaker prevents cascading failures" is a definition. Saying what
+  it counts, when it opens and what callers get while it is open shows you have used one.
+- **Claiming experience you do not have.** The follow-up questions go deeper until they find the edge of what you
+  know. Say where that edge is first; it reads as honesty, not weakness.
+- **Reviewing style before correctness.** Naming matters, but a money bug or a race matters more. Say the worst thing
+  first.
+- **Going quiet.** The interviewer can only credit reasoning they hear. Think aloud, even when you are unsure.
+- **One answer for everything.** "I would add Kafka" or "I would cache it" without saying what problem it solves, and
+  what it costs, sounds memorised.
+- **Not knowing your own system.** If your resume says you built checkout, expect to be asked how it stops a double
+  charge. Prepare the details of your own work as carefully as the theory.
+
+## Interview questions
+
+<details class="qa">
+<summary>Walk me through what happens between a request reaching your Spring Boot service and the order row being committed.</summary>
+
+The servlet container, which in Spring Boot's web starter is Tomcat unless you swap it, takes the connection and runs
+the request on one of its threads. Servlet filters run first; Spring Security is one of them, and it checks the
+token before any of your code runs. Then the `DispatcherServlet`, Spring MVC's front controller, finds the
+controller method, reads the JSON body into an object and validates it. The controller calls the service through its
+Spring proxy, and the transaction interceptor begins a transaction: it takes a connection from the pool, HikariCP by
+default in Spring Boot, and turns off auto-commit. The repository's `INSERT` runs on that connection. When the method
+returns normally, the proxy commits; a `RuntimeException` rolls back, and a checked exception commits unless you set
+`rollbackFor`. Then the result is written as JSON and the thread goes back to Tomcat's pool. Two things to mention:
+a slow call to another service inside the transaction holds a pooled connection the whole time, and a full pool
+makes every request wait.
+
+</details>
+
+<details class="qa">
+<summary>A customer was charged twice for one order. What could cause it, and how do you stop it?</summary>
+
+Usually a retry that nobody made safe. The app timed out waiting for the payment call, which had in fact succeeded,
+and tried again; the customer double-clicked; or a Kafka consumer processed the same "order placed" event twice,
+since delivery is at least once. To find out which, follow the order ID and trace ID through the logs and look for
+two requests or two deliveries. To stop it: accept an idempotency key on the POST and store it with a unique
+constraint, as in <LessonLink id="spring-rest" />; send an idempotency key to the payment provider; make consumers
+idempotent, as in <LessonLink id="kafka-patterns" />; and let the order's state machine refuse a second capture, as
+in <LessonLink id="commerce-orders" />. Each layer catches a different duplicate.
+
+</details>
+
+<details class="qa">
+<summary>Which Java 21 features do you use, and where would you not use them?</summary>
+
+Records for values such as requests, responses, events and map keys, because equality and hashing come for free and
+they cannot change. Sealed interfaces with records for results, such as approved, needs approval or refused, because
+a pattern `switch` over them must handle every case, and the compiler says so when a case is added. Text blocks for
+SQL. Virtual threads for services that spend most of their time waiting on I/O. Where not: a record is the wrong
+shape for an entity with an identity that changes over time. Virtual threads do not make a database pool larger, and
+in Java 21 a virtual thread that blocks inside `synchronized` pins its carrier thread; Java 24 removed nearly all of
+that pinning. Say which of these you have used in production and which only in practice. Details are in
+<LessonLink id="java-modern-syntax" /> and <LessonLink id="java-concurrency" />.
+
+</details>
+
+<details class="qa">
+<summary>How would you test the fix to CouponUses?</summary>
+
+Unit tests for each rule: separate counts for "C1"/"2SAVE" and "C12"/"SAVE", the limit, rounding on values that land
+on a half and on either side of one, and a percentage out of range. Then a concurrency test: many threads start
+together behind a barrier and try the same customer and coupon, and exactly the limit succeed, repeated a number of
+times. I would say plainly that a passing concurrency test does not prove the absence of a race; the guarantee comes
+from `compute` being atomic. For the database version, where the real limit lives, an integration test with
+Testcontainers and two transactions, since an in-memory database may lock differently from PostgreSQL.
+
+</details>
+
+<details class="qa">
+<summary>You are asked about something you have never used. What do you do?</summary>
+
+Say so in one sentence, then show how you would reason about it. For example: "I have not used GraalVM native
+images. I know they compile ahead of time, so I would expect faster start-up and less memory, and trouble with
+reflection, which Spring relies on, so I would check how Spring Boot handles that." Then say how you would find out:
+the official documentation, a small spike, a test. A question beyond your experience is a chance to show how you
+think at the edge of what you know. In my view, guessing confidently hurts more than admitting the gap.
+
+</details>
+
+## Exercise
+
+**Run the full mock round, timed and recorded.** Use the table in Core idea. For the quick questions, answer these
+twelve aloud, about two minutes each, without looking anything up:
+
+1. How does `HashMap.get` find a value? (<LessonLink id="java-collections" hash="interview-questions" />)
+2. When would you use `AtomicInteger`, `synchronized` or `ReentrantLock`? (<LessonLink id="java-concurrency" hash="interview-questions" />)
+3. What are virtual threads, and when do they help? (<LessonLink id="java-concurrency" hash="interview-questions" />)
+4. A Java service in a container keeps being restarted with no error in its logs. What do you check? (<LessonLink id="java-jvm" hash="interview-questions" />)
+5. When would you write a loop instead of a stream? (<LessonLink id="java-streams" hash="interview-questions" />)
+6. Your `@Transactional` method does not seem to run in a transaction. What do you check? (<LessonLink id="spring-core" hash="interview-questions" />)
+7. How do you make a POST endpoint safe for clients to retry? (<LessonLink id="spring-rest" hash="interview-questions" />)
+8. What is the difference between 401 and 403? (<LessonLink id="spring-security" hash="interview-questions" />)
+9. What is the N+1 select problem, and how do you fix it? (<LessonLink id="data-jpa" hash="interview-questions" />)
+10. Two customers try to buy the last item at the same moment. How do you stop overselling? (<LessonLink id="data-transactions" hash="interview-questions" />)
+11. You added an index and PostgreSQL still does not use it. Why might that be? (<LessonLink id="data-sql" hash="interview-questions" />)
+12. What is a cache stampede, and how do you prevent it? (<LessonLink id="spring-caching" hash="interview-questions" />)
+
+For the code review, use a class from your own work, with names and anything private changed, or ask a friend to
+pick one from an open-source project you do not know.
+
+You are done when:
+
+1. You have a recording of the whole round, inside 60 minutes.
+2. You have scored each quick answer from 0 to 4, one point for each of the four parts in "How to answer one
+   question", against the model answer in the linked lesson.
+3. For every answer that scored under 3, you have marked that lesson "I struggled" on its page, so it comes back on
+   the Revise page, and you have answered the question again, out loud, the next day.
+4. Your review found the worst problem in the class first, with a fix and a test for it.
+
+## Quiz
+
+<Quiz id="interview-java" />
+
+## Sources
+
+<Sources />

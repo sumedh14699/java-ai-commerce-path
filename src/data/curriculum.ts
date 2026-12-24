@@ -335,7 +335,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['capstone-brief'],
   },
   {
-    id: 'interview-java', track: 'main', phase: 6, week: 18, hours: 3, status: PLANNED,
+    id: 'interview-java', track: 'main', phase: 6, week: 18, hours: 3, status: P,
     title: 'Interview: Java and Spring',
     summary: 'A mock round of Java, Spring and data questions with model answers.',
     prerequisites: [],
@@ -353,7 +353,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['capstone-agent', 'ai-evals'],
   },
   {
-    id: 'interview-design', track: 'main', phase: 6, week: 19, hours: 3, status: PLANNED,
+    id: 'interview-design', track: 'main', phase: 6, week: 19, hours: 3, status: P,
     title: 'Interview: system design',
     summary: 'A full mock design round, timed, with a scoring guide.',
     prerequisites: ['design-cases'],
@@ -365,7 +365,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['capstone-evals', 'cloud-gcp'],
   },
   {
-    id: 'interview-behavioural', track: 'main', phase: 6, week: 20, hours: 2, status: PLANNED,
+    id: 'interview-behavioural', track: 'main', phase: 6, week: 20, hours: 2, status: P,
     title: 'Interview: behavioural',
     summary: 'Stories from your own work, told with structure and numbers you can defend.',
     prerequisites: [],

@@ -1,0 +1,233 @@
+---
+title: "Interview: behavioural"
+description: How to answer "tell me about a time" questions with stories from your own work, told in the STAR structure, with numbers you can defend when the interviewer asks how you measured them, and a weak and a strong version of the same story side by side.
+lastVerified: 2026-12-25
+sources:
+  - title: "About Amazon: Your complete guide to the Amazon interview process"
+    url: https://www.aboutamazon.com/news/workplace/amazon-interview-guide
+    checked: 2026-12-25
+  - title: "About Amazon: 6 common mistakes candidates make during their Amazon job interview"
+    url: https://www.aboutamazon.com/news/workplace/amazon-jobs-interview-mistakes
+    checked: 2026-12-25
+  - title: "About Amazon India: An Amazon recruiting manager offers his 3 best tips for a successful job interview"
+    url: https://www.aboutamazon.in/news/workplace/amazon-interview-success-tips
+    checked: 2026-12-25
+  - title: "Amazon: Leadership Principles"
+    url: https://atoz.amazon/en-us/discover/leadership-principles
+    checked: 2026-12-25
+---
+
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+Interviews often include questions about what you have done, not what you know: a production incident, a
+disagreement, a mistake. They are the interviewer's main evidence of how you work with other people. Strong
+engineers often answer them badly: the story wanders, every sentence says "we", and the result is "the client was
+happy". A few prepared stories, told with structure and with numbers you can explain, fix that.
+
+## Core idea
+
+### What the question is asking
+
+A *behavioural question* asks about something you did in the past, on the idea that it shows how you will act in
+future. It usually starts "Tell me about a time when...". The interviewer is listening for what you personally
+decided and did, and what came of it.
+
+### The STAR structure
+
+STAR stands for situation, task, action and result. Amazon, which publishes detailed guidance on this, describes it
+as "a structured manner of responding to a behavioral-based interview question", and suggests you "Start with an
+overview of the Situation, then review the Task(s) and Action(s), and wrap up with an overview of the Results
+achieved." Other companies' rounds use similar questions, though not always the same words; read what each one
+publishes about its own process.
+
+| Part | What it holds | Share of the answer |
+|---|---|---|
+| Situation | The system, the moment, why it mattered. Two or three sentences. | About a fifth |
+| Task | What you, not the team, were responsible for | A sentence or two |
+| Action | What you did, in order, and why you chose it over the alternatives | More than half |
+| Result | What changed, with numbers, and what you learned | About a fifth |
+
+The shares are my suggestion, not a rule. The common failure is a long situation and a short action, which leaves
+the interviewer knowing all about the project and nothing about you. Aim for two to three minutes, then stop and let
+them ask.
+
+### "I", not "we"
+
+Amazon lists "The consistent use of ‘we’ versus ‘I’" as a mistake, because "we want to hear what you have
+personally accomplished." Say "we" for the team's situation and goal, and "I" for each action that was yours. If a
+colleague did part of it, say so plainly: it shows you know where your work ended, and it protects you from a
+follow-up you cannot answer.
+
+### Numbers you can defend
+
+Amazon's guidance also lists "Failing to include enough data" as a mistake, and says that "a large majority of your
+examples shared during your interview need to be data-forward." A number helps only if it survives the next
+question, which is usually "how did you measure that?". For each number in a story, know four things:
+
+1. **Where it came from**: a dashboard, a query, a ticket count, a load test report.
+2. **What it was before**, and over what period. "40% faster" means nothing without the starting point.
+3. **Which measure it is**: the 95th percentile and the average can move very differently, as
+   <LessonLink id="observability" /> shows. Say which one you mean.
+4. **How much of it was yours.** If three changes shipped in the same release, say which part your change explains,
+   or that you cannot separate them.
+
+If a number is confidential, say what you can: a percentage instead of revenue, or "from about four seconds to
+about one". Never invent a precise number. One that falls apart under a follow-up costs you the whole story.
+
+### A small set of stories
+
+In my view, six well-prepared stories cover most questions, because one story can answer several. Cover these
+themes, from your own work:
+
+| Theme | Typical question | A backend example |
+|---|---|---|
+| Incident | A time something broke in production | Checkout failing during a sale |
+| Disagreement | A time you disagreed with a decision | Arguing against a cache that would show stale prices |
+| Mistake | A time you got something wrong | A migration that locked a large table |
+| Ownership | Something you improved without being asked | A slow nightly job nobody owned |
+| Ambiguity | Delivering with unclear requirements | A promotion rule that the business had not fully defined |
+| Helping others | Mentoring, or unblocking a colleague | Teaching a new joiner how the catalogue sync works |
+
+## Working example
+
+The same story told twice, to "Tell me about a time you fixed a problem in production." **The story is invented, to
+show the shape.** Use your own; a borrowed story falls apart at the first detailed question.
+
+**The weak version:**
+
+> We had a lot of issues with checkout on our SAP Commerce project during the sale. We analysed it and optimised the
+> code, and the performance improved by 70%. The client was very happy with the team.
+
+Everything in it is "we". There is no moment, no decision, and no way to check "70%": 70% of what, measured how? "The
+client was very happy" is a feeling, not a result.
+
+**The strong version:**
+
+> **Situation.** I work on an SAP Commerce shop for an electronics retailer. On the first evening of the Diwali sale,
+> payment timeouts rose, and customers were dropping out of checkout. **Task.** I was the on-call engineer for
+> checkout that week, so finding the cause was mine.
+>
+> **Action.** I started with the traces for slow checkouts, not the code. They showed the cart being recalculated
+> four times in one checkout step, and each recalculation evaluated every active promotion, and during the sale there
+> were many more of them. I found that three of those calls came from a validation hook that a recent release had
+> added, which recalculated the cart instead of reading the stored totals. I proposed changing the hook to read the
+> stored totals, and recalculating once, before payment. I chose that over caching promotion results, because a
+> cached promotion could show a customer the wrong price. My lead reviewed the change, and QA re-ran the checkout
+> load test before we released it the same night.
+>
+> **Result.** On the monitoring dashboard, the 95th percentile time for that step went from about 4.2 seconds to
+> about 1.1 seconds, and payment timeouts from about 2% of attempts to under 0.5%, over the rest of the sale week. I
+> also added a test that fails if one checkout step recalculates the cart more than once, so the next release could
+> not bring it back.
+
+Each number, and the question it must survive:
+
+| Claim | Where it came from | The follow-up to expect |
+|---|---|---|
+| Recalculated four times | Traces of slow checkouts | How did you know they were typical, not outliers? |
+| 4.2 s to 1.1 s | The dashboard's 95th percentile for that step | Why the 95th percentile and not the average? |
+| About 2% to under 0.5% | Payment timeouts divided by payment attempts | Did anything else change that week? |
+| Mine versus the team's | I found it and wrote the fix; others reviewed and tested | What would you have done if the load test failed? |
+
+The action is most of the answer, and it contains a decision with a reason: reading stored totals instead of
+caching promotions. That one sentence shows judgement, and it links straight to <LessonLink id="commerce-pricing" />
+if the interviewer wants to go technical.
+
+## What goes wrong
+
+- **A long situation and a short action.** Two minutes on the project, thirty seconds on what you did.
+- **"We" everywhere.** The interviewer cannot tell your work from the team's, so they credit you with none of it.
+- **No result, or a feeling for a result.** "It went well" and "the client was happy" give nothing to judge.
+- **Numbers you cannot explain.** A precise figure with no source is worse than a rounded one you can defend.
+- **Blaming others.** A story about a disagreement or a failure in which everyone else was wrong reads as a warning
+  sign, however true it is.
+- **One story for every question.** Interviewers notice, and it suggests you have only one.
+- **Sharing what you should not.** Client names, revenue and internal incident details may be covered by your
+  contract. Change names, use relative numbers, and say that you have done so.
+- **A rehearsed script.** Know the points and the numbers, not the sentences. An answer recited word for word
+  sounds recited, and it breaks at the first interruption.
+
+## Interview questions
+
+<details class="qa">
+<summary>Tell me about a time you disagreed with a technical decision.</summary>
+
+The question tests whether you can disagree with evidence, respectfully, and then commit if you lose. Amazon's
+principle "Have Backbone; Disagree and Commit" puts it this way: leaders "respectfully challenge decisions when they
+disagree, even when doing so is uncomfortable or exhausting". Pick a real disagreement about a trade-off, such as
+caching prices for speed against showing stale prices. Say what you proposed and why, what evidence you brought,
+how it was decided, and what happened after. If you lost the argument, say how you supported the decision anyway,
+and what you learned when it played out. Avoid a story where the other person was simply wrong.
+
+</details>
+
+<details class="qa">
+<summary>Tell me about a mistake you made.</summary>
+
+It tests whether you own mistakes and learn from them. Pick a real one with real consequences, not a disguised
+strength. For example: a database migration you wrote that locked a large table during business hours. Say what you
+did when you noticed, how you limited the damage, and what you changed so it would not happen again, such as a
+review rule for migrations or a test on a copy of production data. Amazon's "Earn Trust" principle says leaders are
+"vocally self-critical, even when doing so is awkward or embarrassing". The change you made afterwards is the most
+important part of the answer.
+
+</details>
+
+<details class="qa">
+<summary>Tell me about a time the requirements were unclear.</summary>
+
+It tests how you act without a full specification: whether you ask, decide, or wait. A commerce example: the business
+asked for "buy two, get one free" without saying which item is free, whether it stacks with a coupon, or what
+happens on a return. Say how you found the questions that mattered, who you took them to, what you assumed where
+nobody could answer and how you made that assumption visible, for example in a short written note and in tests
+named after each rule. The result should include what happened to the assumptions you made.
+
+</details>
+
+<details class="qa">
+<summary>Walk me through the most complex system you have worked on.</summary>
+
+This one sits between behavioural and technical, and it often decides the round. Give the purpose in one sentence,
+then draw the main parts and how data flows between them, then say which part you owned. Then go deep on one hard
+problem you solved in it, using STAR. Expect follow-up questions on numbers such as traffic, data size and response
+times, so learn them before the interview. If the system is SAP Commerce, explain it in general terms first, as
+<LessonLink id="commerce-hybris-map" /> does, because the interviewer may not know it.
+
+</details>
+
+<details class="qa">
+<summary>Why are you looking to leave your current job?</summary>
+
+Answer with what you are moving towards, not what you are escaping. For example: you want to work on systems at a
+larger scale, or to move from a single platform such as SAP Commerce to building services directly, or towards AI
+features in commerce. Keep it short and true, and connect it to the role you are interviewing for. Never criticise
+your current employer or colleagues: whatever the truth, the interviewer hears how you will talk about them later.
+
+</details>
+
+## Exercise
+
+**Build your story set.** Write six stories from your own work, one for each theme in the table above, in STAR form.
+
+You are done when:
+
+1. Each story is under 250 words, and its action part is longer than its situation part.
+2. Each story has at least one number, and next to each number you have written where it came from and what it was
+   before.
+3. You have recorded yourself telling each story, and each recording is under three minutes.
+4. A friend, or a recording of yourself reading questions aloud, has asked two follow-ups for every story: "How did
+   you measure that?" and "What did you personally do?" You answered each one without changing the story.
+5. You have checked each story for confidential details, and changed names or numbers where you needed to, in a way
+   you can say out loud.
+
+## Quiz
+
+<Quiz id="interview-behavioural" />
+
+## Sources
+
+<Sources />
