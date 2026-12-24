@@ -303,19 +303,19 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['commerce-pricing', 'data-transactions'],
   },
   {
-    id: 'commerce-orders', track: 'main', phase: 5, week: 17, hours: 5, status: PLANNED,
+    id: 'commerce-orders', track: 'main', phase: 5, week: 17, hours: 5, status: P,
     title: 'Orders and payments',
     summary: 'State machines, payments, refunds and sagas.',
     prerequisites: ['commerce-cart-inventory', 'kafka-patterns'],
   },
   {
-    id: 'commerce-hybris-map', track: 'main', phase: 5, week: 17, hours: 3, status: PLANNED,
+    id: 'commerce-hybris-map', track: 'main', phase: 5, week: 17, hours: 3, status: P,
     title: 'Hybris concepts, mapped',
     summary: 'SAP Commerce (Hybris) concepts mapped to general architecture.',
     prerequisites: ['commerce-orders'],
   },
   {
-    id: 'commerce-agentic', track: 'main', phase: 5, week: 17, hours: 4, status: PLANNED,
+    id: 'commerce-agentic', track: 'main', phase: 5, week: 17, hours: 4, status: P,
     title: 'Agentic commerce',
     summary: 'Agent-readable APIs, protocols, permissions and fraud.',
     prerequisites: ['ai-mcp', 'commerce-orders'],

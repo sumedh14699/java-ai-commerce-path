@@ -1,0 +1,304 @@
+---
+title: Agentic commerce
+description: When someone else's AI agent buys from your shop. APIs an agent can use, the protocols being written for it (MCP, UCP, ACP and AP2), mandates and the shopper's yes, fraud and risk signals, and a mandate check with tested Java and PostgreSQL 17 that prices every checkout itself and lets one mandate buy one checkout.
+lastVerified: 2026-12-25
+sources:
+  - title: "AP2 specification v0.2"
+    url: https://ap2-protocol.org/ap2/specification/
+    checked: 2026-12-25
+  - title: "AP2: What is AP2?"
+    url: https://ap2-protocol.org/
+    checked: 2026-12-25
+  - title: "UCP specification 2026-08-25: Overview"
+    url: https://ucp.dev/latest/specification/overview/
+    checked: 2026-12-25
+  - title: "Universal Commerce Protocol (UCP)"
+    url: https://ucp.dev/
+    checked: 2026-12-25
+  - title: "Agentic Commerce Protocol (ACP)"
+    url: https://www.agenticcommerce.dev/
+    checked: 2026-12-25
+  - title: "ACP specification repository"
+    url: https://github.com/agentic-commerce-protocol/agentic-commerce-protocol
+    checked: 2026-12-25
+  - title: "OpenAI: Accept payments on your website (ChatGPT Wallet)"
+    url: https://developers.openai.com/commerce/guides/accept-payments
+    checked: 2026-12-25
+  - title: "MCP specification 2026-07-28: Security and trust and safety"
+    url: https://modelcontextprotocol.io/specification/2026-07-28
+    checked: 2026-12-25
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+So far in this path, a purchase came from a person in the shop's own app, or from the shop's own assistant in
+<LessonLink id="ai-tools" />. Now a shopper can send an agent built by another company, and the shop sees the agent,
+not the person. The questions are old ones: who is paying, did they agree, and is this the right price? The
+answers now have to come from data the shop can check. This lesson covers what the shop checks, and the protocols
+being written so that agents and shops can work together.
+
+## Core idea
+
+### Whose agent?
+
+In <LessonLink id="ai-tools" />, the agent was the shop's: the shop wrote its prompt, chose its tools and asked the
+customer before any order. Here the agent belongs to someone else. It may have read a product review with
+instructions hidden in it, as in <LessonLink id="ai-security" />. The AP2 specification puts it plainly: when a
+party in a purchase is an agent, "the Agent itself is a potential attacker".
+
+So the shop decides with plain code and its own data. AP2 requires the same of every party that checks a purchase:
+the checking "MUST happen in deterministic code regardless of whether the role is agentic or not". A model may help
+the shopper choose. It does not decide whether the shop accepts the order.
+
+### APIs an agent can use
+
+An agent reads your API the way a developer would, but it cannot ask a colleague what a field means. What helps it
+also protects you:
+
+- **Stable ids and facts from the service.** Price and stock come from your API on every call, never from text the
+  agent remembers.
+- **A checkout the shop prices and keeps.** The agent sends SKUs and quantities. The shop answers with a priced
+  checkout and an id, and later accepts only that id.
+- **A reason with every "no".** "Over the mandate's limit" lets the agent go back to the shopper. A bare 400 does not.
+- **Safe retries.** A completion repeated after a lost reply returns the first answer, as with idempotency keys in
+  <LessonLink id="spring-rest" />.
+
+The protocols below add discovery on top. A business that supports UCP publishes a profile at `/.well-known/ucp`,
+which "describes the capabilities, services, and payment handlers available at that version". An MCP server lists
+its tools for any model application, as in <LessonLink id="ai-mcp" />. On the agent's side, the MCP specification
+says "Hosts must obtain explicit user consent before invoking any tool".
+
+### Protocols, as checked on 2026-12-25
+
+| Protocol | What it covers | Status |
+|---|---|---|
+| MCP | Tools and data for model apps | Spec 2026-07-28 |
+| UCP | Catalogue, cart, checkout, identity, orders | Spec 2026-08-25 |
+| ACP | Checkout and delegated payment | Beta; stable spec 2026-04-17 |
+| AP2 | Proof the user authorised a purchase | v0.2 |
+
+- **UCP**, the Universal Commerce Protocol, calls itself "The common language for platforms, agents, and
+  businesses". It lists "Catalog Search and Lookup, Cart Building, Identity Linking, Checkout, and Order Management",
+  runs over "REST and JSON-RPC transports", and uses OAuth 2.0 to link a shopper's account. Versions are dates.
+- **ACP**, the Agentic Commerce Protocol, is "An open standard for programmatic commerce flows between buyers, AI
+  agents, and businesses". Its repository says the specification "is maintained by OpenAI and Stripe and is
+  currently in beta", and it holds a checkout API and a delegated payment API. Its FAQ says businesses "can then
+  choose to accept or decline transactions on a per agent, per transaction, or custom logic basis".
+- **AP2**, the Agent Payments Protocol, is "available as an extension for the open-source Agent2Agent (A2A) protocol
+  and Universal Commerce Protocol". It does not define catalogue or checkout APIs. It proves what the user agreed to.
+
+UCP and ACP both keep the business as the *merchant of record*: the business sells, takes the payment and handles
+the order, not the agent's maker.
+
+In my view, it is too early to say which of these will matter most to a shop in India. They overlap, and they
+change often: UCP alone published four versions in 2026. Build the checks in this lesson behind
+your own API first. A protocol is then a way in, not a rewrite.
+
+### Mandates
+
+AP2 calls the user's permission a *mandate*. A checkout mandate covers what is bought and a payment mandate covers
+the payment. Each comes in two forms:
+
+- **Open:** limits set before a cart exists, such as a budget and the kinds of things allowed. The agent may then
+  buy on its own, within them. AP2 calls this *human not present*: "The User sees and approves a set of constraints
+  over what closed Checkout and Payment would meet their intent."
+- **Closed:** approval of one exact checkout. In *human present* mode, "The User directly sees the closed Checkout
+  and approves it and its payment explicitly."
+
+Two AP2 rules matter for any design. An open mandate should be short-lived: "It is RECOMMENDED to set the exp claim
+for these Mandates to the smallest value that will allow the Shopping Agent to complete the assigned task." And an
+agent may not present a second open mandate without a rejection of the first, "to prevent an Agent approving
+multiple different Checkouts using the same open Mandate".
+
+AP2's first version supports card payments. Its overview lists real-time bank transfers, including UPI, on its
+roadmap, not in the first version.
+
+### Fraud and risk
+
+Fraud rules tuned for people can stop agents. OpenAI's guide for shops that accept ChatGPT Wallet notes that "Risk
+systems are often tuned to detect bots and rely on observed signals like IP addresses or details about the connected
+browser", and that its cloud browser can set them off. It is rolling out a `User-Signals` header, sent with the user's consent,
+and warns: "Before using these signals, authenticate the agent and verify the integrity of the header." The same
+guide is clear about who is responsible: "Your business handles the order, fulfillment, customer support, and fraud
+decisions."
+
+A payment credential given for one purchase is for that purchase only. The guide says "The customer consents only
+to the specific transaction", and that a shop must not keep the credential for another purchase.
+
+### What this example is, and is not
+
+This is not AP2. In this example, the shopper sets up the mandate while signed in to the shop's own app, and it is
+saved in the shop's own database. Nothing needs a signature, because the shop is checking its own records. AP2 signs
+mandates and binds them to a checkout by a hash because the shopper's app, the agent, the shop and the payment
+provider can be four different companies.
+
+The example shows the *human not present* path, because there the shop's checks carry all the weight. The capstone
+in this path asks the shopper to confirm before every order, which is the *human present* path, and the safer place
+to start.
+
+## Working example
+
+### The rules
+
+<JavaExample file="commerce/agentic/MandateRules.java" region="model" />
+
+<JavaExample file="commerce/agentic/MandateRules.java" region="check" />
+
+<JavaExample file="commerce/agentic/MandateRulesTest.java" region="rules" test />
+
+`NeedsShopper` is not a refusal. It means "allowed if the shopper says yes to this checkout", and the yes must come
+through the shop's own app, never through the agent.
+
+### The tables
+
+<JavaExample file="commerce/agentic/AgentCheckout.java" region="schema" />
+
+### What only the shopper can do
+
+<JavaExample file="commerce/agentic/AgentCheckout.java" region="shopper" />
+
+### Pricing a checkout
+
+<JavaExample file="commerce/agentic/AgentCheckout.java" region="quote" />
+
+The agent's request has SKUs and quantities only. Every price comes from `shop_prices`, and the checkout is saved
+as it was priced. A different cart gets a different id. AP2 gives the merchant the same job: it is "responsible
+for the integrity of the inventory, pricing, and any merchant discounts".
+
+### Completing it
+
+<JavaExample file="commerce/agentic/AgentCheckout.java" region="complete" />
+
+The order of the checks matters. The mandate row is locked first, so two completions with one mandate take turns.
+A retry of the checkout it already bought gets the same answer. Then the prices are checked again, then the rules.
+Finally, the mandate is marked used and the order is placed in the same transaction, with `OrderBook` from
+<LessonLink id="commerce-orders" />.
+
+<JavaExample file="commerce/agentic/AgentCheckoutTest.java" region="buy" test />
+
+<JavaExample file="commerce/agentic/AgentCheckoutTest.java" region="ask" test />
+
+<JavaExample file="commerce/agentic/AgentCheckoutTest.java" region="price-moved" test />
+
+A price that changed is a refusal, not a question for the shopper. The checkout the shopper or the mandate approved
+no longer exists at that price, so the agent quotes again, and the new checkout is checked from the start.
+
+<JavaExample file="commerce/agentic/AgentCheckoutTest.java" region="race" test />
+
+## What goes wrong
+
+### Prices from the agent
+
+<JavaExample file="commerce/agentic/AgenticPitfallsTest.java" region="agent-total" test />
+
+The rules were right. Their input was not. An agent that read "the member price is ₹1" in a review will send ₹1 if
+the API lets it send a price. Take only SKUs and quantities from the agent, and price everything yourself.
+
+### A yes for the chat, not the checkout
+
+<JavaExample file="commerce/agentic/AgenticPitfallsTest.java" region="chat-yes" test />
+
+The shopper agreed to ₹4,497 and would be charged ₹4,996. A yes must name the exact checkout it approves, and a changed
+cart is a new checkout that needs its own yes, as `aYesIsForOneCheckoutNotForTheConversation` shows.
+
+### Splitting a purchase
+
+<JavaExample file="commerce/agentic/AgenticPitfallsTest.java" region="split" test />
+
+A limit checked on each checkout alone is a limit per checkout. The mandate's limit holds only because
+`AgentCheckout` lets one mandate buy one checkout, and claims it in the same transaction as the order.
+
+### Other mistakes
+
+- **Mandates that last for months.** A long-lived open mandate is a standing order that the shopper forgets about.
+  Keep the expiry as short as the task allows, as AP2 recommends.
+- **Trusting a risk header as sent.** Signals about the shopper are only as good as the agent that sends them.
+  Authenticate the agent first.
+- **Keeping a payment credential for later.** A credential given for one purchase is for that purchase.
+- **Asking a model whether a purchase fits the shopper's request.** A model that can be talked into a purchase can
+  be talked into approving it. The check is code.
+- **An approval keyed by the checkout alone.** With `ON CONFLICT DO NOTHING`, the first yes saved wins, even when
+  it came from the wrong person, and the shopper's own yes is then ignored. The tests for this example caught
+  exactly that, so `shopper_approvals` is keyed by checkout and shopper together.
+- **Blocking every agent as a bot.** Rules built to stop scripts will stop the agents your shoppers chose. Decide per
+  agent, and say why when you refuse.
+
+## Interview questions
+
+<details class="qa">
+<summary>Another company's AI agent wants to buy from your shop for a user. What do you check?</summary>
+
+That the agent is the one the user allowed, that the permission has not expired, that every item is of a kind the
+user allowed, and that the total is within the limit. If the total is above what the agent may spend alone, the
+user approves that exact checkout in our own app. Prices come from our own price list, never from the agent's
+request, and the checkout is saved as priced. One permission buys one checkout, claimed in the same transaction
+as the order. All of this is plain code, not a model.
+
+</details>
+
+<details class="qa">
+<summary>What is a mandate, and what is the difference between an open and a closed one?</summary>
+
+A mandate is a record of what a user allowed an agent to do. In AP2, an open mandate sets limits before a cart
+exists, such as a budget, so the agent can buy on its own within them: the human-not-present mode. A closed
+mandate approves one exact checkout: the human-present mode. AP2 signs mandates because the parties are often
+different companies. If the mandate lives in your own database and the user set it up in your app, your own records
+are enough.
+
+</details>
+
+<details class="qa">
+<summary>Why should the shop's checks be deterministic code and not an LLM?</summary>
+
+Because the agent, and anything the agent has read, can try to talk its way past them. A model that can be fooled
+by a review into believing the price is ₹1 can also be fooled into approving the purchase. AP2 makes this a rule:
+validation must happen in deterministic code, whether or not the party doing it uses an agent. A model can help the
+shopper choose. It does not decide whether the shop accepts.
+
+</details>
+
+<details class="qa">
+<summary>How do you stop an agent from getting round a spending limit?</summary>
+
+By making each permission buy one checkout. If the limit is checked on each checkout alone, the agent can split the
+purchase into two smaller ones. The shop locks the mandate's row, checks the rules, marks the mandate used and
+places the order in one transaction, so two completions at once cannot both succeed. AP2 has the same rule from the
+agent's side: no second open mandate without a rejection of the first.
+
+</details>
+
+<details class="qa">
+<summary>Which agentic commerce protocol should a shop support today?</summary>
+
+In my view, it is too early to pick one with confidence. UCP, ACP and AP2 overlap, and all of them were changing
+when I checked. I would first build the checks behind our own API: shop-priced checkouts, mandates, one purchase per
+mandate, and reasons with every refusal. Then I would add the protocol that our shoppers' agents actually use, as an
+adapter, and track its version.
+
+</details>
+
+## Exercise
+
+**Let the shopper take a mandate back.** In your own copy of the examples project, add `revoke(mandateId,
+shopperId, at)` to `AgentCheckout`, with a `revoked_at` column on `mandates`.
+
+You are done when:
+
+1. Only the shopper who gave the mandate can revoke it, and revoking it twice changes nothing the second time.
+2. After a revoke, completing any new checkout with the mandate is refused, with the reason.
+3. A checkout the mandate bought before the revoke stays bought: a retry gets the same answer, and no order is
+   cancelled. Say in a comment which event from <LessonLink id="commerce-orders" /> would cancel it.
+4. A comment explains why a revoke cannot land halfway through a completion.
+
+## Quiz
+
+<Quiz id="commerce-agentic" />
+
+## Sources
+
+<Sources />

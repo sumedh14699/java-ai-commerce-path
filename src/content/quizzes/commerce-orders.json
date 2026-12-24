@@ -1,0 +1,59 @@
+{
+  "questions": [
+    {
+      "question": "A shopper's first UPI attempt fails, the second succeeds, and the failure is reported after the success. What should the order do with the failure?",
+      "options": [
+        "Cancel the order, because the latest event says the payment failed",
+        "Ignore it: a failed attempt never ends a checkout, and this order is already paid",
+        "Refund the successful payment to be safe",
+        "Move the order back to awaiting payment"
+      ],
+      "answer": 1,
+      "explanation": "Events arrive out of order. The rules look at the current status, not just the event. Only the payment window closing ends an unpaid checkout."
+    },
+    {
+      "question": "An order was cancelled when its payment window closed. Then the provider reports a successful payment for it. What happens?",
+      "options": [
+        "The order is reopened and marked paid",
+        "The payment is ignored, because the order is cancelled",
+        "The order stays cancelled, and a refund of that payment is saved as an effect",
+        "The order is refused and nothing is saved"
+      ],
+      "answer": 2,
+      "explanation": "The money is the customer's and must go back. The order stays cancelled, because its stock may be gone. The payment's reference is saved, so a repeated report is ignored and the refund happens once."
+    },
+    {
+      "question": "Why does the order book save a refund as a row in order_effects instead of calling the provider in the same transaction?",
+      "options": [
+        "Because a refund cannot be rolled back, so it must happen only after the change is committed",
+        "Because JdbcTemplate cannot call HTTP services",
+        "Because the provider refuses calls made during a transaction",
+        "Because rows are faster than HTTP calls"
+      ],
+      "answer": 0,
+      "explanation": "If the transaction failed after the call, the money would be back with the customer while the order still said paid. The runner makes the call after the commit, with an idempotency key so a repeat is safe."
+    },
+    {
+      "question": "Two partial refunds of ₹2,000 arrive together for a ₹3,499 order. Each reads the sum of earlier refunds and inserts its own row if there is room. What happens?",
+      "options": [
+        "One waits for the other, so only one refund is saved",
+        "Both see ₹0 refunded and both insert, so ₹4,000 is refunded",
+        "PostgreSQL detects the conflict and rolls one back",
+        "The primary key on refunds stops the second one"
+      ],
+      "answer": 1,
+      "explanation": "They write different rows, so neither waits. This is write skew. A counter on the order row, increased by a conditional update, makes them take turns."
+    },
+    {
+      "question": "In a saga, what undoes a payment that was taken before a later step found the stock gone?",
+      "options": [
+        "A database rollback of the whole saga",
+        "A two-phase commit with the payment provider",
+        "A compensating step: a refund, saved and carried out like any other effect",
+        "Nothing: once taken, a payment cannot be undone"
+      ],
+      "answer": 2,
+      "explanation": "Each step of a saga is its own local transaction. A step that cannot be rolled back has a compensating step that undoes it in business terms, here a refund."
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "questions": [
+    {
+      "question": "A sync job from Staged to Online is edited to copy one more attribute. The next run changes nothing online. Why?",
+      "options": [
+        "Sync jobs are CronJobs, and a CronJob reads its settings only when the server starts",
+        "A product already copied is skipped until its own change time changes, and editing the job changes no product",
+        "A sync copies attributes only when it creates a product in Online"
+      ],
+      "answer": 1,
+      "explanation": "The job stores, per product, the change time it last copied. Editing the job does not change any product, so every product still matches its stamp. SAP's documentation describes this and suggests changing the product and changing it back."
+    },
+    {
+      "question": "In SAP Commerce's Stock Service, what does a reserved quantity mean?",
+      "options": [
+        "Stock held for a shopper who has not paid yet, released when the hold runs out",
+        "Stock that may be sold beyond what the warehouse has",
+        "Quantities sold since the warehouse last reported its stock, treated as sold but still returnable"
+      ],
+      "answer": 2,
+      "explanation": "The actual stock level is what the warehouse last reported. Reserved counts what has been sold since then. The cart lesson's checkout holds are a different idea, though both are subtracted from the stock on hand. Selling beyond stock is overselling, a separate setting."
+    },
+    {
+      "question": "A publish job copies staged products whose change time is later than the time the last run started. What can go wrong?",
+      "options": [
+        "An edit whose transaction began before a run and committed during it is never copied",
+        "Every product is copied on every run",
+        "A product can be copied by two runs at once and appear twice online"
+      ],
+      "answer": 0,
+      "explanation": "The edit's time is set when the edit is made, but other transactions see it only after it commits. The run that started meanwhile could not see it, and every later run looks only after a later time. A stamp per product, compared for difference, copies it on the next run."
+    },
+    {
+      "question": "Why does the example's save compare old and new values with IS DISTINCT FROM instead of <>?",
+      "options": [
+        "IS DISTINCT FROM is faster when the row has many columns",
+        "With <>, an edit that only adds a Hindi name to a product that had none compares as null, so the edit is not saved",
+        "<> cannot compare more than one column at a time"
+      ],
+      "answer": 1,
+      "explanation": "A row comparison with <> is null, not true, when the only differences involve a null. IS DISTINCT FROM treats a null and a value as different and two nulls as equal, so it always answers true or false."
+    },
+    {
+      "question": "SAP's documentation advises against publishing by making the staged catalog the live one through access rights. What reason does it give?",
+      "options": [
+        "You would no longer have a backup of the online catalog",
+        "Products in a staged catalog cannot be approved",
+        "Access rights are only read when the storefront starts"
+      ],
+      "answer": 0,
+      "explanation": "Copying keeps the online catalog as a separate copy. Switching which copy is live leaves no older copy to go back to. Swapping a search index is different: SAP's TWO_PHASE mode builds the new index in full, and replaces the live one only after that succeeds."
+    }
+  ]
+}

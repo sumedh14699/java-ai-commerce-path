@@ -1,0 +1,320 @@
+---
+title: Orders, payments and refunds
+description: What happens to an order after checkout. Its life as a state machine that answers every event in every status, events reported twice or out of order, payments that arrive late or twice, refunds that never pass what was paid, and the checkout saga that undoes a payment when the stock is gone, each shown with tested Java and PostgreSQL 17.
+lastVerified: 2026-12-25
+sources:
+  - title: "JEP 441: Pattern Matching for switch"
+    url: https://openjdk.org/jeps/441
+    checked: 2026-12-25
+  - title: "PostgreSQL 17: SELECT (the locking clause and DISTINCT ON)"
+    url: https://www.postgresql.org/docs/17/sql-select.html
+    checked: 2026-12-25
+  - title: "PostgreSQL 17: INSERT (ON CONFLICT)"
+    url: https://www.postgresql.org/docs/17/sql-insert.html
+    checked: 2026-12-25
+  - title: "Razorpay: About Payments (payment states and late authorisation)"
+    url: https://razorpay.com/docs/payments/payments/
+    checked: 2026-12-25
+  - title: "Stripe API: Idempotent requests"
+    url: https://docs.stripe.com/api/idempotent_requests
+    checked: 2026-12-25
+  - title: "Garcia-Molina and Salem: Sagas (SIGMOD 1987)"
+    url: https://www.cs.cornell.edu/andru/cs711/2002fa/reading/sagas.pdf
+    checked: 2026-12-25
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+After checkout, an order hears from three systems that do not wait for each other: the payment provider, the
+stock, and the courier. Their messages arrive late, twice, or in the wrong order. An order system that believes
+the last message it heard will cancel paid orders, ship cancelled ones, and refund twice. Interviews ask how you
+model an order's life, what happens when a payment arrives after the order was cancelled, and how you undo a
+payment when a later step fails.
+
+## Core idea
+
+### An order is a state machine
+
+A *state machine* is a fixed list of states and a rule for every pair of "current state" and "event". This
+lesson's order has six states:
+
+- `AWAITING_PAYMENT`: the stock is held (see <LessonLink id="commerce-cart-inventory" />), and the shop is waiting
+  for the money.
+- `PAID`: the provider has taken the money. The stock has not answered yet.
+- `CONFIRMED`: the stock is the order's. Only now can it ship.
+- `SHIPPED`, `DELIVERED`: the courier has it, then the customer has it.
+- `CANCELLED`: the end, with whatever had to be undone.
+
+Eight events can arrive in any state: a payment succeeded or failed, the payment window closed, a cancel request,
+the stock confirmed or lost, shipped, delivered. The rules are a table, and the code is a function from (order,
+event) to a decision. A *decision* is one of four things:
+
+- **Move** to a new status, with *effects*: work for other systems, such as "refund ₹3,499 to payment pay_1".
+- **Stay** in the same status, with effects. A payment for an order that was already cancelled stays cancelled,
+  but the money goes back.
+- **Ignore** the event: it was seen before, or no longer matters.
+- **Refuse** it: it makes no sense now, so a person should look.
+
+The function does not save anything or call anyone. That makes every rule a one-line test.
+
+### Paid means captured
+
+A card or UPI payment has stages. Razorpay's documentation lists `created`, `authorized`, `captured`, `refunded`
+and `failed`. In the `authorized` state, "the money is deducted from the customer's account", but it reaches the
+shop only when it is captured, and "payment in this state is auto-refunded to the customer if not captured within 3
+days of creation".
+
+In this lesson, "payment succeeded" means *captured*: the money is the shop's. Many shops capture at once. The
+other design is to authorise, confirm the stock, and only then capture. A lost hold then needs no refund: the shop
+simply never captures. It costs a second call to the provider, and a step that must not be forgotten.
+
+A payment can also be late. Razorpay describes *late authorisation*: when a payment is interrupted by network
+issues, "funds may or may not get debited from the customer's bank account, and Razorpay does not receive a payment
+status from the bank". The shop learns the outcome later, perhaps after it has cancelled the order. The rules must
+cope with that.
+
+### Effects are saved, then done
+
+An effect, such as a refund, is a call to another system. Doing it inside the database transaction that changes
+the order goes wrong both ways. If the transaction rolls back after the call, the money has gone back but the order
+still says paid. If the call is slow, the transaction holds its locks for the whole call.
+
+So the order book saves each effect as a row in the same transaction as the change, an *outbox* (the pattern from
+<LessonLink id="kafka-patterns" />). A separate runner reads the rows, calls the other system with no transaction
+open, and marks each one done. A crash between the call and the mark makes the runner call again, so every call
+must be safe to repeat. Payment providers support this with an *idempotency key*: Stripe's documentation says
+that with one, "you can safely repeat the request without risk of creating a second object or performing the update
+twice".
+
+### A saga instead of one big transaction
+
+Checkout touches the stock holds, the payment provider and the order. No single database transaction can cover a
+payment provider. A *saga*, a term from a 1987 paper by Garcia-Molina and Salem, is a long piece of work split into
+a sequence of local transactions, where each step that cannot simply be rolled back has a *compensating* step that
+undoes it in business terms.
+
+| Step | If a later step fails, undo it by |
+|---|---|
+| Hold the stock | Releasing the hold |
+| Take the payment | Refunding it |
+| Confirm the stock | Putting it back on the shelf |
+
+In this lesson the order's rules decide each next step, which is called *orchestration*. In *choreography*, each
+service reacts to the others' events instead, as in the order system of <LessonLink id="design-cases" />.
+
+## Working example
+
+### The rules
+
+<JavaExample file="commerce/orders/OrderMachine.java" region="model" />
+
+<JavaExample file="commerce/orders/OrderMachine.java" region="decide" />
+
+The `switch` handles each event, and each event's cases cover every status. If someone adds a status and forgets a
+rule, the inner `switch` expressions no longer compile: a switch expression "requires that all possible values of
+the selector expression be handled in the switch block". Guards, the `when` clauses, pick between cases of the
+same event type.
+
+### Every event in every status
+
+<JavaExample file="commerce/orders/OrderMachineTest.java" region="table" test />
+
+This test is the whole rulebook. Each row is an event and each column a status. A status in capitals is a move,
+and lower case says what happens instead. Read a few cells:
+
+- **new payment, `CANCELLED`: refund.** The order was cancelled, perhaps because its payment window closed, and
+  then the money arrived. The order stays cancelled and the money goes back.
+- **payment failed: ignore, everywhere.** A failed attempt is not the end: the shopper can try again. Only the
+  window closing ends a checkout.
+- **cancel, `PAID`: `CANCELLED`.** The stock has not answered yet. If it later says "confirmed", the next cell
+  down applies.
+- **stock confirmed, `CANCELLED`: return.** The order was cancelled while the stock was being confirmed, so the
+  stock goes back on the shelf.
+- **shipped, `PAID`: refuse.** The warehouse may not ship before the stock is confirmed.
+
+<JavaExample file="commerce/orders/OrderMachineTest.java" region="effects" test />
+
+A refund is always for what is left: the total less any partial refunds made before. When nothing is left, there is
+no refund of ₹0.
+
+### Saving each change
+
+<JavaExample file="commerce/orders/OrderBook.java" region="schema" />
+
+<JavaExample file="commerce/orders/OrderBook.java" region="handle" />
+
+`SELECT ... FOR UPDATE` locks the order's row, so two events for one order take turns, and the second sees what the
+first decided. Every payment the provider reports is saved in `payments`, keyed by its reference. A report seen
+before is ignored before the rules are asked, so a stray payment reported twice is refunded once:
+
+<JavaExample file="commerce/orders/OrderBookTest.java" region="stray-twice" test />
+
+Moves and refusals go into `order_history`. Ignored events do not, because they change nothing:
+
+<JavaExample file="commerce/orders/OrderBookTest.java" region="history" test />
+
+### Partial refunds
+
+<JavaExample file="commerce/orders/OrderBook.java" region="refund" />
+
+<JavaExample file="commerce/orders/OrderBookTest.java" region="partial-refunds" test />
+
+Two ideas from earlier lessons meet here. The refund key makes a retried request safe, as the order reference did
+for stock holds, and a key is checked against its amount, so a key reused for a different refund is reported as a
+bug. The amount refunded is a counter on the order row, checked and changed in one statement, as the stock count
+was. Refunds made by cancelling count against the same counter.
+
+### Running the effects
+
+<JavaExample file="commerce/orders/EffectRunner.java" region="ports" />
+
+<JavaExample file="commerce/orders/EffectRunner.java" region="run" />
+
+The runner takes the oldest waiting effect of each order. `DISTINCT ON` keeps "only the first row of each set of
+rows where the given expressions evaluate to equal", and the `ORDER BY` makes the first one the oldest. So a later
+step of an order never overtakes an earlier one, but a stuck order does not hold up others:
+
+<JavaExample file="commerce/orders/EffectRunnerTest.java" region="failures" test />
+
+Marking an effect done is a conditional update, `WHERE done_at IS NULL`. If two runners call the same effect, both
+calls are safe to repeat, and only one of them passes the answer on to the order.
+
+### The saga, end to end
+
+<JavaExample file="commerce/orders/EffectRunnerTest.java" region="confirm" test />
+
+<JavaExample file="commerce/orders/EffectRunnerTest.java" region="hold-gone" test />
+
+This is the case the cart lesson left open, run against its real `StockHolds`. The hold ran out at 12:11, the money
+was captured at 12:12, and confirming the stock answered `RELEASED`. The runner reports `StockLost`, the rules move
+the order to `CANCELLED` with a refund, and the next run makes the refund. The other way forward is to hold the
+stock again under a new order reference and keep the payment if that succeeds. Which one a shop picks is a business
+choice.
+
+<JavaExample file="commerce/orders/EffectRunnerTest.java" region="pay-and-cancel" test />
+
+## What goes wrong
+
+### Flags instead of a status
+
+<JavaExample file="commerce/orders/OrderRulesPitfallsTest.java" region="flags" test />
+
+Three booleans allow eight combinations, and the shop has meaning for only some of them. Nothing stops "shipped and
+cancelled", and each handler that sets its own flag makes one more likely. One status field, changed only by the
+rules, cannot say two contradictory things.
+
+### The latest event wins
+
+<JavaExample file="commerce/orders/OrderRulesPitfallsTest.java" region="latest-event" test />
+
+Events do not arrive in the order they happened. A rule that depends only on the event, never on the current
+status, cancels a paid order when an older failure arrives last.
+
+### Calling the provider inside the transaction
+
+<JavaExample file="commerce/orders/OrdersPitfallsTest.java" region="refund-inside" test />
+
+The refund cannot be rolled back. The customer has their money and the shop's records say the order is paid, so a
+second refund, or a shipment, can follow. The outbox makes the refund happen only after the change is committed.
+
+### Checking a sum, then inserting
+
+<JavaExample file="commerce/orders/OrdersPitfallsTest.java" region="refund-sum" test />
+
+Each request read the refunds so far, found room, and added its own row. Neither touched a row the other wrote, so
+neither waited. This is the write skew from
+<LessonLink id="data-transactions" hash="write-skew-no-shared-row-to-lock">the transactions lesson</LessonLink>.
+The order book avoids it with one counter on the order row.
+
+### Other mistakes
+
+- **An idempotency key that outlives the provider's memory.** Stripe's documentation says that for API v1, it
+  "automatically removes keys after they're at least 24 hours old". A refund effect retried days later, after an
+  outage, needs another guard: ask the provider which refunds the payment already has before trying again.
+- **Retrying forever in silence.** The runner backs off to once an hour. An effect that has failed many times needs
+  a person, so alert on its attempt count, as with a dead-letter topic in <LessonLink id="kafka-patterns" />.
+- **Trusting the amount in the event.** A payment for less than the order total is not "paid". The rules compare
+  it with the total, and give back a payment of the wrong amount.
+- **No history.** When a customer asks why their order was cancelled, the answer should be a query, not a guess.
+
+## Interview questions
+
+<details class="qa">
+<summary>How would you model the life of an order in code?</summary>
+
+As one status field and a pure function from (order, event) to a decision: move to a status, stay, ignore or
+refuse, plus the effects other systems must carry out. I test the function as a table, every event in every status,
+so nobody can add a status without deciding what each event means in it. I avoid booleans such as `paid` and
+`cancelled`, which allow combinations that make no sense. Every move and every refusal is saved to a history table
+with the event that caused it.
+
+</details>
+
+<details class="qa">
+<summary>The payment provider says a payment succeeded, but the order was already cancelled. What happens?</summary>
+
+The order stays cancelled and the payment is refunded. Payments can arrive late: with late authorisation, the bank
+reports the outcome after the shop has given up. I save every reported payment by its reference, so if the same
+report arrives again, it is ignored and the refund happens once. A second payment for an order that is already paid
+is handled the same way.
+
+</details>
+
+<details class="qa">
+<summary>What is a saga, and why use one for checkout?</summary>
+
+A saga splits a long piece of work into local transactions, and gives each step that cannot be rolled back a
+compensating step. Checkout holds stock, takes payment and confirms the stock. No single transaction covers the
+payment provider, so if the stock is gone after payment, the compensation is a refund. I run it as orchestration:
+the order's rules decide each next step and save it as an effect in an outbox, and a runner carries the effects
+out. Choreography, where services react to each other's events, works too, but the overall flow is harder to see.
+
+</details>
+
+<details class="qa">
+<summary>How do you make sure a customer is never refunded twice, or more than they paid?</summary>
+
+Three guards. Each refund request has a key, unique per order, and a repeat of the key with the same amount is
+answered "already refunded". The amount refunded is a counter on the order row, increased by a conditional
+update that checks it stays within what was paid, so two requests at once cannot both pass. And each call to the
+provider carries an idempotency key, so a call repeated after a crash refunds once. Providers keep keys for a
+limited time, so a retry much later should first ask the provider what was already refunded.
+
+</details>
+
+<details class="qa">
+<summary>Why not call the payment provider inside the database transaction that cancels the order?</summary>
+
+Because the call cannot be rolled back. If the transaction fails after the refund, the money has gone back but the
+order still says paid. A slow provider also keeps the transaction's locks for the whole call. I save the refund as
+a row in the same transaction as the cancel, and a runner makes the call after the commit, with an idempotency
+key, then marks the row done. A crash in between means the call happens again, which the key makes safe.
+
+</details>
+
+## Exercise
+
+**Accept returns.** A delivered order can be sent back. In your own copy of the examples project, add a `RETURNED`
+status and a `ReturnReceived` event to `OrderMachine`.
+
+You are done when:
+
+1. `ReturnReceived` on a `DELIVERED` order moves it to `RETURNED`, with the effects "return the stock to the shelf"
+   and "refund what is left".
+2. A repeated `ReturnReceived` on a `RETURNED` order is ignored, and in every other status it is refused.
+3. The table test has a new row and a new column, and every other event has a rule for `RETURNED`.
+4. A comment explains why the compiler pointed you at every `switch` that needed a new case, and which ones it
+   could not find.
+
+## Quiz
+
+<Quiz id="commerce-orders" />
+
+## Sources
+
+<Sources />

@@ -1,0 +1,54 @@
+{
+  "questions": [
+    {
+      "question": "An agent's checkout request includes its own unit prices. What should the shop do with them?",
+      "options": [
+        "Use them if they are within 10% of the list price",
+        "Ignore them: take SKUs and quantities only, and price the checkout from the shop's own list",
+        "Use them, and refund or charge the difference later if they were wrong"
+      ],
+      "answer": 1,
+      "explanation": "Anything the agent sends may come from text it read, including a review that claims a fake price. The rules are only as good as their input, so the shop prices every checkout itself and keeps it as priced."
+    },
+    {
+      "question": "A shopper approved checkout C-1 for ₹4,497. The agent then adds an item, making C-2 for ₹4,996, which is still under the mandate's limit but above what the agent may spend alone. What should the shop do?",
+      "options": [
+        "Accept C-2, because the shopper already said yes in this conversation",
+        "Accept C-2, because it is under the mandate's limit",
+        "Ask the shopper to approve C-2, because a yes covers only the checkout it named"
+      ],
+      "answer": 2,
+      "explanation": "A yes kept for the conversation covers carts the shopper never saw. A changed cart is a new checkout with a new id, and it needs its own yes, given in the shop's own app."
+    },
+    {
+      "question": "Why does AgentCheckout mark the mandate used in the same transaction that places the order?",
+      "options": [
+        "So that two completions with one mandate cannot both buy, and a failed order leaves the mandate unused",
+        "Because PostgreSQL needs an UPDATE and an INSERT to share a transaction",
+        "So that the order's total can be read back from the mandate later"
+      ],
+      "answer": 0,
+      "explanation": "The mandate row is locked, so completions with one mandate take turns, and the claim and the order commit together or not at all. Without the claim, an agent could split a purchase into checkouts that each pass the limit."
+    },
+    {
+      "question": "In AP2, what is the difference between an open mandate and a closed one?",
+      "options": [
+        "An open mandate is unsigned, and a closed one is signed",
+        "An open mandate sets limits before a cart exists, for the agent to buy within; a closed one approves one exact checkout",
+        "An open mandate can be used by any agent; a closed one by a single agent"
+      ],
+      "answer": 1,
+      "explanation": "Open mandates allow the human-not-present mode: the user approves constraints, and the agent buys within them. A closed mandate is the user's approval of one exact checkout, the human-present mode. Both are signed in AP2."
+    },
+    {
+      "question": "A shop's fraud system blocks most purchases made through an AI platform's cloud browser. Which response fits the guidance quoted in this lesson?",
+      "options": [
+        "Accept every request that carries a User-Signals header",
+        "Turn off fraud checks for requests from agents",
+        "Authenticate the agent and verify the header before using the signals it relays, and decide per agent"
+      ],
+      "answer": 2,
+      "explanation": "Signals about the shopper are only as trustworthy as the agent that sends them, and the business still owns its fraud decisions. Blocking every agent as a bot, or trusting every header, are both mistakes."
+    }
+  ]
+}
