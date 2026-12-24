@@ -27,6 +27,7 @@ class CartPricerTest {
         assertThat(cart.notes()).isEmpty();
     }
 
+    // region sale-then-coupon
     @Test
     void aSaleThenACouponSharedAcrossTheLines() {
         PricedCart cart = CartPricer.price(List.of(SHOES, BOTTLES), List.of(SHOE_SALE), Optional.of(SAVE500));
@@ -40,6 +41,7 @@ class CartPricerTest {
                 "Running shoe sale: 10% off TR2-BLK-9, -₹349.90",
                 "Coupon SAVE500: -₹500.00");
     }
+    // endregion sale-then-coupon
 
     @Test
     void theLinesAlwaysAddUpToTheTotal() {
@@ -80,6 +82,7 @@ class CartPricerTest {
         assertThat(cart.notes()).contains("Coupon FULL200 covers nothing in this cart");
     }
 
+    // region minimum
     @Test
     void theMinimumIsCheckedAfterTheSales() {
         Line pricierShoes = new Line("RD5-NVY-9", 1, 3_100_00, Set.of("running shoes"));
@@ -89,6 +92,7 @@ class CartPricerTest {
         assertThat(cart.totalPaise()).isEqualTo(2_790_00);
         assertThat(cart.notes()).contains("Coupon SAVE500 needs ₹3,000.00 of items it covers; this cart has ₹2,790.00");
     }
+    // endregion minimum
 
     @Test
     void aCouponNeverTakesALineBelowZero() {

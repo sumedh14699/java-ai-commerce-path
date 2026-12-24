@@ -19,22 +19,26 @@ class PriceListTest {
         return LocalDateTime.parse(localDateTime).atZone(PriceList.SHOP_ZONE).toInstant();
     }
 
+    // region fixture
     final PriceList prices = new PriceList(List.of(
             new Price("TR2-BLK-9", null, 3_999_00, india("2026-01-01T00:00"), null),
             new Price("TR2-BLK-9", "member", 3_699_00, india("2026-06-01T00:00"), null),
             Price.forDays("TR2-BLK-9", null, 3_499_00, CHRISTMAS, CHRISTMAS.plusDays(1))));
+    // endregion fixture
 
     @Test
     void theRegularPriceWhenNothingElseApplies() {
         assertThat(prices.priceOf("TR2-BLK-9", Set.of(), india("2026-12-24T23:59:59"))).hasValue(3_999_00);
     }
 
+    // region calendar
     @Test
     void aSaleRunsOnTheShopsCalendarWithTheLastDayIncluded() {
         assertThat(prices.priceOf("TR2-BLK-9", Set.of(), india("2026-12-25T00:00"))).hasValue(3_499_00);
         assertThat(prices.priceOf("TR2-BLK-9", Set.of(), india("2026-12-26T23:59:59"))).hasValue(3_499_00);
         assertThat(prices.priceOf("TR2-BLK-9", Set.of(), india("2026-12-27T00:00"))).hasValue(3_999_00);
     }
+    // endregion calendar
 
     @Test
     void aGroupPriceOnlyForThatGroup() {
@@ -42,10 +46,12 @@ class PriceListTest {
         assertThat(prices.priceOf("TR2-BLK-9", Set.of("staff"), india("2026-07-01T12:00"))).hasValue(3_999_00);
     }
 
+    // region lowest
     @Test
     void aMemberGetsTheSalePriceWhenItIsLower() {
         assertThat(prices.priceOf("TR2-BLK-9", Set.of("member"), india("2026-12-25T10:00"))).hasValue(3_499_00);
     }
+    // endregion lowest
 
     @Test
     void noPriceIsNotZero() {

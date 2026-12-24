@@ -33,6 +33,7 @@ class MoneyTest {
         assertThat(Arrays.stream(parts).sum()).isEqualTo(100_00);
     }
 
+    // region split-test
     @Test
     void aSplitFollowsTheWeights() {
         // ₹500 across lines of ₹3,499, ₹799 and ₹2,499
@@ -41,6 +42,7 @@ class MoneyTest {
         assertThat(parts).containsExactly(25739, 5878, 18383);
         assertThat(Arrays.stream(parts).sum()).isEqualTo(500_00);
     }
+    // endregion split-test
 
     @Test
     void theLeftoverPaiseGoToTheLargestLosses() {

@@ -39,7 +39,7 @@ final class CartDb {
     /** Empty tables, then this much on the shelf for each SKU and nothing held. */
     static StockHolds shelf(Map<String, Integer> onHand) {
         JdbcTemplate jdbc = jdbc();
-        jdbc.execute("TRUNCATE stock_holds, stock");
+        jdbc.execute("TRUNCATE stock_hold_lines, stock_holds, stock");
         onHand.forEach((sku, count) -> jdbc.update("INSERT INTO stock (sku, on_hand) VALUES (?, ?)", sku, count));
         return new StockHolds(jdbc, tx());
     }
