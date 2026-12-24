@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.commercepath.ai.FakeAnthropicServer;
+import dev.commercepath.ai.shop.Reading.NotUnderstood;
 import dev.commercepath.ai.shop.Reading.Understood;
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -42,6 +43,31 @@ class ClaudeModelsTest {
         }
     }
     // endregion wire-test
+
+    // region thinking-test
+    @Test
+    void aThinkingBlockBeforeTheAnswerIsSkipped() {
+        try (FakeAnthropicServer api = FakeAnthropicServer.start().answeringAfterThinking("""
+                {"category":"running shoes","maxPriceRupees":4000,"size":"9","neededBy":null}""", "end_turn")) {
+            RequestReader reader = new RequestReader(
+                    ChatClient.create(ClaudeModels.create("test-key", api.baseUrl(), Duration.ofSeconds(5))),
+                    RequestReaderTest.NOON_IN_INDIA);
+
+            assertThat(reader.read("Running shoes under ₹4,000, size 9")).isInstanceOf(Understood.class);
+        }
+    }
+
+    @Test
+    void thinkingThatUsesTheWholeLimitLeavesNoTextAndIsRejected() {
+        try (FakeAnthropicServer api = FakeAnthropicServer.start().answeringAfterThinking(null, "max_tokens")) {
+            RequestReader reader = new RequestReader(
+                    ChatClient.create(ClaudeModels.create("test-key", api.baseUrl(), Duration.ofSeconds(5))),
+                    RequestReaderTest.NOON_IN_INDIA);
+
+            assertThat(reader.read("Running shoes")).isEqualTo(new NotUnderstood("the model did not finish: max_tokens"));
+        }
+    }
+    // endregion thinking-test
 
     // region timeout-test
     @Test

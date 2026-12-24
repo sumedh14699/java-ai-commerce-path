@@ -127,6 +127,15 @@ The body has no `temperature`, `top_p`, `top_k` or `thinking`. That matters: the
 sampling parameters among the settings that return a `400`, and says to omit `thinking` or set it to adaptive. A
 scripted model in a test could never show this; only the real HTTP request can.
 
+Claude Opus 5.6 always thinks, so a real answer usually starts with a thinking block before the text. The fake
+server can answer that way too:
+
+<JavaExample file="ai/springai/ClaudeModelsTest.java" region="thinking-test" test />
+
+Spring AI skips the thinking block and hands back the text. In the second test, thinking used the whole
+`max_tokens`, so no text arrived at all. The reader's finish-reason check rejects it before any parsing, with a
+reason that says what happened.
+
 ### Reading the request
 
 The rules go in the system prompt. Today's date and the next seven dates go in as parameters, so the model picks

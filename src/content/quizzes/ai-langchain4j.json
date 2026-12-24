@@ -12,7 +12,7 @@
       "explanation": "A parameter marked @UserMessage is used as the template, so LangChain4j fills in any variable the customer names. Keep the template in the annotation, such as @UserMessage(\"{{request}}\"), and pass the customer's text as a @V value, which is not rendered again."
     },
     {
-      "question": "With LangChain4j 1.25 and Claude, how does an AI service method that returns a record ask for JSON?",
+      "question": "With LangChain4j 1.25, an AI service method returns a record and the Anthropic model is built without any supportedCapabilities setting. How does the service ask Claude for JSON?",
       "options": [
         "It sends a JSON schema that the API enforces",
         "It adds format instructions listing the fields and types to the end of the user message",
@@ -20,7 +20,7 @@
         "It uses assistant prefill to start the answer with {"
       ],
       "answer": 1,
-      "explanation": "JSON Schema is off by default, and the structured outputs page did not list Anthropic among the providers that support it. The service falls back to prompting, and the lesson's test shows the exact instructions it adds and that no response format was sent."
+      "explanation": "JSON Schema is off by default, so the service falls back to prompting. The lesson's wire test shows the instructions in the user message and no schema in the request. With supportedCapabilities(RESPONSE_FORMAT_JSON_SCHEMA), the schema goes to Claude as structured output instead."
     },
     {
       "question": "A record has the field int maxPriceRupees. The model's JSON leaves the field out because the customer gave no budget. What does the record hold?",

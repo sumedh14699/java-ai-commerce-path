@@ -3,6 +3,9 @@ title: LangChain4j
 description: The Spring AI lesson's feature built again with LangChain4j 1.25 and Claude Opus 5.6. An interface becomes an AI service, the return type asks for JSON, and Result gives the stop reason and token usage. Tests use a scripted model and a local fake of the Messages API. You also see where LangChain4j behaves differently from Spring AI, what goes wrong, and how to choose between the two.
 lastVerified: 2026-12-24
 sources:
+  - title: "LangChain4j: Introduction"
+    url: https://docs.langchain4j.dev/intro
+    checked: 2026-12-24
   - title: "LangChain4j: AI Services"
     url: https://docs.langchain4j.dev/tutorials/ai-services
     checked: 2026-12-24
@@ -23,6 +26,9 @@ sources:
     checked: 2026-12-24
   - title: "Anthropic: Claude Opus 5.6 migration guide"
     url: https://platform.claude.com/docs/en/models/opus-5-6/migration-guide
+    checked: 2026-12-24
+  - title: "RFC 8259: The JSON Data Interchange Format, section 4"
+    url: https://www.rfc-editor.org/rfc/rfc8259#section-4
     checked: 2026-12-24
 ---
 
@@ -61,13 +67,20 @@ response, any retrieved sources and any tool calls.
 
 The structured outputs page lists three ways to get JSON, "from most to least reliable": JSON Schema, prompting with
 JSON mode, and prompting alone. JSON Schema is off unless you switch it on: "Make sure to explicitly enable JSON Schema
-feature when configuring `ChatModel`, as it is disabled by default." The same page lists the providers that support
-it, and Anthropic was not among them when this lesson was checked. Without it, an AI service falls back to prompting: it writes
-format instructions and adds them to the end of the user message. A test below shows the exact text.
+feature when configuring `ChatModel`, as it is disabled by default." Without it, an AI service falls back to
+prompting: it writes format instructions and adds them to the end of the user message. A test below shows the exact
+text.
 
-So with Claude and LangChain4j 1.25, the JSON shape is a request in the prompt, not a constraint on the model. That
-is the same position as the Spring AI lesson, and it leads to the same rule: check the stop reason, catch the
-parsing error, and validate every field.
+That page's list of providers with JSON Schema support did not include Anthropic when this lesson was checked, but
+the code does. The `langchain4j-anthropic` 1.25.0 builder has `supportedCapabilities(...)`, and with
+`Capability.RESPONSE_FORMAT_JSON_SCHEMA` the AI service sends the record's schema to Claude as structured output, in
+the request's `output_config`, and stops adding the instructions. Every field in that schema is optional, as the
+structured outputs page says. This lesson keeps the default, prompting, because of a clash shown under What goes
+wrong.
+
+With prompting, the JSON shape is a request, not a constraint on the model. That is the same position as the Spring
+AI lesson, and it leads to the same rule: check the stop reason, catch the parsing error, and validate every field.
+A schema would improve the shape, not the values, so the checks stay either way.
 
 ### Versions
 
@@ -101,8 +114,9 @@ This test calls the generated implementation with a scripted model and checks ex
 <JavaExample file="ai/langchain4j/RequestExtractorTest.java" region="extractor-test" test />
 
 The last part of the user message was written by LangChain4j, not by us. It describes the record's fields and
-types. It says nothing about which fields may be `null`, which is why the system message says it. `responseFormat()`
-is `null`, so no schema went to the model: the format is only a request in the prompt.
+types. It says nothing about which fields may be `null`, which is why the system message says it. A scripted model
+cannot show what reaches Claude, so the wire test further down checks the real request: no schema, and these
+instructions in the user message.
 
 ### Reading the request
 
@@ -142,6 +156,16 @@ LangChain4j also translates Anthropic's stop reasons into its own `FinishReason`
 
 A refusal arrives as `OTHER`, a name that does not say why. If your service should tell a refusal apart from other
 stops, for example to show a different message, LangChain4j 1.25 does not do it for you through `FinishReason`.
+
+Claude Opus 5.6 always thinks, so a real answer usually starts with a thinking block before the text. These tests
+reply that way:
+
+<JavaExample file="ai/langchain4j/Lc4jModelsTest.java" region="thinking-test" test />
+
+The thinking block is skipped correctly. The second case is the realistic cut-off: thinking used the whole
+`max_tokens`, so no text arrives at all. The reader still rejects it, but the parsing error comes first, so the
+reason says "not the JSON" rather than "cut off". If you see many such rejections, look at `max_tokens` and the effort
+level before you look at the prompt.
 
 ### How to choose
 
@@ -188,6 +212,18 @@ cover the other. Script both kinds of answer when you test.
 An `int` cannot be `null`, so a budget the customer never gave becomes `0`. The structured outputs page warns
 about this for optional primitives. Here the shop's check would then tell the customer "a budget must be more than
 zero" about a budget they never set. Use `Integer`, `Long` and other boxed types for anything that may be missing.
+
+### Switching on JSON Schema next to a custom effort
+
+<JavaExample file="ai/langchain4j/Lc4jModelsTest.java" region="schema-and-effort" test />
+
+Both settings write a field called `output_config`, and in 1.25.0 the request carries that name twice in one JSON
+object: once with the schema, once with the effort. The JSON standard says "The names within an object SHOULD be
+unique", and that when they are not, "the behavior of software that receives such an object is unpredictable." It
+adds: "Many implementations report the last name/value pair only." If the receiver keeps the last one, the schema is
+dropped without an error. The tests here never call the real API, so this lesson cannot say which one Claude's API
+keeps. Do not send a request whose meaning depends on that: in this version, choose the schema or a custom effort,
+not both, and check the raw body after every upgrade.
 
 ### Setting a temperature
 
@@ -238,10 +274,11 @@ explicitly, the stop reason checked, every field validated, and tests at the HTT
 <details class="qa">
 <summary>How do you get structured output from Claude with LangChain4j 1.25, and what are its limits?</summary>
 
-Return a record from the AI service method. The structured outputs page does not list Anthropic among the providers
-with JSON Schema support, so the service falls back to prompting. It adds format instructions that list the fields
-and their types to the user message, then parses the answer with Jackson. The model can still return something
-else, so I catch `OutputParsingException`, check that the finish reason is `STOP`, and validate the values. I also
+Return a record from the AI service method. By default the service uses prompting: it adds format instructions
+that list the fields and their types to the user message, then parses the answer with Jackson. With
+`supportedCapabilities(RESPONSE_FORMAT_JSON_SCHEMA)` on the Anthropic model it sends the schema as structured output
+instead, but in 1.25.0 that clashes with setting effort through `customParameters`, so I check the raw request.
+Either way I catch `OutputParsingException`, check that the finish reason is `STOP`, and validate the values. I also
 use boxed types, because a missing `int` silently becomes zero.
 
 </details>
