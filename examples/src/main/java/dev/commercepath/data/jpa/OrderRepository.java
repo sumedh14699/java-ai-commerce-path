@@ -33,7 +33,10 @@ public interface OrderRepository extends JpaRepository<ShopOrder, Long> {
     // endregion entity-graph
 
     // region paged-fetch
-    /** Paging a query that fetches a collection: the database cannot apply the limit to orders. */
+    /**
+     * A page of orders with their lines. Hibernate 7.4 and later apply the limit to the orders in the SQL;
+     * older versions read every matching row and applied the limit in memory.
+     */
     @Query("select o from ShopOrder o join fetch o.lines where o.customer = :customer order by o.id")
     List<ShopOrder> findPageWithLines(String customer, Pageable page);
     // endregion paged-fetch

@@ -31,6 +31,9 @@ class QueryPlansTest {
                        CASE WHEN g % 10 = 0 THEN NULL ELSE 1 + g % 50000 END,
                        timestamptz '2026-01-01 00:00+00' + g * interval '1 minute'
                 FROM generate_series(1, 200000) g;
+            INSERT INTO orders   -- one business account with a long order history
+                SELECT 200000 + g, 7, timestamptz '2025-06-01 00:00+00' + g * interval '1 minute'
+                FROM generate_series(1, 20000) g;
             """;
     // endregion seed
 
@@ -108,16 +111,20 @@ class QueryPlansTest {
     // region composite
     @Test
     void aTwoColumnIndexAlsoGivesTheOrderSoThereIsNoSortStep() throws SQLException {
-        run("CREATE INDEX orders_customer_placed_idx ON orders (customer_id, placed_at)");
-
-        String plan = explain("""
+        String newestFive = """
                 SELECT id, placed_at FROM orders
-                WHERE customer_id = 4242
+                WHERE customer_id = 7
                 ORDER BY placed_at DESC
                 LIMIT 5
-                """);
+                """;
+        run("CREATE INDEX orders_customer_idx ON orders (customer_id)");
+        String oneColumn = explain(newestFive);                  // finds the rows, then has to sort them
+        run("DROP INDEX orders_customer_idx");
+        run("CREATE INDEX orders_customer_placed_idx ON orders (customer_id, placed_at)");
+        String twoColumns = explain(newestFive);                 // reads the newest five, already in order
 
-        assertThat(plan).contains("orders_customer_placed_idx").doesNotContain("Sort");
+        assertThat(oneColumn).contains("Sort");
+        assertThat(twoColumns).contains("Index Scan Backward using orders_customer_placed_idx").doesNotContain("Sort");
     }
     // endregion composite
 

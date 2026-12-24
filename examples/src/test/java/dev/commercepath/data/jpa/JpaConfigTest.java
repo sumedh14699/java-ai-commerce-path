@@ -45,7 +45,7 @@ class JpaConfigTest {
         List<String> indexes = jdbc.queryForList(
                 "SELECT indexname FROM pg_indexes WHERE tablename = 'order_lines' ORDER BY indexname", String.class);
         List<String> constraints = jdbc.queryForList("""
-                SELECT contype || ' ' || pg_get_constraintdef(oid) FROM pg_constraint
+                SELECT contype::text || ' ' || pg_get_constraintdef(oid) FROM pg_constraint
                 WHERE conrelid = 'order_lines'::regclass ORDER BY 1
                 """, String.class);
         System.out.println("SCHEMA order_lines indexes " + indexes + " constraints " + constraints);

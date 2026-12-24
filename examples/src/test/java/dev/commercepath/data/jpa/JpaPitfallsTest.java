@@ -7,7 +7,6 @@ import org.hibernate.LazyInitializationException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.springframework.data.domain.PageRequest;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -39,15 +38,6 @@ class JpaPitfallsTest {
         assertThatThrownBy(() -> order.getLines().size()).isInstanceOf(LazyInitializationException.class);
     }
     // endregion lazy
-
-    // region paged-fetch-test
-    @Test
-    void pagingAJoinFetchFailsInsteadOfPagingInMemory() {
-        assertThatThrownBy(() -> jpa.tx.execute(status ->
-                jpa.orders.findPageWithLines("c-42", PageRequest.of(0, 2))))
-                .hasStackTraceContaining("fail_on_pagination_over_collection_fetch");
-    }
-    // endregion paged-fetch-test
 
     // region dirty-checking
     @Test

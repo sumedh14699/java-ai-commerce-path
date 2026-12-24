@@ -2,6 +2,7 @@ package dev.commercepath.data.jpa;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+import org.springframework.data.domain.PageRequest;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -80,6 +82,26 @@ class OrderRepositoryTest {
 
         assertThat(ids).containsExactly(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L);   // not 30 rows, one per line
     }
+
+    // region paged-fetch-test
+    @Test
+    void aPagedJoinFetchReturnsWholeOrdersInOneQuery(TestInfo info) {
+        AtomicLong lines = new AtomicLong();
+        List<Long> ids = new ArrayList<>();
+
+        long statements = jpa.statements(() -> {
+            for (ShopOrder order : jpa.orders.findPageWithLines("c-42", PageRequest.of(1, 3))) {
+                ids.add(order.getId());
+                lines.addAndGet(order.getLines().size());
+            }
+        });
+        System.out.println("STATEMENTS " + info.getDisplayName() + " " + statements);
+
+        assertThat(ids).containsExactly(4L, 5L, 6L);   // the second page of orders, not of order lines
+        assertThat(lines).hasValue(9);                 // and every line of each of them
+        assertThat(statements).isEqualTo(1);           // Hibernate 7.4 puts the limit in the SQL
+    }
+    // endregion paged-fetch-test
 
     // region projection-test
     @Test

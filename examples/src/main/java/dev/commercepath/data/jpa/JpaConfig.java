@@ -30,7 +30,7 @@ public class JpaConfig {
         factory.setJpaPropertyMap(Map.of(
                 "hibernate.hbm2ddl.auto", "create",            // the examples start from an empty database
                 "hibernate.generate_statistics", "true",       // so the tests can count SQL statements
-                "hibernate.query.fail_on_pagination_over_collection_fetch", "true"));
+                "hibernate.query.fail_on_pagination_over_collection_fetch", "true"));   // never page in memory
         return factory;
     }
 
