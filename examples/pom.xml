@@ -171,6 +171,20 @@
       <groupId>org.springframework.ai</groupId>
       <artifactId>spring-ai-pgvector-store</artifactId>
     </dependency>
+    <!-- MCP lesson: the MCP Java SDK with Spring AI's bridge, its annotations and its Spring MVC transport.
+         The plain modules, not the starter, so other Boot apps in this project get no MCP endpoint. -->
+    <dependency>
+      <groupId>org.springframework.ai</groupId>
+      <artifactId>spring-ai-mcp</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.ai</groupId>
+      <artifactId>spring-ai-mcp-annotations</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.ai</groupId>
+      <artifactId>mcp-spring-webmvc</artifactId>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>

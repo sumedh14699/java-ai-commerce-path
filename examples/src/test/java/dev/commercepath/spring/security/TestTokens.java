@@ -36,10 +36,10 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
  * Plays the authorization server: it makes an RSA key pair when the tests start, signs real tokens with it and
  * publishes the public half as a JWK set on a local port. No key file is checked in.
  */
-final class TestTokens {
+public final class TestTokens {
 
-    static final String ISSUER = "https://login.example.com";
-    static final String AUDIENCE = "https://api.example.com/shop";
+    public static final String ISSUER = "https://login.example.com";
+    public static final String AUDIENCE = "https://api.example.com/shop";
     static final String KEY_ID = "shop-key-1";
 
     private static final RSAKey KEY = rsaKey(KEY_ID);
@@ -50,7 +50,7 @@ final class TestTokens {
     private TestTokens() {}
 
     /** Where the public keys are published, as an authorization server does. */
-    static synchronized String jwksUri() {
+    public static synchronized String jwksUri() {
         if (jwksServer == null) {
             jwksServer = publish(new JWKSet(KEY.toPublicJWK()).toString());
         }
@@ -58,7 +58,7 @@ final class TestTokens {
     }
 
     /** A valid token for customer c-42, allowed to read orders. Change any claim with the customizer. */
-    static String customer(Consumer<JwtClaimsSet.Builder> changes) {
+    public static String customer(Consumer<JwtClaimsSet.Builder> changes) {
         return sign(KEY, "JWT", claims -> {
             Instant now = Instant.now();
             claims.issuer(ISSUER)
@@ -72,7 +72,7 @@ final class TestTokens {
         });
     }
 
-    static String customer() {
+    public static String customer() {
         return customer(claims -> {});
     }
 
