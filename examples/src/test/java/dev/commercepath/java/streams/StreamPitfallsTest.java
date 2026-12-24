@@ -54,7 +54,7 @@ class StreamPitfallsTest {
 
     // region sorted-barrier
     @Test
-    void sortedHasToSeeEveryElementBeforeItPassesOneOn() {
+    void sortedHasToSeeEveryElementFirstButDistinctDoesNot() {
         List<String> log = new ArrayList<>();
         Optional<Integer> cheapest = Stream.of(499, 199, 3_499)
                 .map(price -> {
@@ -69,6 +69,17 @@ class StreamPitfallsTest {
                 .findFirst();
         assertThat(cheapest).contains(199);
         assertThat(log).containsExactly("read 499", "read 199", "read 3499", "after sort 199");
+
+        List<String> seen = new ArrayList<>();
+        Optional<String> firstSku = Stream.of("RUN-9", "RUN-9", "CAP-1")
+                .map(sku -> {
+                    seen.add("read " + sku);
+                    return sku;
+                })
+                .distinct()   // remembers what it has seen, but passes each new element on at once
+                .findFirst();
+        assertThat(firstSku).contains("RUN-9");
+        assertThat(seen).containsExactly("read RUN-9");
     }
     // endregion sorted-barrier
 
@@ -106,6 +117,7 @@ class StreamPitfallsTest {
     void theThreeWaysToCollectAListDiffer() {
         List<String> fromStream = Stream.of("RUN-9", null).toList();   // unmodifiable, nulls allowed
         assertThat(fromStream).containsExactly("RUN-9", null);
+        assertThat(Stream.of("RUN-9").toList().contains(null)).isFalse();   // asking about null is fine
         assertThatThrownBy(() -> fromStream.add("CAP-1")).isInstanceOf(UnsupportedOperationException.class);
 
         List<String> fromCollector = Stream.of("RUN-9").collect(Collectors.toList());

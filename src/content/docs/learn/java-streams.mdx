@@ -61,22 +61,29 @@ parts:
 A pipeline does not run `map` over every element and then `filter` over every result. Each element goes through all
 the steps before the next one starts, and a *short-circuiting* operation such as `findFirst`, `anyMatch` or `limit`
 stops as soon as it has its answer. For `Stream.of("run-9", "cap-1", "sock-7", "bag-2")`, then
-`.map(toUpperCase)`, `.filter(startsWith "S")` and `.findFirst()`:
+`.map(toUpperCase)`, `.filter(startsWith "S")` and `.findFirst()`, the rows below happen in order, top to bottom:
 
-| Time | Element | `map` | `filter` | `findFirst` |
-|---|---|---|---|---|
-| 1 | `run-9` | `RUN-9` | dropped | waits |
-| 2 | `cap-1` | `CAP-1` | dropped | waits |
-| 3 | `sock-7` | `SOCK-7` | kept | returns `SOCK-7` and stops |
-| 4 | `bag-2` | never read | | |
+<div class="code-nowrap">
+
+| Element | `map` | `filter` | `findFirst` |
+|---|---|---|---|
+| `run-9` | `RUN-9` | dropped | waits |
+| `cap-1` | `CAP-1` | dropped | waits |
+| `sock-7` | `SOCK-7` | kept | returns it, stops |
+| `bag-2` | not read | | |
+
+</div>
 
 The test below records each call and checks exactly that order. Nothing at all runs until `findFirst` is called.
 
 <JavaExample file="java/streams/StreamPitfallsTest.java" region="lazy" test />
 
-A *stateful* operation such as `sorted` or `distinct` breaks the one-at-a-time flow. `sorted` cannot pass on the
-smallest element until it has seen them all, so it reads the whole input first. Put `filter` before `sorted` when
-you can, so there is less to sort.
+`sorted` breaks the one-at-a-time flow. It cannot pass on the smallest element until it has seen them all, so it
+reads the whole input first. Put `filter` before `sorted` when you can, so there is less to sort. `distinct` also
+keeps state, because it remembers what it has seen, but in a sequential stream it passes each new element on at
+once.
+
+The test below checks both: `sorted` reads all three prices first, and `distinct` passes the first SKU straight on.
 
 <JavaExample file="java/streams/StreamPitfallsTest.java" region="sorted-barrier" test />
 
@@ -117,17 +124,19 @@ is faster.
 ### Parallel streams
 
 `parallel()`, or `parallelStream()` on a collection, splits the work across threads. The documentation describes
-`parallelStream()` as returning "a possibly parallel Stream". In the JDK, the work runs as fork/join tasks, and a
-fork/join task that is not started inside a pool runs in the common pool. The `ForkJoinPool` documentation says
-"The common pool is used by any ForkJoinTask that is not explicitly submitted to a specified pool." So one
-`ForkJoinPool.commonPool()` is shared by every parallel stream in the JVM, and by other code that uses it.
+`parallelStream()` as returning "a possibly parallel Stream". In the JDK, the work runs as fork/join tasks, split between the calling thread and the common pool's workers. A
+fork/join task that is not started inside a pool runs in the common pool. The `ForkJoinPool` documentation says "The
+common pool is used by any ForkJoinTask that is not explicitly submitted to a specified pool." So by default, one
+`ForkJoinPool.commonPool()` serves every parallel stream in the JVM, and other code too: `CompletableFuture`'s async
+methods without an executor argument "are performed using the ForkJoinPool.commonPool()".
 
 That makes three rules:
 
 1. Use parallel streams for CPU-heavy work on a large amount of data in memory, and only after measuring that it
    helps.
 2. Do not call a database or a remote service from a parallel stream in a server. A blocked call holds a
-   common-pool thread, and every other parallel stream in the service waits for it.
+   common-pool thread. Other parallel streams then get less help and slow down, and work that only the pool runs,
+   such as `supplyAsync` without an executor, waits in its queue.
 3. Never add to a shared `ArrayList` or `HashMap` from inside a parallel stream. They are not thread-safe, so
    elements can be lost or an exception thrown. Let a collector build the result instead.
 
@@ -238,8 +247,8 @@ lets the stream collect: it keeps encounter order, even in parallel.
 Intermediate operations such as `filter`, `map` and `sorted` return a new stream and do no work when called. A
 terminal operation such as `collect`, `count` or `findFirst` runs the pipeline. Lazy means two things: nothing runs
 until the terminal operation, and then elements pass through all the steps one at a time, so a short-circuiting
-terminal operation like `findFirst` can stop early and never read the rest. Stateful steps such as `sorted` must see
-every element first.
+terminal operation like `findFirst` can stop early and never read the rest. The exception is `sorted`, which must
+see every element before it passes one on.
 
 </details>
 
@@ -277,9 +286,10 @@ grouping and aggregation. I would not choose either for speed without measuring.
 <details class="qa">
 <summary>Would you use parallel streams in a Spring Boot service?</summary>
 
-Rarely. In the JDK, parallel streams run on the common fork/join pool, shared by the whole JVM. A request that calls
-a database or another service from a parallel stream blocks common-pool threads, and every other parallel stream
-then waits. Splitting the work and merging the results also costs something, so a parallel stream can be slower than a
+Rarely. In the JDK, parallel streams run on the calling thread plus the common fork/join pool, which the whole JVM
+shares by default. A request that calls a database or another service from a parallel stream blocks common-pool
+threads. Other parallel streams then get less help, and work that only the pool runs, such as `supplyAsync` without
+an executor, waits. Splitting the work and merging the results also costs something, so a parallel stream can be slower than a
 sequential one, especially on small inputs. I would use one only for
 CPU-heavy work on a large amount of data in memory, after measuring, and use an executor I control for I/O.
 

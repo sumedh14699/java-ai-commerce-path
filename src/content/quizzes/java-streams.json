@@ -24,7 +24,7 @@
       "explanation": "The two-argument toMap throws IllegalStateException on a repeated key. Pass a merge function, such as (first, second) -> second, to say which value wins."
     },
     {
-      "question": "Which call can fail on a list returned by stream.toList()?",
+      "question": "Which of these calls throws, on the list returned by Stream.of(\"RUN-9\").toList()?",
       "options": [
         "list.get(0)",
         "list.contains(null)",
@@ -32,7 +32,7 @@
         "list.stream()"
       ],
       "answer": 2,
-      "explanation": "Stream.toList() returns an unmodifiable list, so any method that would change it throws UnsupportedOperationException. It does accept null elements, so contains(null) is fine."
+      "explanation": "Stream.toList() returns an unmodifiable list, so any method that would change it throws UnsupportedOperationException. Reading is fine: get(0) returns RUN-9, and contains(null) returns false, because this list accepts nulls."
     },
     {
       "question": "Why does LongStream.of(Long.MAX_VALUE, 1).sum() return a negative number?",
@@ -49,12 +49,12 @@
       "question": "A request handler calls a remote pricing service for each SKU inside skus.parallelStream().map(...). What is the main risk?",
       "options": [
         "The prices come back in a random order",
-        "The blocked calls hold threads of the JVM-wide common pool, so other parallel streams wait",
+        "The blocked calls hold threads of the common pool, which other work in the JVM also uses",
         "parallelStream() is not allowed on a List",
         "Each SKU is priced twice"
       ],
       "answer": 1,
-      "explanation": "In the JDK, parallel streams run on ForkJoinPool's common pool, which the whole JVM shares. Blocking I/O there starves other users of the pool. Order is kept when collecting from an ordered source, so that is not the problem."
+      "explanation": "In the JDK, parallel streams run on the calling thread plus ForkJoinPool's common pool, which the whole JVM shares by default. Blocking calls tie up its workers, so other parallel streams get less help, and work that only the pool runs, such as supplyAsync without an executor, waits. Order is kept when collecting from an ordered source, so that is not the problem."
     }
   ]
 }

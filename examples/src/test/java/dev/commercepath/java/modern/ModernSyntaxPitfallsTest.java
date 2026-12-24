@@ -167,9 +167,24 @@ class ModernSyntaxPitfallsTest {
         };
     }
 
+    /** A switch expression may use the old colon labels too, and then it can still fall through. */
+    @SuppressWarnings("fallthrough")
+    static int loyaltyPointsWithColons(String tier) {
+        int bonus = 0;
+        return switch (tier) {
+            case "GOLD":
+                bonus = 30;   // no yield, so it falls through to SILVER
+            case "SILVER":
+                yield 20 + bonus;
+            default:
+                yield 5;
+        };
+    }
+
     @Test
-    void anOldSwitchStatementFallsThroughAndAnArrowSwitchDoesNot() {
+    void colonLabelsFallThroughAndArrowLabelsDoNot() {
         assertThat(loyaltyPointsOldStyle("GOLD")).isEqualTo(70);   // a bug: gold earns silver's points too
+        assertThat(loyaltyPointsWithColons("GOLD")).isEqualTo(50);   // an expression, but colon labels
         assertThat(loyaltyPoints("GOLD")).isEqualTo(50);
         assertThat(loyaltyPoints("SILVER")).isEqualTo(20);
         assertThat(loyaltyPoints("BRONZE")).isEqualTo(5);

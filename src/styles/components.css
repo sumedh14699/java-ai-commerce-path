@@ -920,3 +920,9 @@ a.roadmap-lesson__title {
   padding: 0.35rem 0;
   border-bottom: 1px solid var(--sl-color-gray-6);
 }
+
+/* Short codes such as RUN-9 in a narrow table: keep each on one line instead of
+   breaking at the hyphen. The table scrolls inside its own box if it must. */
+.code-nowrap code {
+  white-space: nowrap;
+}

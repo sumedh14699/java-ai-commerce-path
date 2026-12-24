@@ -74,9 +74,11 @@ class SalesReportTest {
         Random random = new Random(2026);
         for (int trial = 0; trial < 200; trial++) {
             List<Order> orders = new ArrayList<>();
-            for (int i = 0; i < random.nextInt(30); i++) {
+            int orderCount = random.nextInt(30);
+            for (int i = 0; i < orderCount; i++) {
                 List<Line> lines = new ArrayList<>();
-                for (int j = 0; j < 1 + random.nextInt(4); j++) {
+                int lineCount = 1 + random.nextInt(4);
+                for (int j = 0; j < lineCount; j++) {
                     lines.add(new Line("SKU-" + random.nextInt(8), 1 + random.nextInt(3), 100));
                 }
                 orders.add(new Order("o-" + i, Status.values()[random.nextInt(4)], MON, lines));

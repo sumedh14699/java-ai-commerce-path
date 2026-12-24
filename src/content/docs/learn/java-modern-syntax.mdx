@@ -92,6 +92,9 @@ it does not have to cover every value. A switch *expression* produces a value in
 its own, with no fall-through. An arm that needs several statements is a block that ends with `yield value;`. And it
 must be *exhaustive*: every possible value must reach an arm, or the code does not compile.
 
+Arrows and expressions are separate choices. A switch *statement* can use arrow arms too, and then it does not fall
+through. A switch *expression* can use the old `case X:` labels with `yield`, and then it can still fall through.
+
 Since Java 21, a case label can be a *pattern*, not only a constant:
 
 - a *type pattern*, `case Card card ->`, matches any `Card` and names it `card`
@@ -119,8 +122,8 @@ Four rules decide what happens:
 | Records | Java 16 | `record Upi(String address) {}` |
 | Pattern matching for `instanceof` | Java 16 | `if (method instanceof Card card)` |
 | Sealed classes and interfaces | Java 17 | `sealed interface PaymentMethod` |
-| Patterns in `switch`, and record patterns | Java 21 | `case Card(var network, var last4) ->` |
-| Unnamed variables and patterns, `_` | Java 22 (a preview in 21) | `case Card(var network, _) ->` |
+| Patterns in `switch`, and record patterns | Java 21 | `case Card(var network, var last4)` |
+| Unnamed variables and patterns, `_` | Java 22 (a preview in 21) | `case Card(var network, _)` |
 
 `_` needs `--enable-preview` in Java 21, so the examples here name every variable, even unused ones.
 
@@ -178,7 +181,8 @@ word; the missing case simply does nothing. The same cases written as a switch e
 
 <JavaExample file="java/modern/ModernSyntaxPitfallsTest.java" region="statement-not-exhaustive" test />
 
-**Fall-through.** In the old form, a missing `break` runs the next case too. Arrow arms never fall through.
+**Fall-through.** With colon labels, a missing `break` or `yield` runs the next case too, even in a switch
+expression. Arrow arms never fall through.
 
 <JavaExample file="java/modern/ModernSyntaxPitfallsTest.java" region="fall-through" test />
 
@@ -236,9 +240,9 @@ instead of failing in production.
 <details class="qa">
 <summary>How is a switch expression different from the old switch statement?</summary>
 
-A switch expression produces a value, so it can be assigned or returned. Arrow arms do not fall through. It must be
-exhaustive, and an arm that is a block gives its value with `yield`. The old statement runs code, falls through
-without `break`, and may leave cases out. Since Java 21 both forms accept patterns, and a statement that uses patterns
+A switch expression produces a value, so it can be assigned or returned. It must be exhaustive, and an arm that is
+a block gives its value with `yield`. The old statement runs code and may leave cases out. Fall-through is a
+separate choice: arrow labels never fall through and colon labels can, in either form. Since Java 21 both forms accept patterns, and a statement that uses patterns
 must be exhaustive too.
 
 </details>
