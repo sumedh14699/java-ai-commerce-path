@@ -1,0 +1,188 @@
+---
+title: Bits and maths
+description: Bit tricks on Java ints, and the maths interviews ask for. Counting bits, XOR, masks, shifts, greatest common divisor, digits without overflow and powers by squaring. Permissions stored as bits.
+lastVerified: 2026-12-24
+---
+
+import Visualizer from '../../../components/visualizers/Visualizer.tsx';
+import JavaExample from '../../../components/JavaExample.astro';
+import PracticeLadder from '../../../components/PracticeLadder.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+
+A Java `int` is 32 bits. Bit 0 is worth 1, bit 1 is worth 2, bit 2 is worth 4, and so on. The top bit, bit 31, is the
+**sign bit**: Java stores negative numbers in **two's complement**, where −x is "flip every bit of x, then add 1". So
+−1 is 32 ones, and −5 is `1111 1111 1111 1111 1111 1111 1111 1011`.
+
+Bit problems use a few operators: `&` (AND: 1 where both are 1), `|` (OR: 1 where either is), `^` (XOR: 1 where they
+differ), `~` (flip every bit) and the shifts `<<`, `>>` and `>>>`. The maths half of this lesson is about whole
+numbers: common divisors, digits and powers, and the places where Java's fixed-size numbers overflow.
+
+## How to recognise it
+
+- "Every value appears twice except one", "without extra memory": XOR.
+- "Count the 1 bits", "is it a power of two", "the lowest set bit": the `x & (x - 1)` and `x & -x` tricks.
+- A small, fixed set of yes-or-no options, such as permissions or feature flags: a **mask**, one bit per option.
+- Up to about 20 items and "every subset": loop over masks from 0 to 2ⁿ − 1 (see <LessonLink id="dsa-backtracking" />).
+- "Without using + or −", "reverse the digits", "the answer may be large, return it modulo 1,000,000,007": the
+  arithmetic itself is the problem, and overflow is the trap.
+- Fractions, slopes, or things that repeat every a and every b days: the greatest common divisor.
+
+## Visualizer
+
+Each row is a number, and each column is one bit, with the highest bit on the left. On the drawing, the left and
+right arrow keys step, and Home and End jump.
+
+<Visualizer client:visible algorithm="bits-math" />
+
+What to watch:
+
+- In "Count bits in 44", look at the middle row of each round. x − 1 flips the lowest 1 and every bit below it, so
+  the AND removes exactly one 1.
+- In "XOR: one without a pair", the second 3 and the second 9 flip their bits back, and only 6 is left.
+- In "Permissions: refused", the AND keeps the refund bit but not the prices bit, so the result differs from what is
+  needed.
+- In "GCD of 1071 and 462", three rounds reach 21. Trying every candidate from 462 down would take 442.
+
+## Brute force first
+
+Count the 1 bits in an `int`. The plain way tests all 32 positions:
+
+<JavaExample file="dsa/bitsmath/Bits.java" region="brute-force" />
+
+That always takes 32 steps, even for 0 or 1.
+
+**The better idea.** `x & (x - 1)` clears the lowest 1 bit. Repeat until x is 0, and count the rounds:
+
+<JavaExample file="dsa/bitsmath/Bits.java" region="count" />
+
+**Why it works.** Subtracting 1 borrows from the lowest 1 bit: that bit becomes 0, and every 0 below it becomes 1.
+The bits above it do not change. ANDing with x keeps the bits above and clears the rest, so exactly one 1 is gone
+each round. It works for negative numbers too: −1 has 32 ones and takes 32 rounds. In real code, call
+`Integer.bitCount`, which the JDK describes as returning "the number of one-bits in the two's complement binary
+representation of the specified `int` value".
+
+## Java template
+
+**Shifts.** Learn these first, because they cause silent bugs. The Java Language Specification says that for an
+`int`, "only the five lowest-order bits of the right-hand operand are used as the shift distance". For a `long` it is
+the six lowest. So `1 << 32` is 1, not 0. `>>` copies the sign bit in from the left, and `>>>` shifts in zeros:
+
+<JavaExample file="dsa/bitsmath/BitsTest.java" region="shifts" test />
+
+**Single bits.** Set, clear, flip and test one bit, and two classic tricks. The bit number is checked, because a
+shift by 32 would quietly act on bit 0:
+
+<JavaExample file="dsa/bitsmath/Bits.java" region="tricks" />
+
+**XOR.** `x ^ x` is 0 and `x ^ 0` is x, and the order does not matter. So when every value appears twice except one,
+XOR of everything leaves that one:
+
+<JavaExample file="dsa/bitsmath/Bits.java" region="single" />
+
+**Adding without +.** XOR adds each column with no carry. AND finds the columns that carry, and `<<` moves each carry
+into the next column. Repeat until there is nothing left to carry:
+
+<JavaExample file="dsa/bitsmath/Bits.java" region="add" />
+
+**AND of a range.** Between lo and hi, every column below their common binary prefix holds a 0 somewhere, so only
+the prefix survives:
+
+<JavaExample file="dsa/bitsmath/Bits.java" region="range-and" />
+
+**Every subset as a mask.** For n items, the numbers 0 to 2ⁿ − 1 are every subset: bit i set means item i is in:
+
+<JavaExample file="dsa/bitsmath/Bits.java" region="subsets" />
+
+**Greatest common divisor.** Any number that divides a and b also divides a mod b, and the other way round, so
+gcd(a, b) = gcd(b, a mod b). The numbers shrink fast: it takes O(log min(a, b)) rounds. The least common multiple
+divides before it multiplies, so it overflows only when the answer does:
+
+<JavaExample file="dsa/bitsmath/NumberMath.java" region="gcd" />
+
+**Reversing digits.** The reversed number may not fit in an `int`. Check before multiplying by 10, not after:
+
+<JavaExample file="dsa/bitsmath/NumberMath.java" region="reverse" />
+
+**Powers by squaring.** To work out 3¹³, write 13 in binary, 1101, and multiply together 3⁸, 3⁴ and 3¹. Each
+square comes from the one before, so it takes O(log exp) multiplications instead of 13. Taking the remainder after
+each step keeps the numbers small:
+
+<JavaExample file="dsa/bitsmath/NumberMath.java" region="power" />
+
+The tests compare each method with the JDK or a slower way on thousands of random values, including negatives,
+`Integer.MIN_VALUE` and `Integer.MAX_VALUE`: `Integer.bitCount`, `Integer.lowestOneBit`, the `+` operator,
+`BigInteger.gcd`, `BigInteger.modPow` and reversing through a `long`.
+
+## Complexity
+
+| Approach | Time | Space |
+|---|---|---|
+| Count bits, every position | O(w), for w = 32 bits | O(1) |
+| Count bits, `x & (x - 1)` | O(number of 1 bits) | O(1) |
+| The value without a pair, by XOR | O(n) | O(1) |
+| Add without `+` | O(w) rounds | O(1) |
+| AND of a range | O(w) | O(1) |
+| Every subset | O(2ⁿ · n) | O(2ⁿ · n), for the list |
+| Greatest common divisor | O(log min(a, b)) | O(1) |
+| Reverse digits | O(number of digits) | O(1) |
+| Power by squaring | O(log exp) | O(1) |
+
+## Practice ladder
+
+<PracticeLadder pattern="dsa-bits-math" />
+
+## Common mistakes
+
+- **Shifting by 32 or more.** `1 << 32` is 1, and `1 << 40` is 256. For a mask wider than 32 bits, use a `long` and
+  write `1L << 40`.
+- **`>>` on a negative number.** A loop like `while (x != 0) { ...; x >>= 1; }` never ends for a negative x, because
+  `>>` keeps copying the sign bit in: −1 >> 1 is still −1. Use `>>>`.
+- **Precedence.** `==` binds tighter than `&`, so `x & 1 == 0` means `x & (1 == 0)`. In Java that does not compile;
+  in some languages it runs and is wrong. Write `(x & 1) == 0`.
+- **`Math.abs` of the smallest value.** `Math.abs(Integer.MIN_VALUE)` is still negative, because +2,147,483,648 does
+  not fit in an `int`. `Math.absExact` throws instead.
+- **Remainders of negative numbers.** In Java, −8 % 5 is −3. When you need a value from 0 to m − 1, use
+  `Math.floorMod`, as `powMod` does.
+- **Checking for overflow afterwards.** Once `r * 10` has overflowed, the evidence is gone. Check before, or use
+  `Math.multiplyExact` and `Math.addExact`.
+
+## Engineering use
+
+**Permissions and feature flags.** A back-office user has a handful of yes-or-no permissions. Storing them as one
+number, one bit each, is compact, and checking several at once takes one AND:
+
+<JavaExample file="dsa/bitsmath/Permissions.java" region="model" />
+
+<JavaExample file="dsa/bitsmath/Permissions.java" region="encode" />
+
+<JavaExample file="dsa/bitsmath/PermissionsTest.java" region="usage" test />
+
+The number in the database means these bits for as long as the data lives, so a test pins them:
+
+<JavaExample file="dsa/bitsmath/PermissionsTest.java" region="pinned" test />
+
+Design notes:
+
+- **Use `EnumSet` inside Java code.** Its documentation says "Enum sets are represented internally as bit vectors",
+  and presents it as a typesafe alternative to `int` bit flags. Turn the set into an `int` only at the edge, where it
+  is stored or sent.
+- **Never store `ordinal()`.** It is the constant's position in the enum, and its documentation says "Most
+  programmers will have no use for this method." Add a constant in the middle, or reorder them, and every stored number
+  changes meaning. Each permission here carries its own bit instead.
+- **Never reuse a retired bit.** Old rows may still have it set. Keep the constant, or clear the bit in stored data
+  first. Because `decode` refuses bits it does not know, a forgotten bit fails loudly instead of granting something.
+- **Know the cost.** "Who can refund?" becomes a query on `(permissions & 2) <> 0`, which an ordinary index cannot
+  answer. If you often ask that question, or need an audit trail per permission, a table with one row per user and
+  permission is easier. An `int` holds 32 bits and a `long` 64; past that, use a table.
+
+## Self-check
+
+Explain it aloud in 60 seconds, without notes:
+
+1. Why `x & (x - 1)` clears the lowest 1 bit, and how many rounds counting bits takes.
+2. Why XOR of every value finds the one without a pair.
+3. The difference between `>>` and `>>>`, and what `1 << 32` is.
+4. Why gcd(a, b) = gcd(b, a mod b), and how fast it is.
+5. Why permissions are stored with fixed bit numbers and not `ordinal()`.
+
+Then pick "Count bits in 44" and say each value of x, in binary, before you press Play.

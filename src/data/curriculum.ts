@@ -501,7 +501,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'Choosing items within a budget',
   },
   {
-    id: 'dsa-greedy', track: 'dsa', phase: 5, week: 16, hours: 4, status: PLANNED,
+    id: 'dsa-greedy', track: 'dsa', phase: 5, week: 16, hours: 4, status: P,
     title: 'Greedy',
     summary: 'Take the best local choice, and prove it is safe before trusting it.',
     prerequisites: ['dsa-heap'],
@@ -509,7 +509,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'Simple warehouse allocation, and where greedy fails',
   },
   {
-    id: 'dsa-intervals', track: 'dsa', phase: 5, week: 17, hours: 3, status: PLANNED,
+    id: 'dsa-intervals', track: 'dsa', phase: 5, week: 17, hours: 3, status: P,
     title: 'Intervals',
     summary: 'Sort by start, then merge, insert or count overlaps.',
     prerequisites: ['dsa-greedy'],
@@ -517,7 +517,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'Overlapping promotion dates',
   },
   {
-    id: 'dsa-bits-math', track: 'dsa', phase: 6, week: 18, hours: 3, status: PLANNED,
+    id: 'dsa-bits-math', track: 'dsa', phase: 6, week: 18, hours: 3, status: P,
     title: 'Bits and maths',
     summary: 'Bit masks, XOR tricks, and the number theory interviews still ask.',
     prerequisites: ['dsa-complexity'],

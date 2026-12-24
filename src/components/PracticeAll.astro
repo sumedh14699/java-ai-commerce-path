@@ -4,21 +4,13 @@
  * pattern, difficulty and status. Patterns whose lesson is not written yet
  * are marked "planned" and have no link.
  */
-import { isPublished, lessonsInTrack } from '../data/curriculum.ts';
+import { lessonsInTrack } from '../data/curriculum.ts';
 import { DIFFICULTY_ORDER, problemsForPattern } from '../data/problems.ts';
-import { lessonHref } from '../lib/paths.ts';
+import { patternLink } from '../lib/paths.ts';
 import ProblemList from './progress/ProblemList.tsx';
 
 const dsa = lessonsInTrack('dsa');
-const patterns = Object.fromEntries(
-  dsa.map((lesson) => [
-    lesson.id,
-    {
-      title: isPublished(lesson) ? lesson.title : `${lesson.title} (planned)`,
-      href: isPublished(lesson) ? lessonHref(lesson) : null,
-    },
-  ]),
-);
+const patterns = Object.fromEntries(dsa.map((lesson) => [lesson.id, patternLink(lesson)]));
 const list = dsa.flatMap((lesson) =>
   problemsForPattern(lesson.id).sort((a, b) => DIFFICULTY_ORDER.indexOf(a.difficulty) - DIFFICULTY_ORDER.indexOf(b.difficulty)),
 );

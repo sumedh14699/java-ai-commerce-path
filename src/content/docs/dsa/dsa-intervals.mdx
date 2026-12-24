@@ -1,0 +1,165 @@
+---
+title: Intervals
+description: Ranges with a start and an end. Decide what touching means, sort, and sweep. Merging, inserting, and counting the most at once. Finding promotions on the same product that share a day.
+lastVerified: 2026-12-24
+---
+
+import Visualizer from '../../../components/visualizers/Visualizer.tsx';
+import JavaExample from '../../../components/JavaExample.astro';
+import PracticeLadder from '../../../components/PracticeLadder.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+
+An **interval** is a range with a start and an end: a booking, the dates a promotion runs, a band of prices. Interval
+problems ask which ranges overlap, how to combine them, or how many are live at once.
+
+Before any code, decide one thing: **does an interval include its end?** In this lesson an interval includes its
+start and ends just before its end. So 1–3 and 3–5 **touch** but do not **overlap**: a meeting from 1 to 3 and one
+from 3 to 5 can share a room. Ranges like this are called **half-open**. PostgreSQL uses the same rule for its
+built-in integer and date ranges: its documentation says they use "a canonical form that includes the lower bound and
+excludes the upper bound".
+
+## How to recognise it
+
+- The input is pairs of numbers or dates: start and end, open and close, from and to.
+- The question uses words like overlap, merge, conflict, free time, at the same time, rooms or cover.
+- Sorting is almost always the first step. Sort by **start** to merge, and by **end** to keep the most ranges that do
+  not overlap (that one is greedy; see <LessonLink id="dsa-greedy" />).
+- "How many at the same time" is a **sweep**: walk through the starts and ends in time order and keep a count. A
+  min-heap of end times also works (see <LessonLink id="dsa-heap" />).
+
+## Visualizer
+
+Each step takes one interval, or one start time, and says what it does. On the drawing, the left and right arrow keys
+step, and Home and End jump.
+
+<Visualizer client:visible algorithm="intervals" />
+
+What to watch:
+
+- In "Merge: overlapping and touching", 11–13 and 13–16 touch. They still merge into 11–16, because together they
+  cover it with no gap.
+- In "Merge: nested and repeated", 2–3 and 4–5 sit inside 1–10 and change nothing.
+- In "Insert into a list", 5–9 overlaps 4–6, covers 7–8 and touches 9–11, and all four become 4–11. Everything else
+  is copied across unchanged.
+- In "Back to back", each interval ends as the next one starts, so only one runs at a time.
+
+## Brute force first
+
+Merge a list of intervals so that no two in the result overlap or touch. The plain way: find any two that overlap or
+touch, join them, and repeat until no pair does.
+
+<JavaExample file="dsa/intervals/Intervals.java" region="model" />
+
+<JavaExample file="dsa/intervals/Intervals.java" region="brute-force" />
+
+Each pass compares O(n²) pairs and joins just one, and there can be n − 1 joins, so it is O(n³).
+
+**The better idea.** Sort by start. Then any interval that joins the last merged range comes straight after it in
+the sorted order, so one pass is enough:
+
+<JavaExample file="dsa/intervals/Intervals.java" region="merge" />
+
+**Why it works.** After sorting, each interval starts no earlier than the ones before it. If it starts after the last
+range ends, there is a gap, and nothing later can fill it, because everything later starts later still. So once a
+range has a gap after it, it is final.
+
+## Java template
+
+**Insert into a sorted list.** The list is already sorted and has gaps between its intervals. Copy across everything
+that ends before the new interval starts, absorb everything that overlaps or touches it, and copy across the rest. No
+sort is needed, so it is O(n):
+
+<JavaExample file="dsa/intervals/Intervals.java" region="insert" />
+
+**The most at once.** How many rooms do these meetings need? How many promotions are live at the busiest moment? The
+count changes only when something starts or ends. Sort the starts and the ends separately. Before each start, count
+off the ends at or before it:
+
+<JavaExample file="dsa/intervals/Intervals.java" region="most-at-once" />
+
+An end equal to a start is counted off first, because an interval is over at its end. That is what lets back-to-back
+meetings share one room. If ends were included, the check would be `<` instead of `<=`.
+
+**The fewest to remove so the rest do not overlap** is the number of intervals minus the most you can keep, and the
+most you can keep is the greedy rule from <LessonLink id="dsa-greedy" />: sort by end, keep each one that starts at
+or after the moment the last kept one ends.
+
+The tests compare merge with joining pairs until none are left, insert with merging the list plus the new interval,
+and the sweep with counting at every start, on 400 random inputs each. They also cover empty input, one interval,
+touching, nested and identical intervals, 100,000 intervals, and values near `Integer.MIN_VALUE` and
+`Integer.MAX_VALUE`.
+
+## Complexity
+
+| Approach | Time | Space |
+|---|---|---|
+| Merge by joining pairs | O(n³) | O(n) |
+| Merge after sorting | O(n log n) | O(n) |
+| Insert into a sorted list | O(n) | O(n), for the result |
+| Most at once | O(n log n) | O(n) |
+| Promotion clashes, days on promotion | O(n log n) | O(n) |
+
+The sort costs the most. If the input is already sorted by start, merging is O(n). The sweep still has to sort the
+ends, so it stays O(n log n).
+
+## Practice ladder
+
+<PracticeLadder pattern="dsa-intervals" />
+
+## Common mistakes
+
+- **Not deciding what touching means.** Most bugs here are off by one at the ends. Pick the rule first and write it
+  next to the code. When the data uses the other rule, convert it at the edge, as the promotion code below does.
+- **Comparing with the last interval instead of the merged range.** After 1–10 and 2–3, the next interval 4–5 must
+  be compared with 1–10, not 2–3. Keep the merged range and compare with that.
+- **Sorting by subtraction.** `(a, b) -> a.start() - b.start()` overflows when the values are far apart, and the sort
+  goes wrong. Use `Comparator.comparingInt`. A test with `Integer.MIN_VALUE` and `Integer.MAX_VALUE` catches it.
+- **Starts before ends at the same moment.** In the sweep, an end at 11 must be counted off before a start at 11.
+  Otherwise back-to-back meetings need two rooms.
+- **Sorting the caller's list.** `merge` sorts a copy. Sorting the list it was given would surprise the caller.
+- **Forgetting the empty list and the single interval.** Check what the code returns for both.
+
+## Engineering use
+
+**Overlapping promotion dates.** A merchandiser plans promotions for each product. Two promotions on the same product
+on the same day can stack discounts nobody meant to give, so the plan should be checked before it is saved.
+
+Promotion dates are written with the last day included: a sale from 2 to 8 November runs on 8 November too. The
+code turns each one into a half-open range that ends on the day after the last day. Then a sale that ends on
+8 November and one that starts on 9 November do not clash, and they still join when you ask which days a product is
+on promotion:
+
+<JavaExample file="dsa/intervals/PromotionCalendar.java" region="model" />
+
+<JavaExample file="dsa/intervals/PromotionCalendar.java" region="clashes" />
+
+<JavaExample file="dsa/intervals/PromotionCalendar.java" region="days-on-promotion" />
+
+<JavaExample file="dsa/intervals/PromotionCalendarTest.java" region="usage" test />
+
+Design notes:
+
+- **Convert once, at the edge.** Keep the last day the merchandiser typed, and convert it in one place,
+  `endExclusive()`. Both methods compare with that, and neither adds a day itself. Adding 1 in several places is how
+  off-by-one bugs start.
+- **Say which time zone a day is in.** "From 2 November" starts at midnight somewhere. A plan made in India
+  (UTC+5:30) and checked on a server in UTC can disagree about which day an order falls on. Store the zone with the
+  plan.
+- **Let the database check it too.** Two people can save clashing promotions at the same moment, and a check in Java
+  alone can miss that. PostgreSQL can reject overlapping ranges with an exclusion constraint. With the `btree_gist`
+  extension installed, `EXCLUDE USING GIST (sku WITH =, during WITH &&)` rejects two rows for the same product whose
+  ranges overlap, where `during` is a `daterange` column. The Java check still gives a clear message before the save.
+- **One clash per promotion is enough to say no.** Listing every clashing pair can take O(n²) time. If a screen needs
+  every pair, ask for the clashes of one promotion at a time.
+
+## Self-check
+
+Explain it aloud in 60 seconds, without notes:
+
+1. What half-open means, and why 1–3 and 3–5 touch but do not overlap.
+2. Why sorting by start lets one pass merge everything.
+3. How the sweep counts the most at once, and why ends are counted off before starts at the same time.
+4. When you sort by start and when by end.
+5. How to turn promotion dates with an included last day into half-open ranges, and why.
+
+Then pick "Most at once" and say how many are running at 9, 10 and 11 before you press Play.
