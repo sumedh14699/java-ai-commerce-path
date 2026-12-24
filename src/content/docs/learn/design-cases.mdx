@@ -1,0 +1,416 @@
+---
+title: System design cases
+description: Four commerce design cases worked with one method. A rate limiter shared by every instance through a Redis script, product search with PostgreSQL full-text search and a typo fallback, a flash sale with a Redis stock gate in front of PostgreSQL, and an order system where every step is safe to repeat. Each deep dive is tested against real Redis 8 and PostgreSQL 17.
+lastVerified: 2026-12-24
+sources:
+  - title: "Redis: Scripting with Lua"
+    url: https://redis.io/docs/latest/develop/programmability/eval-intro/
+    checked: 2026-12-24
+  - title: "Redis: Lua API reference"
+    url: https://redis.io/docs/latest/develop/programmability/lua-api/
+    checked: 2026-12-24
+  - title: "Redis: INCR"
+    url: https://redis.io/docs/latest/commands/incr/
+    checked: 2026-12-24
+  - title: "Redis: DECR"
+    url: https://redis.io/docs/latest/commands/decr/
+    checked: 2026-12-24
+  - title: "Redis: Key eviction"
+    url: https://redis.io/docs/latest/develop/reference/eviction/
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: Controlling Text Search"
+    url: https://www.postgresql.org/docs/17/textsearch-controls.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: Text search tables and indexes"
+    url: https://www.postgresql.org/docs/17/textsearch-tables.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: Preferred index types for text search"
+    url: https://www.postgresql.org/docs/17/textsearch-indexes.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: pg_trgm"
+    url: https://www.postgresql.org/docs/17/pgtrgm.html
+    checked: 2026-12-24
+  - title: "RFC 6585, section 4: 429 Too Many Requests"
+    url: https://www.rfc-editor.org/rfc/rfc6585#section-4
+    checked: 2026-12-24
+  - title: "RFC 9110, section 10.2.3: Retry-After"
+    url: https://www.rfc-editor.org/rfc/rfc9110#section-10.2.3
+    checked: 2026-12-24
+---
+
+import FlowDiagram from '../../../components/diagrams/FlowDiagram.astro';
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+Interviewers return to a small set of problems, and most of them are commerce problems in disguise. In each one,
+a single constraint decides most of the design. Spot it early and the rest of the answer follows; miss it and you
+spend forty minutes on load balancers. This lesson works four cases with the method from
+<LessonLink id="design-method" />, and tests the hardest part of each against real Redis and PostgreSQL.
+
+## Core idea
+
+| Case | What dominates | The core move |
+|---|---|---|
+| Rate limiter | Many instances, one limit | One atomic counter per client, in Redis |
+| Product search | People type words, not exact titles | A text index, ranked, with a typo fallback |
+| Flash sale | Thousands of buyers, a few units | Turn most away before the database |
+| Order system | Many steps; any can fail halfway | Make every step safe to repeat |
+
+Each case below gives the requirements and numbers, a diagram, and a deep dive with tested code. The numbers are
+assumptions, stated as you would state them in an interview.
+
+## Working example
+
+### Rate limiter
+
+**Requirements.** Each customer may make bursts of up to 10 search requests, then 5 a second. The search API runs
+on many instances behind a load balancer. A refused request gets `429 Too Many Requests`, which RFC 6585 defines as
+"the user has sent too many requests in a given amount of time", and a `Retry-After` header saying when to try
+again.
+
+**The core idea, in one process.** A *token bucket* holds up to a fixed number of tokens and refills at a steady
+rate. Each request takes a token; with none left, it is refused. The capacity allows short bursts, and the refill
+rate sets the long-run limit.
+
+<JavaExample file="design/cases/TokenBucket.java" region="acquire" />
+
+<JavaExample file="design/cases/TokenBucketTest.java" region="bucket-test" test />
+
+The <LessonLink id="dsa-sliding-window" /> lesson builds the other common design, a sliding log, which is exact but
+keeps one timestamp per request.
+
+**Many instances.** A bucket inside each instance does not work: the load balancer spreads one customer's requests
+across all of them, so each instance's bucket allows the full limit. The limit must live in one place that every
+instance asks. Redis is the usual choice.
+
+<FlowDiagram
+  caption="Every instance asks the same Redis, and one script both refills and takes a token, so two instances cannot both take the last one."
+  paths={[
+    {
+      label: 'One request',
+      steps: [
+        { name: 'Customer' },
+        { name: 'Any instance of the search API', via: 'through the load balancer' },
+        { name: 'Redis', detail: 'one script: refill, take a token, set expiry', via: 'EVALSHA, key = rate:customer id' },
+        { name: 'Search, or 429 with Retry-After', via: 'allowed or not' },
+      ],
+    },
+  ]}
+/>
+
+<JavaExample file="design/cases/RedisTokenBucket.java" region="script" />
+
+Four details in the script come from the Redis documentation:
+
+- **It is atomic.** "Redis guarantees the script's atomic execution." No other command runs between reading the
+  bucket and writing it back, so two instances cannot both take the last token. The same sentence has a cost:
+  "all server activities are blocked during its entire runtime", so the script must stay short.
+- **The time comes from Redis.** Since effects replication became the only mode, "you can, for example, use the
+  TIME or SRANDMEMBER commands inside your scripts freely". Using Redis's clock means instances whose clocks
+  disagree still agree on the bucket.
+- **Keys are passed in, not built inside.** "All names of keys that a script accesses must be explicitly provided
+  as input key arguments", which is what lets the script work in a Redis cluster.
+- **Results are whole numbers.** Redis converts "Lua numbers into integer replies, removing the decimal part", so
+  the script returns whole milliseconds and keeps the fractional token count inside Redis.
+
+The expiry is set in the same script. The Redis documentation for `INCR` shows why doing it separately is a trap:
+"If for some reason the client performs the INCR command but does not perform the EXPIRE the key will be leaked".
+
+<JavaExample file="design/cases/RedisTokenBucket.java" region="decide" />
+
+<JavaExample file="design/cases/RedisTokenBucketTest.java" region="shared-test" test />
+
+Forty requests, sent at the same moment through two instances, and exactly ten get through.
+
+**When Redis is down** the limiter must still answer, and there is no right answer for every API. Failing open
+keeps the shop working with no limit; failing closed refuses everyone. In my view, fail open for search and
+browsing, where an outage costs more than some extra traffic, and fail closed where the limit is the protection,
+such as one-time passwords.
+
+<JavaExample file="design/cases/RedisTokenBucket.java" region="decision" />
+
+<JavaExample file="design/cases/RedisDownTest.java" region="redis-down-test" test />
+
+RFC 9110 allows `Retry-After` to be a date or "a number of seconds to delay after receiving the response", and the
+number must be "a non-negative decimal integer". So a wait of 1.2 seconds is sent as 2, rounded up so the client
+does not come back too early.
+
+### Product search
+
+**Requirements.** A customer types "running shoes" with a budget of ₹4,000. Show products in stock and within
+budget, best matches first, in any word order and any word form, and cope with a typo. Assume 200,000 products and
+300 searches a second at peak.
+
+**A decision first.** At that size, in my view, PostgreSQL's own full-text search is enough, and it has one large
+advantage: search reads the same table that holds the price and the stock, so the two cannot disagree. A separate
+search engine earns its place when you need features such as facet counts over millions of products, synonyms or
+heavy relevance tuning. Then it is a second system, fed by events, and it is always a little behind.
+
+<FlowDiagram
+  caption="One query, one table. The trigram index is used only when the words find nothing."
+  paths={[
+    {
+      label: 'A search',
+      steps: [
+        { name: 'Customer', detail: '"running shoes", up to ₹4,000' },
+        { name: 'Search API', via: 'HTTPS' },
+        { name: 'PostgreSQL: full-text match', detail: 'products.search, a GIN index; ranked', via: 'websearch_to_tsquery' },
+        { name: 'PostgreSQL: similar titles', detail: 'trigram index on title', via: 'only if nothing matched' },
+      ],
+    },
+  ]}
+/>
+
+<JavaExample file="design/cases/ProductSearch.java" region="schema" />
+
+The `search` column holds each product's words, reduced to their stems ("shoes" becomes "shoe"), and PostgreSQL
+keeps it up to date because it is generated. Title words get weight `A` and description words `B`, so a match in
+the title ranks higher. The documentation recommends the index type: "GIN indexes are the preferred text search
+index type."
+
+<JavaExample file="design/cases/ProductSearch.java" region="search" />
+
+<JavaExample file="design/cases/ProductSearchTest.java" region="search-test" test />
+
+`websearch_to_tsquery` takes what the customer typed. The documentation says it "will never raise syntax errors,
+which makes it possible to use raw user-supplied input for search", and it understands quotes for phrases and a
+minus sign to exclude a word. `ts_rank` "ranks vectors based on the frequency of their matching lexemes", with the
+weights deciding how much a title match counts.
+
+For a typo, no stem matches, so the search falls back to `<%`, which compares the input with the most similar
+stretch of each title, trigram by trigram. A *trigram* is three letters in a row; two spellings that share most of
+their trigrams are probably the same word.
+
+The price shown here is the catalogue price. The cart and checkout must still work out the price themselves, from
+the source of truth, with any promotions: that is <LessonLink id="commerce-pricing" />'s job.
+
+### Flash sale
+
+**Requirements.** 20 televisions go on sale at 10:00. Assume 200,000 people press Buy in the first minute. Never
+sell more than 20, keep the site up, and let no customer take two.
+
+<JavaExample file="design/cases/FlashSaleNumbersTest.java" region="numbers" test />
+
+Every sale must change the same row, and a row can be changed by one transaction at a time. If each sale holds the
+lock for 5 ms, an assumption, that row allows about 200 sales a second while 3,300 buyers a second arrive. Making
+the row faster does not change the shape of the problem. Most buyers must be turned away before they reach the
+database.
+
+<FlowDiagram
+  caption="Redis turns away everyone after the first 20, so they never reach the database. PostgreSQL still decides who buys."
+  paths={[
+    {
+      label: 'Pressing Buy',
+      steps: [
+        { name: 'Buyer' },
+        { name: 'Sale API', via: 'HTTPS' },
+        { name: 'Redis stock gate', detail: 'take one unit if any are left', via: 'one script' },
+        { name: 'PostgreSQL', detail: 'insert the order, then take one unit if available >= 1', via: 'only if the gate let them in' },
+      ],
+    },
+  ]}
+/>
+
+<JavaExample file="design/cases/StockGate.java" region="gate" />
+
+<JavaExample file="design/cases/StockGateTest.java" region="gate-test" test />
+
+The gate takes a unit only when one is left, so the counter never goes below zero, and a unit given back is really
+available again. A missing counter is an error, not "sold out".
+
+<JavaExample file="design/cases/FlashSale.java" region="buy" />
+
+<JavaExample file="design/cases/FlashSaleTest.java" region="sale-test" test />
+
+With the gate right, only 20 of 200 buyers reach PostgreSQL. With the gate wrong, PostgreSQL still sells exactly
+20: the gate sheds load, and the conditional update from <LessonLink id="data-transactions" /> keeps the count
+right. The database is the authority; the gate is an optimisation.
+
+<JavaExample file="design/cases/FlashSaleTest.java" region="retry-test" test />
+
+The primary key on `(sku, customer_id)` makes a second press of Buy, or a retry after a timeout, a no-op, and its
+unit goes back to the gate. A purchase that fails in the database also gives its unit back.
+
+Two things this case leaves to later lessons: holding a unit for a few minutes while the customer pays, and
+releasing it if they do not, are in <LessonLink id="commerce-cart-inventory" />. Many real sales also put buyers in
+a queue, a *waiting room*, and let them in at the rate the system can serve; the gate above is the simplest form of
+the same idea.
+
+### Order system
+
+**Requirements.** Placing an order saves it, takes payment, reserves stock and sends a confirmation. A customer
+must never be charged without an order, and an order must never be confirmed without payment. Every step talks to
+another system, so every step can fail halfway.
+
+<FlowDiagram
+  caption="The order and its event are saved together. Everything after that reacts to events and must cope with seeing one twice."
+  paths={[
+    {
+      label: 'Placing an order',
+      steps: [
+        { name: 'Checkout', detail: 'POST /orders with an Idempotency-Key' },
+        { name: 'Order service', detail: 'saves the order and an OrderPlaced outbox row, in one transaction', via: 'HTTPS' },
+        { name: 'Relay', detail: 'publishes unpublished outbox rows', via: 'reads the outbox' },
+        { name: 'Kafka topic order-events', detail: 'key = order id', via: 'send' },
+        { name: 'Payment, stock and email consumers', detail: 'each ignores an event it has seen', via: 'consume' },
+      ],
+    },
+  ]}
+/>
+
+The deep dive for this case is a question you ask of every arrow: **what if it dies here?** The earlier lessons
+answer each one with tests.
+
+| If it dies here | Without care | What makes it safe, and where it is tested |
+|---|---|---|
+| Checkout times out and retries | Two orders | An idempotency key: <LessonLink id="spring-rest" hash="idempotency-keys">REST</LessonLink> |
+| After saving, before publishing | No event, ever | The outbox: <LessonLink id="kafka-patterns">Kafka patterns</LessonLink> |
+| After publishing, before marking | The event twice | An idempotent consumer: <LessonLink id="kafka-patterns">Kafka patterns</LessonLink> |
+| The payment call times out | Charged or not? Unknown | Ask the provider, with the same key: <LessonLink id="resilience">Resilience</LessonLink> |
+| One event can never be handled | The partition stops | A dead-letter topic: <LessonLink id="kafka-patterns">Kafka patterns</LessonLink> |
+
+The payment row deserves a sentence in any interview. A timeout means you do not know whether the customer was
+charged. Retrying with a new request might charge them twice; giving up might ship nothing to someone who paid. In
+my view, the safe move is to send the payment provider the same idempotency key again, or to ask it for the
+payment's status before deciding. The order's states and the steps that undo earlier ones, a *saga*, are in
+<LessonLink id="commerce-orders" />.
+
+## What goes wrong
+
+### A limit kept in each instance
+
+<JavaExample file="design/cases/RateLimiterPitfallsTest.java" region="per-instance" test />
+
+Three instances, each enforcing "10", let one client through 30 times. The more instances you add for capacity,
+the weaker the limit becomes.
+
+### `LIKE` is not search
+
+<JavaExample file="design/cases/SearchPitfallsTest.java" region="like" test />
+
+`ILIKE '%running shoes%'` matches letters in order. It misses "Shoes for running", ignores word forms, and ranks
+nothing. It also cannot use an ordinary B-tree index, because the pattern does not start at the beginning of the
+value; a trigram index can, as the `pg_trgm` documentation notes: "Unlike B-tree based searches, the search string
+need not be left-anchored."
+
+### Passing what customers type to `to_tsquery`
+
+<JavaExample file="design/cases/SearchPitfallsTest.java" region="raw-input" test />
+
+`to_tsquery` expects query syntax. The documentation: "Without quotes, `to_tsquery` will generate a syntax error
+for tokens that are not separated by an AND, OR, or FOLLOWED BY operator." A search box that throws on two words is
+broken. Use `websearch_to_tsquery` for user input.
+
+### Comparing a typo with the whole title
+
+<JavaExample file="design/cases/SearchPitfallsTest.java" region="whole-title" test />
+
+`similarity` and `%` compare the whole strings, so a long title dilutes a close match below the default threshold of
+0.3. `word_similarity` and `<%` compare against the closest stretch of the title instead.
+
+### A gate built on a plain `DECR`
+
+<JavaExample file="design/cases/FlashSalePitfallsTest.java" region="given-back-lost" test />
+
+Every refused buyer pushes the counter further below zero, so when an earlier buyer's payment fails and their unit
+is given back, the counter is still negative. That television is never sold.
+
+### A missing counter looks like a sold-out sale
+
+<JavaExample file="design/cases/FlashSalePitfallsTest.java" region="missing-key" test />
+
+`DECR` on a missing key starts from zero: "If the key does not exist, it is set to `0` before performing the
+operation." Every buyer gets −1 and is told the sale is over, while the database still holds every unit. A key can
+go missing because the sale was never opened, or because Redis evicted it to free memory. The `allkeys-*` eviction
+policies can remove any key, while "the `volatile-xxx` policies behave like `noeviction` if no keys have an
+associated expiration". So keep the gate in a Redis that does not evict it, and treat a missing key as an error, as
+`StockGate` does.
+
+### Retrying a payment blindly
+
+Covered in the order system's table above, and worth repeating because it costs real money: a timed-out payment
+must be resolved, not retried as if it were new.
+
+## Interview questions
+
+<details class="qa">
+<summary>Design a rate limiter for an API that runs on twenty instances.</summary>
+
+I keep one token bucket per client in Redis, because a limit kept in each instance lets a client through once per
+instance. Each request runs one Lua script that refills the bucket from Redis's own clock, takes a token if there
+is one, and sets an expiry, all atomically, so two instances cannot take the same last token. A refused request
+gets `429` with `Retry-After` in whole seconds. I decide up front what happens when Redis is down: fail open for
+browsing, fail closed for things like one-time passwords. And I keep the script short, because Redis runs nothing
+else while it runs.
+
+</details>
+
+<details class="qa">
+<summary>How would you build product search, and when would you add a search engine?</summary>
+
+I start with PostgreSQL's full-text search: a generated `tsvector` column with title words weighted above
+description words, a GIN index, `websearch_to_tsquery` for what customers type, and `ts_rank` for order. Filters for
+price and stock go in the same query. For typos, I fall back to a trigram index with `word_similarity`. The big
+advantage is that search reads the same rows as the cart, so price and stock agree. In my view, I would move to a
+search engine when I need facet counts across millions of products, synonyms, or relevance tuning, and accept that
+it is fed by events and runs a little behind, so the cart must always re-check the price.
+
+</details>
+
+<details class="qa">
+<summary>How do you stop a flash sale from overselling or falling over?</summary>
+
+Overselling and falling over are different problems. For overselling, the database decides: one conditional update,
+`available = available - 1 WHERE available >= 1`, and a unique key per customer and product so a retry cannot take
+a second unit. For falling over, I put a counter in Redis in front: a script that takes a unit only if one is left,
+so only about as many buyers as there are units reach the database. If the counter is wrong, the database still
+sells the right number. I also handle the gaps: a unit goes back to the counter when a purchase fails, and a
+missing counter is an error, not "sold out".
+
+</details>
+
+<details class="qa">
+<summary>The call to the payment provider timed out. What does the order service do?</summary>
+
+It does not know whether the customer was charged, so it must not treat the timeout as a failure or as a success.
+It keeps the order in a "payment pending" state and resolves it: it asks the provider for the payment's status, or
+repeats the request with the same idempotency key so the provider can answer without charging twice. Only then does
+it confirm or cancel the order. Retrying with a fresh request risks a double charge, and giving up risks taking
+money for nothing.
+
+</details>
+
+<details class="qa">
+<summary>In a design interview, how do you choose what to go deep on?</summary>
+
+I look for the constraint that dominates, the one that would make a simple design fail. For a rate limiter it is
+many instances sharing one limit; for a flash sale it is many buyers fighting over one row; for search it is
+matching what people type; for orders it is a step failing halfway. That is where the interesting decisions are,
+and it is usually what the interviewer is waiting for. I say why I chose it, so they can redirect me if they want
+something else.
+
+</details>
+
+## Exercise
+
+**Protect the flash sale's Buy button from bots.** Put a `RedisTokenBucket` per customer in front of the stock gate.
+
+You are done when:
+
+1. `FlashSale` checks a per-customer limit before the gate, and a test shows one customer sending 50 requests at
+   once reaches the gate no more than the bucket's capacity.
+2. A refused request becomes `429` with a `Retry-After` of at least 1, and a test checks it.
+3. A test shows other customers are not slowed down by one customer being limited.
+4. You have chosen fail open or fail closed for this limiter, and written the reason in a comment next to it.
+
+## Quiz
+
+<Quiz id="design-cases" />
+
+## Sources
+
+<Sources />

@@ -221,7 +221,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['kafka-basics', 'spring-caching'],
   },
   {
-    id: 'design-cases', track: 'main', phase: 3, week: 10, hours: 6, status: PLANNED,
+    id: 'design-cases', track: 'main', phase: 3, week: 10, hours: 6, status: P,
     title: 'System design cases',
     summary: 'Rate limiter, product search, flash sale and order system.',
     prerequisites: ['design-method'],
