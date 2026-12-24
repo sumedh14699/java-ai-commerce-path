@@ -1,0 +1,59 @@
+{
+  "questions": [
+    {
+      "question": "20 million back-in-stock requests at about 100 bytes each, with indexes. What should that number decide?",
+      "options": [
+        "That a distributed key-value store is needed from the start",
+        "That about 2 GB fits in one PostgreSQL table, so no special store is needed",
+        "That the table must be sharded by customer",
+        "Nothing: storage estimates do not matter in a design round"
+      ],
+      "answer": 1,
+      "explanation": "20,000,000 × 100 bytes is about 2 GB, which one PostgreSQL table holds easily. Every estimate should end in a decision; here the decision is to keep the design simple."
+    },
+    {
+      "question": "With 3 alerts per unit and a cap of 500 per restock, how many customers are told when 2 pairs come back and 40 are waiting, none told before?",
+      "options": [
+        "2",
+        "40",
+        "500",
+        "6"
+      ],
+      "answer": 3,
+      "explanation": "The number told is units × 3 = 6, which is under the cap of 500, so the six who asked first are told."
+    },
+    {
+      "question": "Kafka delivers the same StockChanged event twice. Why does the worker not repeat the first six messages?",
+      "options": [
+        "Kafka never delivers an event twice to the same consumer group",
+        "The worker saved when each customer was told, in the same transaction as the outbox rows, so the second delivery skips them",
+        "The email provider removes duplicate messages",
+        "The worker keeps the last event ID in memory"
+      ],
+      "answer": 1,
+      "explanation": "Delivery can repeat. Because last_told is saved with the outbox rows, the redelivered event finds those six already told and moves on. An ID kept only in memory is lost on restart."
+    },
+    {
+      "question": "Why key the StockChanged topic by product and size?",
+      "options": [
+        "So that events for one size stay in one partition and are read in the order they were written",
+        "So that Kafka removes duplicate events with the same key",
+        "So that every consumer in the group gets every event",
+        "Keys only matter for compacted topics"
+      ],
+      "answer": 0,
+      "explanation": "Events with the same key go to the same partition, and Kafka guarantees a consumer reads a partition's events in the order they were written. Without a key, an old \"5 units\" can be read after a newer \"0 units\"."
+    },
+    {
+      "question": "Which query plan does the index on (sku, size, since) make possible for telling the first 15 of 50,000 waiting customers?",
+      "options": [
+        "Reading all 50,000 rows and sorting them in memory",
+        "A full table scan that stops early by chance",
+        "Reading the first 15 matching rows in index order, without scanning the rest",
+        "None: PostgreSQL cannot use an index together with LIMIT"
+      ],
+      "answer": 2,
+      "explanation": "The PostgreSQL documentation explains that with ORDER BY and LIMIT n, if an index matches the ORDER BY, the first n rows can be retrieved directly, without scanning the remainder."
+    }
+  ]
+}

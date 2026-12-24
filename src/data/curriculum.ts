@@ -353,7 +353,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['capstone-agent', 'ai-evals'],
   },
   {
-    id: 'interview-design', track: 'main', phase: 6, week: 19, hours: 3, status: PLANNED,
+    id: 'interview-design', track: 'main', phase: 6, week: 19, hours: 3, status: P,
     title: 'Interview: system design',
     summary: 'A full mock design round, timed, with a scoring guide.',
     prerequisites: ['design-cases'],

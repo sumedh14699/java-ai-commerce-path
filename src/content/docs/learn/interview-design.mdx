@@ -1,0 +1,236 @@
+---
+title: "Interview: system design"
+description: A timed 45-minute mock design round on a case the other lessons do not cover, "tell me when it is back in stock", with a model walk-through, the rule at its centre in tested Java, and a scoring guide to grade your own round.
+lastVerified: 2026-12-25
+sources:
+  - title: "Apache Kafka 4.4: Introduction"
+    url: https://kafka.apache.org/44/getting-started/introduction/
+    checked: 2026-12-25
+  - title: "PostgreSQL 17: Indexes and ORDER BY"
+    url: https://www.postgresql.org/docs/17/indexes-ordering.html
+    checked: 2026-12-25
+  - title: "PostgreSQL 17: Multicolumn Indexes"
+    url: https://www.postgresql.org/docs/17/indexes-multicolumn.html
+    checked: 2026-12-25
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+Practising the method on cases you have already read is not the same as meeting a new prompt with a clock running.
+In the round, the interviewer is watching how you decide when you do not know the answer yet. This page gives you a
+case that the other lessons do not cover, a timed run through it, a model answer, and a scoring guide, so you can
+grade your own recording instead of guessing how it went.
+
+## Core idea
+
+### The round
+
+Use the six steps from <LessonLink id="design-method" />: requirements, estimates, API and data, a simple design, a
+deep dive and failures, in about 45 minutes. Two habits from that lesson matter most under pressure: every number
+must decide something, and freshness is decided per piece of data.
+
+Before you read the model answer, run the round yourself. Set a 45-minute timer, record yourself, and draw on paper
+or a whiteboard tool. The prompt:
+
+> Design "tell me when it is back in stock" for a large fashion shop in India. A customer viewing a sold-out size
+> taps a button; when that size is back, they get an email or a push notification.
+
+When you ask, the interviewer gives you these numbers. They are made up for the exercise:
+
+- 20 million open requests to be told, across 5 million product sizes.
+- 50,000 restocks a day, rising to 10 times the average rate in the busiest hour of a sale.
+- A restock usually brings back a handful of units. A popular trainer can have 50,000 people waiting for one size.
+- The email and push provider accepts 100 messages a second for this account.
+
+### A scoring guide
+
+This is my guide for grading a recording, not any company's rubric. Score each area 0, 1 or 2.
+
+- **Requirements.** 0: starts drawing at once. 1: lists features. 2: features, numbers, and what is out of scope,
+  said aloud.
+- **Estimates.** 0: none. 1: numbers with no consequence. 2: each number ends in "so..." and a decision.
+- **API and data.** 0: none. 1: names the tables. 2: keys, indexes, and safe retries on every write.
+- **Simple design.** 0: parts that cannot meet the numbers. 1: works, with parts it does not need. 2: the fewest parts
+  that meet the numbers.
+- **Deep dive.** 0: stays at the level of boxes. 1: one part in detail. 2: the hardest part, with its rule and what
+  it trades away.
+- **Failures.** 0: not mentioned. 1: a list of things that break. 2: each failure with what customers see and what
+  you would watch.
+- **Communication.** 0: silence or a monologue. 1: explains as it goes. 2: checks in, and changes course when the
+  interviewer steers.
+
+Out of 14, in my view 10 or more is a strong round. Under 7, run the same prompt again a week later, not a new one:
+the second run shows whether the method stuck.
+
+## Working example
+
+A model answer, step by step. Yours will differ, and should; what matters is that each step produces something the
+next step uses.
+
+### 1. Requirements
+
+Must do: a customer asks to be told about one product in one size; they are told once when it is back; they can
+cancel. Fairness: whoever asked first is told first. Out of scope, said aloud: price-drop alerts, and the content of
+the email. Freshness: the alert may be a few minutes late, but it must not send people to a size that never came
+back.
+
+### 2. Estimates
+
+- **Storage.** 20 million requests at about 100 bytes each, with their indexes, is about 2 GB. So one PostgreSQL
+  table is enough; there is no case for a special store.
+- **Restock events.** 50,000 a day is about 0.6 a second; at 10 times in the busiest hour, about 6 a second. So the
+  events are not the hard part.
+- **Messages.** If every restock told everyone waiting, one restock of the popular trainer would send 50,000
+  messages, which takes the provider more than 8 minutes at 100 a second, for a handful of pairs. So the number told
+  must depend on the units that came back.
+- **Messages at peak.** If each restock tells 3 people per unit, and a restock brings back about 5 units, that is
+  15 messages per restock: about 90 a second in the busiest hour. So the sender runs close to the provider's limit,
+  and needs a queue and its own rate limit.
+
+### 3. API and data
+
+- `POST /back-in-stock-requests` with the product and size, for the signed-in customer. Asking twice is the same
+  request, because the table's primary key is the customer, product and size, so a retry is safe.
+- `DELETE /back-in-stock-requests/{product}/{size}` to cancel.
+- Table `waiting (sku, size, customer_id, since, last_told)`, with the primary key `(sku, size, customer_id)` and an
+  index on `(sku, size, since)`. The PostgreSQL documentation explains why that index matters: with `ORDER BY` and
+  `LIMIT n`, "if there is an index matching the ORDER BY, the first n rows can be retrieved directly, without
+  scanning the remainder at all". Telling the first 15 of 50,000 reads 15 rows, not 50,000.
+- The inventory service publishes a `StockChanged` event with an event ID, the product, the size and the units now
+  free, from an outbox, as in <LessonLink id="kafka-patterns" />.
+
+### 4. A simple design
+
+Inventory writes `StockChanged` to a Kafka topic, keyed by product and size. An alert worker in a consumer group reads
+it, chooses who to tell, and in one transaction records when each was told and writes one outbox row per message. A
+sender reads the outbox at no more than the provider's rate and sends. Keying by product and size keeps the events
+for one size in order: Kafka guarantees that a consumer "will always read that partition's events in exactly the
+same order as they were written".
+
+### 5. Deep dive: who is told
+
+The rule at the centre of the design. The waiting list and the times customers were last told come from the table;
+this class only decides:
+
+<JavaExample file="interview/design/RestockAlerts.java" region="records" />
+
+<JavaExample file="interview/design/RestockAlerts.java" region="choose" />
+
+Three decisions are in it. The number told depends on the units back, with a cap, so a big delivery cannot flood the
+provider. Customers are told in the order they asked. And a customer told recently is skipped, which also makes the
+worker safe when Kafka delivers the same event twice: the second delivery finds those customers already told, and
+moves on to the next people in the queue instead of repeating the first.
+
+<JavaExample file="interview/design/RestockAlertsTest.java" region="rule-test" test />
+
+The redelivery test depends on one thing outside the class: the new `last_told` times are saved in the same
+transaction as the outbox rows. Save them after sending and a crash in between sends twice; send after saving
+without an outbox and a crash loses the messages.
+
+### 6. Failures
+
+- **The provider is down.** Outbox rows wait, and the sender retries with backoff. A message that is hours old is
+  worse than none, because the size has probably sold out again, so the sender drops rows older than, say, two
+  hours. Watch the age of the oldest unsent row.
+- **The size sells out again before people read the email.** The message links to the product page, which shows the
+  live stock, and says "back in stock now", not "reserved for you". Promising a pair needs a stock hold, which is a
+  different and much more expensive feature.
+- **The worker falls behind.** Watch consumer lag. At 6 events a second there is plenty of room; if lag grows, the
+  worker is slow on the database, not short of Kafka partitions.
+- **Ten times the traffic.** Events and storage still fit. The sender hits the provider's limit first, so the answer
+  is a higher limit with the provider, or a cap per restock that falls as the queue grows.
+
+## What goes wrong
+
+In the design:
+
+- **Telling everyone who is waiting.** It floods the provider, delays every other message the shop sends, and
+  disappoints almost everyone it reaches.
+- **Sending, then saving.** A crash between the two sends the same message again after a restart. Saving and
+  writing the outbox in one transaction fixes it.
+- **Events with no key.** Without a key, two events for the same size can land on different partitions and be read
+  out of order. A late "5 units" read after a newer "0 units" tells people about stock that is gone.
+- **Reading the whole list.** Loading all 50,000 waiting customers to pick 15 works in a test and falls over in a
+  sale. The index on `(sku, size, since)` with `LIMIT` reads only what it needs.
+
+In the round:
+
+- **Designing the email.** Ten minutes on templates and push payloads, and no time left for who is told.
+- **Numbers that decide nothing.** "20 million rows" with no "so one table is enough" earns no credit.
+- **Never asking about fairness.** Who is told first is the most interesting question in this prompt, and the
+  interviewer is waiting for you to ask it.
+
+## Interview questions
+
+<details class="qa">
+<summary>500 people are waiting for one size and 20 pairs arrive. Who do you tell?</summary>
+
+Not all 500: most of them would find it sold out again, and the burst delays every other message the shop sends. I
+would tell a multiple of the units, say 3 per unit, so 60, in the order they asked, skipping anyone told in the last
+day, with a cap per restock. The multiple is a guess to start with; I would measure what share of people told go on
+to buy, and tune it. If the business wants a firmer promise, the alternative is to hold a pair for each person told,
+for a short time, which needs the stock holds from <LessonLink id="commerce-cart-inventory" /> and costs sales while
+holds expire unused.
+
+</details>
+
+<details class="qa">
+<summary>How do you make sure nobody gets the same alert twice?</summary>
+
+Duplicates come from two places: Kafka delivering the same event again, and the sender retrying a message. For the
+first, the worker records when each customer was told, in the same transaction as the outbox rows, so a redelivered
+event finds them already told. For the second, each outbox row has an ID that the sender passes to the provider as
+an idempotency key, if the provider supports one, and the row is marked sent only after the provider accepts it.
+Exactly once end to end cannot be guaranteed with an outside provider; the aim is that a duplicate is rare and
+harmless.
+
+</details>
+
+<details class="qa">
+<summary>The email provider is down for an hour. What happens?</summary>
+
+Nothing is lost: outbox rows wait, and the sender retries with backoff, under its rate limit so that it does not
+flood the provider when it comes back. But an hour-old "back in stock" message is often wrong by then, so rows past a
+set age are dropped, and those customers stay on the list for the next restock. I would alert on the age of the
+oldest unsent row, not on the provider's error rate alone, because that age is what customers feel.
+
+</details>
+
+<details class="qa">
+<summary>Why not check the stock table every minute instead of using events?</summary>
+
+You could, and if the inventory service cannot publish events it is a reasonable first version. To spot "back in
+stock" you would need each size's previous level, or a query for rows changed since the last check with an index on
+the change time. It adds up to a minute of delay and a steady load on the stock database, even when nothing changes.
+Events cost almost nothing when nothing happens, arrive at once, and carry the change itself. The price is running
+Kafka and an outbox in the inventory service.
+
+</details>
+
+## Exercise
+
+**Run a second prompt on your own, timed and recorded:** "Design price-drop alerts for wishlists. When a product on a
+customer's wishlist gets cheaper, tell them." Make up the numbers you are not given, and say so as you do it. Notice
+what is different: a sale can change 100,000 prices at midnight, so the burst comes from one event, not many.
+
+You are done when:
+
+1. You have a recording of the round, inside 45 minutes, and a single-page diagram.
+2. You have scored it with the guide above, and written one sentence per area on why it got that score.
+3. For any area that scored 0, you have re-read the matching part of <LessonLink id="design-method" /> or
+   <LessonLink id="design-cases" />, and answered that step again, out loud.
+4. Your design says, with a number, how many customers one midnight price change can reach in the first hour, and
+   what stops that from flooding the provider.
+
+## Quiz
+
+<Quiz id="interview-design" />
+
+## Sources
+
+<Sources />
