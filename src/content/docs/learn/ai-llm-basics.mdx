@@ -86,12 +86,10 @@ far below the window.
 Each request sets `max_tokens`, the most the answer may use. Every response says why it stopped. The four reasons
 that matter for plain text are:
 
-| Stop reason | Meaning | Usable? |
-|---|---|---|
-| `end_turn` | The model finished | Yes |
-| `max_tokens` | It reached your `max_tokens` | No: the text is cut off |
-| `model_context_window_exceeded` | It filled the context window | No: the text is cut off |
-| `refusal` | It declined to answer | No, and it is still HTTP 200 |
+- `end_turn`: the model finished. *Usable.*
+- `max_tokens`: it reached your `max_tokens`. *Not usable:* the text is cut off.
+- `model_context_window_exceeded`: it filled the context window. *Not usable:* the text is cut off.
+- `refusal`: it declined to answer. *Not usable,* and it is still HTTP 200.
 
 The current Claude models can think before they answer, and on Claude Opus 5.6 thinking is always on. Its
 migration guide warns that thinking tokens "count toward `max_tokens` ... and are billed as output tokens, even when

@@ -79,14 +79,17 @@ The specification also has a *method area* for per-class data. HotSpot, the JVM 
 Temurin, keeps class metadata in native memory called *Metaspace*, outside the heap. Compiled code, direct NIO
 buffers, thread stacks and the collector's own data also live outside the heap.
 
-| Area | What it holds | Limited by | When it runs out |
-|---|---|---|---|
-| Heap | Objects and arrays | `-Xmx`, or `-XX:MaxRAMPercentage` | `OutOfMemoryError: Java heap space` |
-| Thread stack | Frames and local variables, one stack per thread | `-Xss` | `StackOverflowError` |
-| Metaspace | Class metadata | `-XX:MaxMetaspaceSize` | `OutOfMemoryError: Metaspace` |
-| Code cache, direct buffers | JIT-compiled code, NIO buffers | `-XX:ReservedCodeCacheSize`, `-XX:MaxDirectMemorySize` | Varies, but it counts towards the process's memory |
+- **Heap:** objects and arrays. Limited by `-Xmx`, or `-XX:MaxRAMPercentage`. When it runs out:
+  `OutOfMemoryError: Java heap space`.
+- **Thread stack:** frames and local variables, one stack per thread. Limited by `-Xss`. When it runs out:
+  `StackOverflowError`.
+- **Metaspace:** class metadata. Limited by `-XX:MaxMetaspaceSize`. When it runs out:
+  `OutOfMemoryError: Metaspace`.
+- **Code cache and direct buffers:** JIT-compiled code and NIO buffers. Limited by
+  `-XX:ReservedCodeCacheSize` and `-XX:MaxDirectMemorySize`. When they run out, the error varies, but they count
+  towards the process's memory either way.
 
-So the memory a Java process uses is the heap **plus** everything in the last three rows. Keep that in mind when you
+So the memory a Java process uses is the heap **plus** everything in the last three items. Keep that in mind when you
 size a container.
 
 ### Garbage collection
