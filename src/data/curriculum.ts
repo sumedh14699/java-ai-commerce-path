@@ -477,7 +477,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'Service dependency order',
   },
   {
-    id: 'dsa-graphs-advanced', track: 'dsa', phase: 4, week: 12, hours: 5, status: PLANNED,
+    id: 'dsa-graphs-advanced', track: 'dsa', phase: 4, week: 12, hours: 5, status: P,
     title: 'Advanced graphs',
     summary: "Dijkstra's shortest paths, union-find and minimum spanning trees.",
     prerequisites: ['dsa-graphs', 'dsa-heap'],
