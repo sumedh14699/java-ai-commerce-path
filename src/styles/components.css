@@ -930,8 +930,9 @@ a.roadmap-lesson__title {
   overflow-wrap: anywhere;
 }
 
-/* A long file path in a code caption flows with the sentence instead. */
-.sl-markdown-content .java-example figcaption code {
+/* Code inside a link stays inline: an underline does not reach inline-block children, and a link
+   must not rely on colour alone. Long paths in code captions also flow with the sentence. */
+.sl-markdown-content a code:not(:where(.not-content *)) {
   display: inline;
 }
 

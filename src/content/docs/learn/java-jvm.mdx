@@ -102,7 +102,8 @@ cleans only that part, and its cost is "proportional to the number of live objec
 generation full of dead objects is collected quickly. Objects that survive several collections move to the *old
 generation*.
 
-Java 21 has four collectors to choose from.
+Oracle's GC tuning guide for Java 21 describes four collectors. OpenJDK builds such as the Temurin build used here
+also include a fifth, Shenandoah, which that guide does not cover.
 
 - **Serial**, `-XX:+UseSerialGC`: one thread does all the work. For one processor, or small data sets up to about
   100 MB.
@@ -143,7 +144,7 @@ Without `-Xmx`, the maximum heap is a percentage of the memory available to the 
 (container support is on by default), so a container with a 2 GB limit gets a maximum heap of about 512 MB. That is
 often too small, and it is why a service can run out of heap while the container dashboard shows plenty of memory.
 
-The opposite mistake is just as common. The kernel enforces a container's limit: "When a container uses more than its
+The opposite mistake also happens. The kernel enforces a container's limit: "When a container uses more than its
 memory limit, the kernel may terminate it." Setting the heap to the whole limit leaves no room for Metaspace, thread
 stacks and the rest, so the process is killed from outside. There is no `OutOfMemoryError` and no heap dump; the
 process simply stops. Raise `MaxRAMPercentage` (the documentation's example is 75), and leave room for everything
@@ -233,7 +234,7 @@ event can. Its fields are stored with the event, along with its start time, dura
 <JavaExample file="java/jvm/PriceLookups.java" region="event" />
 
 `begin` and `end` time the call. `shouldCommit` is true only if a recording has enabled this event and the call took
-at least the recording's threshold, so fast lookups cost very little and leave nothing behind.
+at least the recording's threshold, so fast lookups leave nothing in the recording.
 
 <JavaExample file="java/jvm/PriceLookups.java" region="lookup" />
 
@@ -289,8 +290,9 @@ else.
 The jcmd documentation lists its impact as "High", and it requests a full collection first unless you pass `-all`.
 Take it from an instance that has been removed from the load balancer. The file contains everything that was in
 memory, including customer details and access tokens, so store it and delete it like production data.
-`jcmd <pid> GC.class_histogram` is a lighter first step: two histograms a few minutes apart show which classes keep
-growing.
+`jcmd <pid> GC.class_histogram` prints a short text summary instead: how many objects of each class are on the heap,
+and how many bytes they take. It contains no customer data, but jcmd lists its impact as "High" too, depending on the
+heap's size and content. Two histograms a few minutes apart show which classes keep growing.
 
 **Tuning flags before measuring.** Copying collector flags from a blog post before you have a GC log or a profile
 fixes nothing you can see. Measure, change one thing, and measure again.

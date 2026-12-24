@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -127,6 +129,21 @@ class CheckoutTest {
 
         assertThat(result).isEqualTo(new Placed("42", 0));
         verifyNoInteractions(prices, stock);
+    }
+
+    @Test
+    void aFailedReleaseIsNotRepeatedAndTheRestAreStillReleased() {
+        when(stock.reserve("RUN-9", 1)).thenReturn(true);
+        when(stock.reserve("SOX-1", 3)).thenReturn(true);
+        when(stock.reserve("CAP-4", 1)).thenReturn(false);
+        doThrow(new IllegalStateException("stock service down")).when(stock).release("RUN-9", 1);
+        List<Line> cart = List.of(new Line("RUN-9", 1), new Line("SOX-1", 3), new Line("CAP-4", 1));
+
+        assertThatThrownBy(() -> new Checkout(prices, stock, orders).place("k", "c-7", cart))
+                .hasMessage("stock service down");
+        verify(stock, times(1)).release("RUN-9", 1);
+        verify(stock, times(1)).release("SOX-1", 3);
+        verifyNoInteractions(prices, orders);
     }
 
     @Test

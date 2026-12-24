@@ -78,10 +78,11 @@ public final class Checkout {
     }
     // endregion place
 
+    /** Takes each line off the list before releasing it, so each line is released at most once, even if one fails. */
     private void releaseAll(List<Line> reserved) {
-        for (Line line : reserved) {
+        while (!reserved.isEmpty()) {
+            Line line = reserved.remove(0);
             stock.release(line.sku(), line.quantity());
         }
-        reserved.clear();
     }
 }

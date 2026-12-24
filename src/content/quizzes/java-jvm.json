@@ -5,10 +5,10 @@
       "options": [
         "About 2 GB: the JVM uses the whole limit",
         "About 1.5 GB: the JVM leaves a quarter for other memory",
-        "About 512 MB: by default the maximum heap is 25% of the memory available",
-        "It ignores the container and uses 25% of the host machine's memory"
+        "It ignores the container and uses 25% of the host machine's memory",
+        "About 512 MB: by default the maximum heap is 25% of the memory available"
       ],
-      "answer": 2,
+      "answer": 3,
       "explanation": "-XX:MaxRAMPercentage defaults to 25 percent, and with container support (on by default on Linux) the JVM measures memory from the container's limit. Set MaxRAMPercentage or -Xmx yourself, and leave room for memory outside the heap."
     },
     {
@@ -37,23 +37,23 @@
     {
       "question": "A service fails with java.lang.OutOfMemoryError: Metaspace. Will doubling -Xmx fix it?",
       "options": [
-        "Yes: Metaspace is part of the Java heap",
         "No: Metaspace holds class metadata in native memory outside the heap, so look at how many classes are loaded, and at class loaders that are never released",
+        "Yes: Metaspace is part of the Java heap",
         "Yes, if G1 is the collector",
         "No: it means a single array was too large"
       ],
-      "answer": 1,
+      "answer": 0,
       "explanation": "HotSpot keeps class metadata in Metaspace, which -Xmx does not cover. The detail message after OutOfMemoryError tells you which area ran out; each one needs a different fix."
     },
     {
       "question": "Why are HotSpot's collectors generational?",
       "options": [
         "Because old objects are always garbage",
-        "Because most objects die young, so collecting the young generation often is cheap: its cost depends on the few objects still alive",
         "Because it lets the JVM avoid garbage collection completely",
-        "Because each thread needs a generation of its own"
+        "Because each thread needs a generation of its own",
+        "Because most objects die young, so collecting the young generation often is cheap: its cost depends on the few objects still alive"
       ],
-      "answer": 1,
+      "answer": 3,
       "explanation": "The GC tuning guide says most objects survive only a short time. A minor collection's cost is roughly proportional to the live objects in the young generation, so a young generation full of dead objects is collected quickly. Survivors move to the old generation, which is collected less often."
     }
   ]

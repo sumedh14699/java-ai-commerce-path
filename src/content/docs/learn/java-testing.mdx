@@ -207,6 +207,11 @@ gives back "each row actually inserted", so no row means the key was already the
 
 <JavaExample file="java/testing/JdbcOrders.java" region="save" />
 
+The key protects the order row, not the stock. If a client retries a checkout with the same key, `Checkout` reserves
+the stock again before `save` returns the first order, and nothing releases that second reservation. A real service
+must key the reservation too, or look the key up before reserving; the cart and inventory lesson in phase 5 comes
+back to this.
+
 The test class starts one PostgreSQL 17 container for all its tests and empties the tables before each test. With
 `disabledWithoutDocker = true`, a machine without Docker reports these tests as skipped instead of failing them.
 
