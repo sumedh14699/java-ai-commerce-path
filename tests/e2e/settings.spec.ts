@@ -36,6 +36,9 @@ test('exports progress as a JSON file', async ({ page }) => {
 test('imports a valid backup and rejects a broken one', async ({ page }) => {
   await clearProgress(page);
   await page.goto('settings/');
+  // The file input is in the server-rendered HTML, but its change handler is attached only once the
+  // island hydrates. The Import button is disabled until then, so wait for it as a user would.
+  await expect(page.getByRole('button', { name: 'Import a backup…' })).toBeEnabled();
   const input = page.getByTestId('import-input');
 
   await input.setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{oops') });
