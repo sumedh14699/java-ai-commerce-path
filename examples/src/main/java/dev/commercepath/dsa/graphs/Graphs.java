@@ -107,7 +107,10 @@ public final class Graphs {
     // endregion bfs
 
     // region components
-    /** A component number for each node, from 0: nodes joined by any path share a number. */
+    /**
+     * A component number for each node, from 0: nodes joined by any path share a number. Depth-first:
+     * a node is marked when it is popped, so the search follows the newest neighbour as deep as it goes.
+     */
     public static int[] components(List<List<Integer>> adj) {
         int[] comp = new int[adj.size()];
         Arrays.fill(comp, -1);
@@ -117,13 +120,15 @@ public final class Graphs {
             if (comp[start] >= 0) {
                 continue;                               // already reached from an earlier start
             }
-            comp[start] = count;
             stack.push(start);
             while (!stack.isEmpty()) {
                 int u = stack.pop();
+                if (comp[u] >= 0) {
+                    continue;                           // pushed twice, and reached already
+                }
+                comp[u] = count;                        // mark when popped, not when pushed
                 for (int v : adj.get(u)) {
                     if (comp[v] < 0) {
-                        comp[v] = count;
                         stack.push(v);
                     }
                 }

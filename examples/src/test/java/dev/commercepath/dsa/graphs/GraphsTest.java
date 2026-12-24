@@ -28,6 +28,8 @@ class GraphsTest {
         // A-B, B-C, A-C, D-E, and F on its own.
         List<List<Integer>> g = Graphs.undirected(6, new int[][] {{0, 1}, {1, 2}, {0, 2}, {3, 4}});
         assertThat(Graphs.components(g)).containsExactly(0, 0, 0, 1, 1, 2);
+        assertThat(Graphs.components(Graphs.undirected(4, new int[][] {{0, 1}, {0, 2}, {0, 3}, {1, 2}, {2, 3}, {3, 1}})))
+            .containsOnly(0);                                   // every node pushed more than once
     }
 
     @Test

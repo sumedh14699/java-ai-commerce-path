@@ -218,11 +218,12 @@ export function traceBfs(input: GraphInput): Trace<number[]> {
 const DFS_CODE = [
   'for each node s, in order:',
   '    if comp[s] is set: continue             // reached from an earlier start',
-  '    count++; comp[s] = count; stack.push(s)',
+  '    count++; stack.push(s)',
   '    while stack is not empty:',
   '        u = stack.pop()',
-  '        for each neighbour v of u:',
-  '            if comp[v] is unset: comp[v] = count; stack.push(v)',
+  '        if comp[u] is set: continue         // pushed twice, reached already',
+  '        comp[u] = count                     // mark when popped',
+  '        for each neighbour v of u: if comp[v] is unset: stack.push(v)',
 ];
 
 export function traceComponents(input: GraphInput): Trace<number[]> {
@@ -230,20 +231,21 @@ export function traceComponents(input: GraphInput): Trace<number[]> {
   const n = names.length;
   const adj = adjacency(n, input.edges, false);
   const comp = Array<number>(n).fill(-1);
-  const popped = Array<boolean>(n).fill(false);
   const tree = new Set<number>();
-  const stack: number[] = [];
+  /** Each entry remembers the edge that pushed it, so the tree edge is drawn when it is popped. */
+  const stack: Array<{ node: number; edge: number }> = [];
   const steps: Step[] = [];
   let count = 0;
   const label = (c: number) => `C${c + 1}`;
   const push = (text: string, line: number, current: number, checking = -1, edge = -1, finished = false) => {
+    const onStack = new Set(stack.map((e) => e.node));
     const view: View = {
       nodes: names.map((_, i): CellState => {
         if (finished) return 'done';
         if (i === checking) return 'compare';
         if (i === current) return 'active';
-        if (popped[i]) return 'done';
-        if (comp[i] !== -1) return 'window';
+        if (comp[i] !== -1) return 'done';
+        if (onStack.has(i)) return 'window';
         return 'default';
       }),
       notes: comp.map((c) => (c === -1 ? '' : label(c))),
@@ -254,7 +256,7 @@ export function traceComponents(input: GraphInput): Trace<number[]> {
       line,
       panels: [
         graphPanel(input, view, false),
-        { kind: 'sequence', title: 'Stack', layout: 'stack', cells: stack.map((v): Cell => ({ value: names[v] ?? '?' })), emptyText: 'Empty' },
+        { kind: 'sequence', title: 'Stack', layout: 'stack', cells: stack.map((e): Cell => ({ value: names[e.node] ?? '?' })), emptyText: 'Empty' },
         { kind: 'vars', title: 'Count', vars: [{ name: 'components', value: String(count) }] },
       ],
     });
@@ -266,30 +268,32 @@ export function traceComponents(input: GraphInput): Trace<number[]> {
       push(`${sName} already belongs to ${label(comp[s] ?? 0)}, reached from an earlier start: skip it.`, 1, s);
       continue;
     }
-    comp[s] = count;
     count++;
-    stack.push(s);
+    stack.push({ node: s, edge: -1 });
     push(`${sName} has no component yet, so it starts ${label(count - 1)}. Push it onto the stack.`, 2, s);
     while (stack.length > 0) {
-      const u = stack.pop() ?? 0;
-      popped[u] = true;
+      const { node: u, edge: via } = stack.pop() ?? { node: 0, edge: -1 };
       const uName = names[u] ?? '?';
-      push(`Pop ${uName} from the top of the stack. ${adj[u]?.length ? 'Check its neighbours.' : 'It has no neighbours.'}`, 4, u);
+      if (comp[u] !== -1) {
+        push(`Pop ${uName}: it was pushed twice and is in ${label(comp[u] ?? 0)} already. Skip it.`, 5, u, -1, via);
+        continue;
+      }
+      comp[u] = count - 1;
+      if (via >= 0) tree.add(via);
+      push(`Pop ${uName} and mark it: it joins ${label(count - 1)}. ${adj[u]?.length ? 'Push each neighbour not reached yet.' : 'It has no neighbours.'}`, 6, u);
       for (const { to: v, edge } of adj[u] ?? []) {
         const vName = names[v] ?? '?';
         if (comp[v] !== -1) {
-          push(`${vName} is in ${label(comp[v] ?? 0)} already: skip it.`, 5, u, v, edge);
+          push(`${vName} is in ${label(comp[v] ?? 0)} already: do not push it.`, 7, u, v, edge);
           continue;
         }
-        comp[v] = count - 1;
-        tree.add(edge);
-        stack.push(v);
-        push(`${vName} is new: it joins ${label(count - 1)}. Mark it now and push it.`, 6, u, v, edge);
+        stack.push({ node: v, edge });
+        push(`${vName} is not reached yet: push it. The last one pushed is the next one popped, so the search goes deeper first.`, 7, u, v, edge);
       }
     }
   }
   const groups = Array.from({ length: count }, (_, c) => `${label(c)}: ${names.filter((_, i) => comp[i] === c).join(', ')}`);
-  push(`Every node has a component: ${count} in all. ${groups.join('. ')}.`, 0, -1, -1, -1, true);
+  push(`Every node has a component: ${count} in all. ${groups.join('. ')}. The thick edges are the ones the search followed.`, 0, -1, -1, -1, true);
   return { steps, result: [...comp], resultText: `${count} component${count === 1 ? '' : 's'}. ${groups.join('. ')}.` };
 }
 
@@ -428,9 +432,25 @@ export function traceTopological(input: GraphInput): Trace<number[] | null> {
   }
   const loop = cycle.map((v) => names[v] ?? '?');
   const waits = loop.slice(0, -1).map((nm, k) => `${nm} waits for ${loop[k + 1]}`);
-  const behind = names.filter((_, i) => position[i] === -1 && !cycle.includes(i));
+  // Left-over nodes the loop's arrows lead to wait behind it; any others are held up by another loop.
+  const behindSet = new Set<number>();
+  const frontier = [...cycle];
+  while (frontier.length > 0) {
+    const u = frontier.pop() ?? 0;
+    for (const { to } of adj[u] ?? []) {
+      if (position[to] === -1 && !cycle.includes(to) && !behindSet.has(to)) {
+        behindSet.add(to);
+        frontier.push(to);
+      }
+    }
+  }
+  const behind = names.filter((_, i) => behindSet.has(i));
+  const other = names.filter((_, i) => position[i] === -1 && !cycle.includes(i) && !behindSet.has(i));
+  const plural = (list: string[], one: string, many: string) => (list.length === 1 ? one : many);
   push(
-    `The queue is empty, but only ${order.length} of ${n} nodes are placed. ${waits.join(', and ')}: a cycle, so no order exists.${behind.length > 0 ? ` ${listNames(behind)} wait${behind.length === 1 ? 's' : ''} behind it.` : ''}`,
+    `The queue is empty, but only ${order.length} of ${n} nodes are placed. ${waits.join(', and ')}: a cycle, so no order exists.` +
+      (behind.length > 0 ? ` ${listNames(behind)} ${plural(behind, 'waits', 'wait')} behind it.` : '') +
+      (other.length > 0 ? ` ${listNames(other)} ${plural(other, 'is', 'are')} held up by another loop.` : ''),
     6,
     -1,
     -1,

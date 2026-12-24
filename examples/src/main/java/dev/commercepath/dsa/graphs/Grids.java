@@ -36,6 +36,8 @@ public final class Grids {
                     continue;
                 }
                 count++;                                // a new island: mark all of it
+                // Marking on push, as BFS does, keeps the stack small. The order is then not
+                // depth-first, but counting islands only needs to know which cells are reachable.
                 seen[r][c] = true;
                 stack.push(new int[] {r, c});
                 while (!stack.isEmpty()) {

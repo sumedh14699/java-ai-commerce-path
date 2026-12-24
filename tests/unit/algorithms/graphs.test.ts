@@ -74,6 +74,15 @@ describe('components', () => {
     expect(trace.steps.at(-1)?.text).toContain('3 in all');
     expectWellFormed(trace, code('dfs'));
   });
+
+  it('goes deep first: it marks a node when popped, so the newest neighbour is followed first', () => {
+    // A-B, B-C, A-C: popping A pushes B then C; C is popped next and reaches B, so B is reached from C.
+    const trace = traceComponents(input('dfs', 'A-B, B-C, A-C'));
+    const graph = trace.steps.at(-1)?.panels.find((p): p is NodesPanel => p.kind === 'nodes');
+    const thick = (graph?.edges ?? []).filter((e) => e.state === 'found').map((e) => `${e.from}-${e.to}`);
+    expect(thick).toEqual(['g1-g2', 'g0-g2']); // B-C and A-C, not the star A-B, A-C
+    expect(trace.steps.filter((s) => s.text.includes('pushed twice'))).toHaveLength(1);
+  });
 });
 
 describe('topological order', () => {
@@ -90,10 +99,18 @@ describe('topological order', () => {
     const last = trace.steps.at(-1);
     expect(last?.text).toContain('db waits for cart, and cart waits for db');
     expect(last?.text).toContain('web waits behind it');
+    expect(last?.text).not.toContain('another loop');
     const graph = last?.panels.find((p): p is NodesPanel => p.kind === 'nodes');
     expect(graph?.nodes.map((n) => n.state)).toEqual(['done', 'removed', 'removed', 'muted']);
     expect(graph?.edges.map((e) => e.state)).toEqual(['muted', 'removed', 'removed', undefined]);
     expectWellFormed(trace, code('topo'));
+  });
+
+  it('does not call a second loop "behind" the first', () => {
+    const text = traceTopological(input('topo', 'a>b, b>a, c>d, d>c, b>e')).steps.at(-1)?.text ?? '';
+    expect(text).toContain('a waits for b, and b waits for a');
+    expect(text).toContain('e waits behind it.');
+    expect(text).toContain('c and d are held up by another loop.');
   });
 
   it('handles nodes with no arrows', () => {
