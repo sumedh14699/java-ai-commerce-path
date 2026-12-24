@@ -1,0 +1,281 @@
+---
+title: Observability
+description: Logs, metrics and traces for one checkout, wired by hand with Micrometer Observation and the OpenTelemetry SDK, and tested with an in-memory exporter. How a trace id crosses an HTTP call and a thread pool, why an order id must not be a metric tag, why averages hide slow checkouts, and where traces quietly break.
+lastVerified: 2026-12-24
+sources:
+  - title: "Micrometer: Observation introduction"
+    url: https://docs.micrometer.io/micrometer/reference/observation/introduction.html
+    checked: 2026-12-24
+  - title: "Micrometer: Naming meters"
+    url: https://docs.micrometer.io/micrometer/reference/concepts/naming.html
+    checked: 2026-12-24
+  - title: "Micrometer: Histograms and percentiles"
+    url: https://docs.micrometer.io/micrometer/reference/concepts/histogram-quantiles.html
+    checked: 2026-12-24
+  - title: "Micrometer Tracing: Tracers"
+    url: https://docs.micrometer.io/tracing/reference/tracers.html
+    checked: 2026-12-24
+  - title: "Micrometer Context Propagation"
+    url: https://docs.micrometer.io/context-propagation/reference/index.html
+    checked: 2026-12-24
+  - title: "Spring Boot: Tracing"
+    url: https://docs.spring.io/spring-boot/reference/actuator/tracing.html
+    checked: 2026-12-24
+  - title: "Spring for Apache Kafka 4.2: Monitoring"
+    url: https://docs.spring.io/spring-kafka/reference/kafka/micrometer.html
+    checked: 2026-12-24
+  - title: "W3C Trace Context (Recommendation, 23 November 2021)"
+    url: https://www.w3.org/TR/trace-context/
+    checked: 2026-12-24
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+A customer says checkout took ten seconds at 14:05. The logs hold thousands of lines from five services, and
+nothing says which lines belong to that checkout. The dashboard shows an average of 590 ms, so it looks as if
+nothing went wrong. Observability means you can answer two questions from data the system already records: what
+happened to this one request, and how often does it happen? This lesson wires up the three usual signals for one
+checkout and tests where they connect and where they break.
+
+## Core idea
+
+| Signal | What it is | Good for | Weak at |
+|---|---|---|---|
+| Log | Text about one event | Detail | Counting |
+| Metric | A number over many events | How often, how slow; alerts | One request |
+| Trace | One request's path, as timed spans | Where the time went | Totals; often sampled |
+
+A **span** is one timed operation, such as `checkout` or `GET /stock/{sku}`. It has a start, a duration,
+attributes, and a parent. All spans of one request share a **trace id**.
+
+The trace id travels between services as **trace context**. The W3C Trace Context standard puts it in a
+`traceparent` header, such as `00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01`. After the version `00`
+comes the trace id, which "is used to uniquely identify a distributed trace through a system", then the parent id,
+"the ID of this request as known by the caller", then flags, where `01` means sampled: the caller "may have
+recorded trace data". Inside one service, the
+current span lives in a thread-local, and a library copies its ids into the logging MDC (mapped diagnostic context)
+so every log line can print them.
+
+**Cardinality** is the number of different values a tag can take. Micrometer's documentation puts it this way:
+"High cardinality means that a pair will have an unbounded number of possible values." Each different set of tag
+values on a metric is a separate time series that the monitoring system stores, so a metric tag must have few
+values. A span attribute may have many.
+
+The tools:
+
+- **Micrometer Observation** is the API your code uses. You start an observation once, and handlers turn it into a
+  timer, a span, or both.
+- **OpenTelemetry** is the tracing implementation underneath, and the format that spans are exported in.
+- **Micrometer Tracing**'s OpenTelemetry bridge connects the two.
+
+Spring Boot wires all of this from properties. This lesson wires it by hand so that each piece is visible.
+
+## Working example
+
+### Wiring it up
+
+<JavaExample file="observability/Telemetry.java" region="setup" />
+
+- The **sampler** decides which traces are kept. This keeps all of them. Spring Boot does not: "By default, Spring
+  Boot samples only 10% of requests to prevent overwhelming the trace backend."
+- The **span processor** hands finished spans to an exporter. The tests use OpenTelemetry's in-memory exporter, so
+  they can read every span.
+- The **meter handler** turns each observation into a timer named after it, tagged with its low-cardinality values.
+- The **tracing handlers** turn it into a span. The sender handler writes `traceparent` into outgoing requests, and
+  the receiver handler reads it from incoming ones.
+
+The ids reach the log lines through the start of the same class:
+
+<JavaExample file="observability/Telemetry.java" region="log-correlation" />
+
+OpenTelemetry reports each change of the current context to the listener, which copies the current trace and span
+ids into the MDC as `traceId` and `spanId`. Spring Boot prints these by default: "If you are using Micrometer
+Tracing, Spring Boot will include correlation IDs in your logs by default."
+
+`TelemetryTest` checks this wiring on its own: one observation makes one timer, one span and the MDC ids, and an
+observation that receives a `traceparent` continues the caller's trace instead of starting a new one.
+
+### One checkout, one trace
+
+<JavaExample file="observability/CheckoutService.java" region="clients" />
+
+<JavaExample file="observability/CheckoutService.java" region="checkout" />
+
+The checkout observation is the root span. The `RestClient`, built with the registry, creates a child span for the
+HTTP call and sends `traceparent`. The confirmation runs on another thread, so the trace context has to be carried
+there: when a task is submitted, `ContextExecutorService` takes a snapshot of the caller's context values,
+including the current observation, and restores them while the task runs.
+
+<JavaExample file="observability/CheckoutServiceTest.java" region="trace-test" test />
+
+All spans share one trace id. The stock service received a `traceparent` that starts with that id, so if it is
+instrumented too, its spans join the same trace. Both log lines carry the trace id, including the one written on
+the confirmation thread. Searching the logs for that id finds this checkout's lines and nothing else.
+
+### High and low cardinality
+
+<JavaExample file="observability/CheckoutServiceTest.java" region="tags-test" test />
+
+The order id is on each span, where you need it to find one checkout. The metric has one timer for both orders,
+tagged only with the payment method, which has a handful of values.
+
+### The slow checkouts an average hides
+
+<JavaExample file="observability/CheckoutTimer.java" region="timer" />
+
+<JavaExample file="observability/CheckoutTimerTest.java" region="tail-test" test />
+
+Ninety-five checkouts take 200 ms and five take 8 seconds. The mean is exactly 590 ms, which looks healthy. The
+2-second target bucket shows the problem: 5 of 100 checkouts missed it, and the slowest took 8 seconds. The 99th
+percentile, the time that 99% of checkouts stay within, is 8 seconds here, because the slowest 5% all took that
+long.
+
+The timer asks for two kinds of bucket:
+
+- `serviceLevelObjectives` adds a bucket at each target you name. Every registry records it. On a system without
+  percentile support, Micrometer says it "causes a histogram to be published with only these buckets", which is
+  what the test's in-memory registry keeps.
+- `publishPercentileHistogram` adds many buckets chosen by Micrometer, from which the monitoring system works out
+  percentiles. "Currently, only Prometheus and Atlas support histogram-based percentile approximations", and with
+  them "you can aggregate the histograms across dimensions": add up the buckets from ten instances, and the
+  percentile is right for the whole cluster.
+
+Micrometer can also work out a percentile inside each instance, with `publishPercentiles(0.99)`. This timer does
+not, for two reasons. Micrometer warns that "it is not possible to aggregate percentile approximations across tags",
+so averaging ten instances' p99 values does not give the cluster's p99. And "Prometheus Java Client (1.x) does not
+support having both under the same metric name".
+
+## What goes wrong
+
+### An id as a metric tag
+
+<JavaExample file="observability/ObservabilityPitfallsTest.java" region="cardinality" test />
+
+One wrong method name, `lowCardinalityKeyValue` instead of `highCardinalityKeyValue`, makes a timer per order:
+1,000 after 1,000 orders, and it keeps growing. Each is a separate time series in memory and in the monitoring
+system. Micrometer's naming guide warns about the same thing with URLs: "If we do not constrain 404s to a value
+like NOT_FOUND, the dimensionality of the metric would grow with each resource that cannot be found." Ids, emails,
+search terms and raw URLs belong on spans and in logs.
+
+### Losing the context on another thread
+
+<JavaExample file="observability/ObservabilityPitfallsTest.java" region="lost-context" test />
+
+The first test uses a plain thread pool. The context is a thread-local, so the confirmation line has no trace id,
+and searching by trace id can never find it. The same happens with `CompletableFuture.supplyAsync` on the common
+pool and with any executor you create yourself. In Spring Boot, the documentation's warning is short:
+"Correlation IDs rely on context propagation."
+
+The second test builds the client with `RestClient.create`, which has no observation registry. No span is made for
+the call, and no `traceparent` is sent, so the stock service starts a trace of its own. The Spring Boot
+documentation says the same about Boot: "If you create the RestClient or the WebClient without using the
+auto-configured builders, automatic trace propagation won't work!"
+
+### The trace you need was not sampled
+
+With Spring Boot's default of 10%, the checkout a customer complains about has a nine-in-ten chance of having no
+trace. Set `management.tracing.sampling.probability` on purpose, not by default. Metrics are not sampled, so they
+still show how often slow checkouts happen, and logs are still written; that is why every log line should carry
+the order id as well as the trace id.
+
+### The trace stops at Kafka
+
+Spring for Apache Kafka does not observe sends and listeners until you ask: "Set observationEnabled to true on the
+KafkaTemplate and ContainerProperties to enable observation". Until then, the trace ends where the event is sent,
+and nothing the consumer does is part of it. Once it is on, the send is observed like the HTTP call: Spring Kafka's
+sender context writes the trace context into the record's headers. This lesson does not test the Kafka case.
+
+The transactional outbox from <LessonLink id="kafka-patterns" /> breaks the trace even then. The relay sends the
+event later, from its own thread, so the send belongs to the relay's work, not to the request that saved the
+order. By my reasoning, not a test here: to keep one trace, store the `traceparent` in the outbox row, and have
+the relay use it as the parent of its send.
+
+### Alerting on the average
+
+The tail test shows it: a mean of 590 ms while one customer in twenty waits 8 seconds. Alert on a high percentile
+or on the share of requests slower than a target, worked out from histograms, so it is correct across instances.
+
+## Interview questions
+
+<details class="qa">
+<summary>Logs, metrics and traces: when do you use each?</summary>
+
+Metrics tell me that something is wrong and how often: request rate, error rate, latency percentiles. They are
+cheap to keep for a long time and they drive alerts. Traces tell me where one slow or failed request spent its
+time across services. Logs give me the detail of one event: which order, which error, which input. In practice I
+start from an alert on a metric, find an example trace, and read the logs for that trace id.
+
+</details>
+
+<details class="qa">
+<summary>How does a trace id get from one service to the next?</summary>
+
+The client's instrumentation writes the trace context into the outgoing request, usually as a W3C `traceparent`
+header with the trace id and the caller's span id. The server's instrumentation reads it and starts its span as a
+child. Inside a service, the current span lives in a thread-local, so anything that changes threads has to carry
+it: a wrapped executor, Micrometer context propagation, or framework support. For Kafka, the context goes in record
+headers, and in Spring Kafka only once observation is enabled. In Spring Boot I use the auto-configured
+`RestClient.Builder`, because a client built without it sends no context.
+
+</details>
+
+<details class="qa">
+<summary>What is metric cardinality, and why does it matter?</summary>
+
+It is the number of different tag values a metric has. Every different set of tag values is a separate time series
+that the monitoring system stores and queries. A tag such as payment method has a handful of values. A tag such as
+order id has one per order, so the metric grows without limit and can make the monitoring system slow or expensive.
+I keep metric tags bounded, put ids on spans and in logs, and use URL templates such as `/stock/{sku}` rather than
+real paths.
+
+</details>
+
+<details class="qa">
+<summary>Why look at p99 rather than the average, and how do you get p99 across ten instances?</summary>
+
+An average mixes the many fast requests with the few slow ones, so it hides the customers who waited. In my test,
+5% of checkouts took 8 seconds and the mean was still 590 ms, while a 2-second target bucket showed 5 of 100
+checkouts missing it. Across instances I
+cannot average each instance's p99, because percentiles cannot be combined. I publish histogram buckets instead,
+and the monitoring system, such as Prometheus, sums the buckets and works out the percentile for the whole cluster.
+
+</details>
+
+<details class="qa">
+<summary>A customer says checkout was slow at 14:05. How do you find out why?</summary>
+
+I start from what they can give me, usually the order id, and search the logs for it. The log line carries the
+trace id, which takes me to the trace, if it was sampled, and the trace shows which span took the time, for example
+a slow call to the stock service. If there is no trace, the log lines for that order still show each step with its
+timestamp, and the metrics for 14:05 show whether it was one customer or everyone, and which dependency slowed
+down.
+
+</details>
+
+## Exercise
+
+**Instrument the stock service's side of the call.** Make `StockStub`, or a copy of it, continue the trace it
+receives instead of only recording the header. `TelemetryTest` shows a receiver context reading `traceparent` from
+a map; here the carrier is the HTTP exchange.
+
+You are done when:
+
+1. The stub starts an observation with a receiver context that reads `traceparent`, and a test shows that its span
+   has checkout's trace id and that its parent is the client's `http get` span.
+2. The stub's log line carries the same trace id.
+3. A request without `traceparent` starts a new trace, and a test shows it.
+4. The stub's timer is tagged with the URI template `/stock/{sku}`, and a test shows that requests for 100
+   different SKUs make one timer.
+
+## Quiz
+
+<Quiz id="observability" />
+
+## Sources
+
+<Sources />

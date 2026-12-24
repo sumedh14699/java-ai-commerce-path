@@ -1,0 +1,59 @@
+{
+  "questions": [
+    {
+      "question": "A RetryTemplate uses RetryPolicy.builder().includes(ResourceAccessException.class).maxRetries(2). The client has a read timeout, and the service never sends a response. How many requests does the service receive for one call?",
+      "options": [
+        "2",
+        "3",
+        "4",
+        "As many as fit in the default timeout"
+      ],
+      "answer": 1,
+      "explanation": "maxRetries counts retries, not attempts: total attempts = 1 initial attempt + maxRetries. So the first try plus two retries."
+    },
+    {
+      "question": "A Resilience4j breaker has a count-based window of 10 and a minimum of 10 calls, and no other settings. Ten customers in a row ask for retired SKUs, and the stock service answers 404 to each. What state is the breaker in?",
+      "options": [
+        "Closed, because a 404 is a client error",
+        "Half-open, waiting for trial calls",
+        "Closed, because the minimum number of calls has not been reached",
+        "Open, because by default every exception counts as a failure"
+      ],
+      "answer": 3,
+      "explanation": "Resilience4j records all exceptions as failures unless you configure otherwise. A 404 says nothing about the service's health, so the lesson's breaker lists HttpClientErrorException in ignoreExceptions."
+    },
+    {
+      "question": "Each call retries up to 3 attempts, and each attempt passes through a breaker that needs 10 recorded calls and opens at 50% failures. The service is down. Roughly how many requests reach it before callers start failing at once?",
+      "options": [
+        "10, because every attempt is recorded and the open breaker's rejection is not retried",
+        "30, because the breaker records one result per call",
+        "3, because the retry gives up after the first call",
+        "None are stopped: the retries keep the breaker closed"
+      ],
+      "answer": 0,
+      "explanation": "With the breaker inside the retry, every attempt counts. The tenth failed attempt opens it, the next attempt gets CallNotPermittedException, and the policy does not retry that. The lesson's test counts exactly 10 requests."
+    },
+    {
+      "question": "A method has @ConcurrencyLimit(2) and no other attributes. Two calls are in progress and both are hanging. What happens to a third call?",
+      "options": [
+        "It is rejected at once with InvocationRejectedException",
+        "It runs, because the limit counts only completed calls",
+        "It waits, holding its thread, until one of the two finishes",
+        "It waits for one second, then fails"
+      ],
+      "answer": 2,
+      "explanation": "The default policy is BLOCK, with no time limit on the wait. The caller keeps its thread while it waits, so a blocking limit does not free threads for other work. Use policy = REJECT for optional work, or set accessTimeout."
+    },
+    {
+      "question": "A client retries POST /reservations after a timeout. Which design makes the retry safe?",
+      "options": [
+        "A UUID created once before the first attempt, sent as Idempotency-Key, which the server stores with the result",
+        "A new UUID for each attempt, sent as Idempotency-Key",
+        "A longer timeout, so the client never retries a request that succeeded",
+        "A circuit breaker around the POST"
+      ],
+      "answer": 0,
+      "explanation": "Only the server can tell a repeat from a new request, and only if the repeat carries the same key. A key made per attempt looks like a new request each time; the lesson's test shows it reserving twice. A longer timeout makes the problem rarer, not gone."
+    }
+  ]
+}

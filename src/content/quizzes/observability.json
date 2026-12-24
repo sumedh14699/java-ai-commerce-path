@@ -1,0 +1,59 @@
+{
+  "questions": [
+    {
+      "question": "A request arrives with traceparent: 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01. What is 0af7651916cd43dd8448eb211c80319c?",
+      "options": [
+        "The span id of the caller's request",
+        "The version of the Trace Context format",
+        "The trace id, shared by every span of the request across all services",
+        "The sampling decision"
+      ],
+      "answer": 2,
+      "explanation": "The fields are version, trace id (16 bytes, 32 hex characters), parent id (the caller's span, 8 bytes) and flags. The final 01 is the sampled flag."
+    },
+    {
+      "question": "Code records Observation.createNotStarted(\"checkout\", registry).lowCardinalityKeyValue(\"order.id\", orderId) for 1,000 different orders. How many checkout timers does the meter registry hold?",
+      "options": [
+        "1, because the timer is named checkout",
+        "1,000, one for each different order.id value",
+        "None, because order.id is not a valid tag name",
+        "1, but with 1,000 samples in its histogram"
+      ],
+      "answer": 1,
+      "explanation": "Low-cardinality key values become metric tags, and each different tag value is a separate meter and time series. The order id belongs in highCardinalityKeyValue, which goes on the span only."
+    },
+    {
+      "question": "95 checkouts take 200 ms and 5 take 8 seconds. What do the mean and the 99th percentile show?",
+      "options": [
+        "Mean about 8 s, p99 about 590 ms",
+        "Both about 590 ms",
+        "Mean 200 ms, p99 590 ms",
+        "Mean 590 ms, p99 about 8 s"
+      ],
+      "answer": 3,
+      "explanation": "(95 × 200 + 5 × 8000) / 100 = 590 ms, which looks healthy. The slowest 5% are all 8 seconds, so the 99th percentile is in that group. The lesson's test asserts the mean, and its target bucket shows the 5 slow checkouts."
+    },
+    {
+      "question": "Inside a traced checkout, code submits a task to Executors.newFixedThreadPool(2), and the task writes a log line. What trace id does that line carry?",
+      "options": [
+        "None: the MDC is per thread and the plain pool does not copy it",
+        "The checkout's trace id, because the MDC is shared by all threads",
+        "A new trace id, because the task starts a new trace",
+        "The checkout's trace id, but only if the trace was sampled"
+      ],
+      "answer": 0,
+      "explanation": "The current span, and the MDC copy of its ids, are thread-locals. A wrapped executor such as ContextExecutorService carries them into the task; a plain one does not, and the lesson's test finds a null trace id."
+    },
+    {
+      "question": "Ten instances each publish a client-side p99 for checkout. You average the ten values on a dashboard. What do you get?",
+      "options": [
+        "The cluster's exact p99",
+        "The cluster's p99, because Micrometer combines the values before publishing them",
+        "A number that is not the cluster's p99; publish histogram buckets and work out the percentile in the monitoring system",
+        "The cluster's p50"
+      ],
+      "answer": 2,
+      "explanation": "Micrometer: it is not possible to aggregate percentile approximations across tags. Histogram buckets can be summed across instances, and Prometheus or Atlas can then work out a percentile for the whole cluster."
+    }
+  ]
+}

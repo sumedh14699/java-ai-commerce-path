@@ -203,13 +203,13 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['kafka-basics', 'data-transactions'],
   },
   {
-    id: 'resilience', track: 'main', phase: 3, week: 9, hours: 4, status: PLANNED,
+    id: 'resilience', track: 'main', phase: 3, week: 9, hours: 4, status: P,
     title: 'Resilience',
     summary: 'Timeouts, retries, circuit breakers and bulkheads.',
     prerequisites: ['spring-rest'],
   },
   {
-    id: 'observability', track: 'main', phase: 3, week: 9, hours: 4, status: PLANNED,
+    id: 'observability', track: 'main', phase: 3, week: 9, hours: 4, status: P,
     title: 'Observability',
     summary: 'Logs, metrics, traces and OpenTelemetry.',
     prerequisites: ['spring-rest'],
