@@ -22,6 +22,7 @@ export const registry: Record<string, () => Promise<AnyAlgorithm>> = {
   'dp-2d': () => import('./dp-2d.ts').then((m) => m.dp2d as AnyAlgorithm),
   'greedy': () => import('./greedy.ts').then((m) => m.greedy as AnyAlgorithm),
   'intervals': () => import('./intervals.ts').then((m) => m.intervals as AnyAlgorithm),
+  'bits-math': () => import('./bits-math.ts').then((m) => m.bitsMath as AnyAlgorithm),
 };
 
 export function hasAlgorithm(id: string): boolean {

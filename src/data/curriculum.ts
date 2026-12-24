@@ -517,7 +517,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'Overlapping promotion dates',
   },
   {
-    id: 'dsa-bits-math', track: 'dsa', phase: 6, week: 18, hours: 3, status: PLANNED,
+    id: 'dsa-bits-math', track: 'dsa', phase: 6, week: 18, hours: 3, status: P,
     title: 'Bits and maths',
     summary: 'Bit masks, XOR tricks, and the number theory interviews still ask.',
     prerequisites: ['dsa-complexity'],
