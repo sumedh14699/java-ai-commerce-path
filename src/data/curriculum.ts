@@ -303,7 +303,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['commerce-pricing', 'data-transactions'],
   },
   {
-    id: 'commerce-orders', track: 'main', phase: 5, week: 17, hours: 5, status: PLANNED,
+    id: 'commerce-orders', track: 'main', phase: 5, week: 17, hours: 5, status: P,
     title: 'Orders and payments',
     summary: 'State machines, payments, refunds and sagas.',
     prerequisites: ['commerce-cart-inventory', 'kafka-patterns'],
