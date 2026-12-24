@@ -60,6 +60,43 @@ class CatalogueStoreTest {
     }
 
     @Test
+    void aVariantLeftOutOfTheFeedStaysListedAndSearchable() {
+        store.save(FeedCleaner.clean(FEED).products());
+
+        // the next feed has no navy row: perhaps the supplier sold out, perhaps the row was rejected
+        Report report = store.save(FeedCleaner.clean(FEED.subList(0, 1)).products());
+
+        assertThat(report).isEqualTo(new Report(0, List.of()));
+        assertThat(jdbc.queryForList("SELECT sku FROM catalogue_variants ORDER BY sku", String.class))
+                .containsExactly("TR2-BLK-9", "TR2-NVY-9");
+        assertThat(jdbc.queryForObject("SELECT search_words FROM catalogue_products", String.class))
+                .endsWith("black navy");
+    }
+
+    @Test
+    void aFeedCannotMoveASkuToAnotherProduct() {
+        store.save(FeedCleaner.clean(FEED).products());
+        // a typo in the style column puts the navy SKU under a new product
+        Product typo = new Product("TR3", "Trail Runner 3", "Stride", "running shoes",
+                EnumSet.of(Axis.SIZE, Axis.COLOUR), List.of(new Variant("TR2-NVY-9", "9", "navy", null)));
+
+        Report report = store.save(List.of(typo));
+
+        assertThat(report.refused()).containsExactly("TR3: TR2-NVY-9 belongs to TR2, and a feed cannot move it to TR3");
+        assertThat(jdbc.queryForList("SELECT code FROM catalogue_products", String.class)).containsExactly("TR2");
+    }
+
+    @Test
+    void codesThatDifferOnlyByHyphensCannotBothExist() {
+        store.save(FeedCleaner.clean(FEED).products());
+        Product lookalike = new Product("TR-2", "Trail Runner 2", "Stride", "running shoes",
+                EnumSet.of(Axis.SIZE, Axis.COLOUR), List.of(new Variant("TR-2-BLK-10", "10", "black", null)));
+
+        assertThat(store.save(List.of(lookalike)).refused()).singleElement().asString()
+                .contains("catalogue_products_plain_code");
+    }
+
+    @Test
     void aRefusedProductIsLeftExactlyAsItWas() {
         store.save(FeedCleaner.clean(FEED).products());
         // the supplier renamed the product and gave its black size 9 a new SKU

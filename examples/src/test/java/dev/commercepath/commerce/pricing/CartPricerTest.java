@@ -71,6 +71,16 @@ class CartPricerTest {
     }
 
     @Test
+    void aCouponThatCoversNothingSaysSo() {
+        Coupon fullPriceOnly = new Coupon.AmountOff("FULL200", 200_00, 0, true);
+
+        PricedCart cart = CartPricer.price(List.of(SHOES), List.of(SHOE_SALE), Optional.of(fullPriceOnly));
+
+        assertThat(cart.lines().getFirst().couponPaise()).isZero();
+        assertThat(cart.notes()).contains("Coupon FULL200 covers nothing in this cart");
+    }
+
+    @Test
     void theMinimumIsCheckedAfterTheSales() {
         Line pricierShoes = new Line("RD5-NVY-9", 1, 3_100_00, Set.of("running shoes"));
 

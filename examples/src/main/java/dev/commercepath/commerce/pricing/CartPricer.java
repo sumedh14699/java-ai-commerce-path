@@ -115,13 +115,17 @@ public final class CartPricer {
             }
         }
         long eligible = weights.stream().mapToLong(Long::longValue).sum();
+        if (eligible == 0) {
+            notes.add("Coupon " + coupon.code() + " covers nothing in this cart");
+            return;
+        }
         if (eligible < coupon.minimumPaise()) {
             notes.add("Coupon " + coupon.code() + " needs " + rupees(coupon.minimumPaise())
                     + " of items it covers; this cart has " + rupees(eligible));
             return;
         }
         long discount = coupon.discountOn(eligible);
-        // each line carries its share, so a refund of one line gives back the right amount
+        // each line carries its share, so refunding a whole line gives back exactly what was paid for it
         long[] shares = Money.split(discount, weights);
         for (int k = 0; k < covered.size(); k++) {
             couponShare[covered.get(k)] = shares[k];

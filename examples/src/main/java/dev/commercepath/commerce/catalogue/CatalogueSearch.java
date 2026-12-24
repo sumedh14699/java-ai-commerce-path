@@ -81,10 +81,12 @@ public final class CatalogueSearch {
         if (!typed.isEmpty() && !typed.contains(" ")) {
             // "tr-2", "TR2" and "tr2" are one code; text search would read "TR-2" as "tr" and minus two
             String code = typed.toUpperCase(Locale.ROOT).replace("-", "");
+            // each half of the UNION reads one of the unique indexes on these same expressions
             Where exact = products(query).and("""
-                    (replace(p.code, '-', '') = ? OR EXISTS (
-                        SELECT 1 FROM catalogue_variants s
-                        WHERE s.product_code = p.code AND replace(s.sku, '-', '') = ?))""", code, code);
+                    p.code IN (SELECT code FROM catalogue_products WHERE replace(code, '-', '') = ?
+                               UNION
+                               SELECT product_code FROM catalogue_variants WHERE replace(sku, '-', '') = ?)""",
+                    code, code);
             Page page = page(query, exact, "p.code", List.of(), limit);
             if (!page.hits().isEmpty()) {
                 return page;

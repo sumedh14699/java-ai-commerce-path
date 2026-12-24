@@ -4,8 +4,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -13,7 +15,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Stock set aside for one checkout until it is paid for, given up, or left too long. "Available" is what is on the
- * shelf less what is held, so two checkouts can never be promised the same pair.
+ * shelf less what is held, so two checkouts are never promised the same pair. A hold belongs to the whole order:
+ * all its lines are sold together or released together.
  */
 public final class StockHolds {
 
@@ -26,18 +29,25 @@ public final class StockHolds {
                 CHECK (reserved <= on_hand)
             );
 
+            -- one row per checkout: the status belongs to the order, not to each line
             CREATE TABLE stock_holds (
-                order_ref  text NOT NULL,
-                sku        text NOT NULL REFERENCES stock,
-                quantity   integer NOT NULL CHECK (quantity > 0),
+                order_ref  text PRIMARY KEY,
                 status     text NOT NULL DEFAULT 'HELD' CHECK (status IN ('HELD', 'SOLD', 'RELEASED')),
-                expires_at timestamptz NOT NULL,
-                PRIMARY KEY (order_ref, sku)
+                expires_at timestamptz NOT NULL
             );
             -- the sweeper looks only at holds still waiting
             CREATE INDEX stock_holds_due ON stock_holds (expires_at) WHERE status = 'HELD';
+
+            CREATE TABLE stock_hold_lines (
+                order_ref text NOT NULL REFERENCES stock_holds,
+                sku       text NOT NULL REFERENCES stock,
+                quantity  integer NOT NULL CHECK (quantity > 0),
+                PRIMARY KEY (order_ref, sku)
+            );
             """;
     // endregion schema
+
+    public enum Status { HELD, SOLD, RELEASED }
 
     /** The answer to a checkout asking for stock. */
     public sealed interface Reservation {
@@ -47,6 +57,12 @@ public final class StockHolds {
 
         /** Nothing was set aside, because this line could not be met in full. */
         record OutOfStock(String sku, int wanted, int available) implements Reservation {}
+
+        /** This order's hold is already sold or released. Another checkout needs a new order reference. */
+        record Finished(String orderRef, Status status) implements Reservation {}
+
+        /** This order reference already holds other lines: a bug in the caller, not a shortage. */
+        record OtherLines(String orderRef, Map<String, Integer> held) implements Reservation {}
     }
 
     private final JdbcTemplate jdbc;
@@ -60,86 +76,118 @@ public final class StockHolds {
     // region reserve
     /** Sets aside every line of one checkout, or none of them. Calling it again for the same order changes nothing. */
     public Reservation reserve(String orderRef, Map<String, Integer> lines, Instant now, Duration holdFor) {
+        if (lines.isEmpty()) {
+            throw new IllegalArgumentException(orderRef + ": a checkout needs at least one line");
+        }
         OffsetDateTime expiresAt = utc(now.plus(holdFor));
         return tx.execute(status -> {
+            // a retry of the same order waits here for the first attempt to finish, then inserts nothing
+            int inserted = jdbc.update("""
+                    INSERT INTO stock_holds (order_ref, expires_at) VALUES (?, ?)
+                    ON CONFLICT (order_ref) DO NOTHING""", orderRef, expiresAt);
+            if (inserted == 0) {
+                return earlier(orderRef, lines);
+            }
             // the same SKU order in every checkout, so two checkouts never wait on each other in a circle
             for (Map.Entry<String, Integer> line : new TreeMap<>(lines).entrySet()) {
                 String sku = line.getKey();
                 int wanted = line.getValue();
-                // a retry of the same order waits here for the first attempt, then inserts nothing
-                int inserted = jdbc.update("""
-                        INSERT INTO stock_holds (order_ref, sku, quantity, expires_at) VALUES (?, ?, ?, ?)
-                        ON CONFLICT (order_ref, sku) DO NOTHING""", orderRef, sku, wanted, expiresAt);
-                if (inserted == 0) {
-                    status.setRollbackOnly();
-                    return existing(orderRef);
-                }
                 // check and change in one statement: no other checkout can come between them
                 int updated = jdbc.update("""
                         UPDATE stock SET reserved = reserved + ?
                         WHERE sku = ? AND on_hand - reserved >= ?""", wanted, sku, wanted);
                 if (updated == 0) {
+                    // undoes the lines already held and the order row, so a retry starts afresh
                     status.setRollbackOnly();
                     return new Reservation.OutOfStock(sku, wanted, available(sku));
                 }
+                jdbc.update("INSERT INTO stock_hold_lines (order_ref, sku, quantity) VALUES (?, ?, ?)",
+                        orderRef, sku, wanted);
             }
             return new Reservation.Held(orderRef, expiresAt.toInstant());
         });
     }
+
+    /** What an earlier attempt for this order left. Only a hold still waiting, for these same lines, is "held". */
+    private Reservation earlier(String orderRef, Map<String, Integer> lines) {
+        Reservation.Held hold = jdbc.queryForObject("SELECT expires_at FROM stock_holds WHERE order_ref = ?",
+                (row, n) -> new Reservation.Held(orderRef, row.getObject(1, OffsetDateTime.class).toInstant()),
+                orderRef);
+        Status status = Status.valueOf(jdbc.queryForObject(
+                "SELECT status FROM stock_holds WHERE order_ref = ?", String.class, orderRef));
+        if (status != Status.HELD) {
+            return new Reservation.Finished(orderRef, status);
+        }
+        SortedMap<String, Integer> held = linesOf(orderRef);
+        return held.equals(new TreeMap<>(lines)) ? hold : new Reservation.OtherLines(orderRef, held);
+    }
     // endregion reserve
 
-    private Reservation existing(String orderRef) {
-        OffsetDateTime expiresAt = jdbc.queryForObject(
-                "SELECT min(expires_at) FROM stock_holds WHERE order_ref = ?", OffsetDateTime.class, orderRef);
-        return new Reservation.Held(orderRef, expiresAt.toInstant());
-    }
-
     // region finish
-    /** Payment went through: the held stock leaves the shelf. False if the hold was already released. */
-    public boolean confirm(String orderRef) {
-        return finish(orderRef, true);
+    /**
+     * Payment went through: the held stock leaves the shelf. Returns the order's status afterwards, so a repeated
+     * payment event sees SOLD again, and a payment that came too late sees RELEASED.
+     */
+    public Status confirm(String orderRef) {
+        return finish(orderRef, Status.SOLD);
     }
 
     /** The shopper gave up the checkout: the stock goes back on sale now, not when the hold runs out. */
-    public boolean release(String orderRef) {
-        return finish(orderRef, false);
+    public Status release(String orderRef) {
+        return finish(orderRef, Status.RELEASED);
     }
 
-    private boolean finish(String orderRef, boolean sold) {
-        return Boolean.TRUE.equals(tx.execute(status -> {
-            // only a hold still HELD moves on, so a confirm and a release cannot both happen to it
-            List<Map<String, Object>> lines = jdbc.queryForList("""
-                    UPDATE stock_holds SET status = ?
-                    WHERE order_ref = ? AND status = 'HELD'
-                    RETURNING sku, quantity""", sold ? "SOLD" : "RELEASED", orderRef);
-            settle(lines, sold);
-            return !lines.isEmpty();
-        }));
+    private Status finish(String orderRef, Status outcome) {
+        return tx.execute(status -> {
+            // only a hold still HELD moves on, so a confirm and a release can never both happen to one order
+            int changed = jdbc.update("UPDATE stock_holds SET status = ? WHERE order_ref = ? AND status = 'HELD'",
+                    outcome.name(), orderRef);
+            if (changed == 1) {
+                settle(linesOf(orderRef), outcome == Status.SOLD);
+                return outcome;
+            }
+            List<String> current = jdbc.queryForList("SELECT status FROM stock_holds WHERE order_ref = ?",
+                    String.class, orderRef);
+            if (current.isEmpty()) {
+                throw new IllegalArgumentException("no hold for order " + orderRef);
+            }
+            return Status.valueOf(current.getFirst());
+        });
     }
 
-    /** Releases holds that have run out, a batch at a time. Returns how many it released. */
+    /** Releases orders whose hold has run out, a batch of orders at a time. Returns how many it released. */
     public int expire(Instant now, int batch) {
         return tx.execute(status -> {
-            // SKIP LOCKED passes over a hold that a confirm is changing right now; the next run looks again
-            List<Map<String, Object>> lines = jdbc.queryForList("""
-                    UPDATE stock_holds SET status = 'RELEASED'
-                    WHERE (order_ref, sku) IN (
-                        SELECT order_ref, sku FROM stock_holds
+            // SKIP LOCKED passes over an order that a confirm is changing right now; the next run looks again.
+            // MATERIALIZED makes PostgreSQL pick the batch once, so the LIMIT counts each order once.
+            List<Map<String, Object>> rows = jdbc.queryForList("""
+                    WITH due AS MATERIALIZED (
+                        SELECT order_ref FROM stock_holds
                         WHERE status = 'HELD' AND expires_at <= ?
                         ORDER BY expires_at
                         LIMIT ?
-                        FOR UPDATE SKIP LOCKED)
-                    RETURNING sku, quantity""", utc(now), batch);
-            settle(lines, false);
-            return lines.size();
+                        FOR UPDATE SKIP LOCKED
+                    ), released AS (
+                        UPDATE stock_holds h SET status = 'RELEASED'
+                        FROM due WHERE h.order_ref = due.order_ref
+                        RETURNING h.order_ref
+                    )
+                    SELECT r.order_ref, l.sku, l.quantity
+                    FROM released r JOIN stock_hold_lines l ON l.order_ref = r.order_ref""", utc(now), batch);
+            SortedMap<String, Integer> perSku = new TreeMap<>();
+            Set<String> orders = new HashSet<>();
+            for (Map<String, Object> row : rows) {
+                orders.add((String) row.get("order_ref"));
+                perSku.merge((String) row.get("sku"), (Integer) row.get("quantity"), Integer::sum);
+            }
+            settle(perSku, false);
+            return orders.size();
         });
     }
     // endregion finish
 
     /** Sold stock leaves the shelf; released stock goes back on sale. SKUs in order, like everything else. */
-    private void settle(List<Map<String, Object>> lines, boolean sold) {
-        SortedMap<String, Integer> perSku = new TreeMap<>();
-        lines.forEach(line -> perSku.merge((String) line.get("sku"), (Integer) line.get("quantity"), Integer::sum));
+    private void settle(SortedMap<String, Integer> perSku, boolean sold) {
         perSku.forEach((sku, quantity) -> {
             if (sold) {
                 jdbc.update("UPDATE stock SET on_hand = on_hand - ?, reserved = reserved - ? WHERE sku = ?",
@@ -148,6 +196,14 @@ public final class StockHolds {
                 jdbc.update("UPDATE stock SET reserved = reserved - ? WHERE sku = ?", quantity, sku);
             }
         });
+    }
+
+    private SortedMap<String, Integer> linesOf(String orderRef) {
+        SortedMap<String, Integer> lines = new TreeMap<>();
+        jdbc.query("SELECT sku, quantity FROM stock_hold_lines WHERE order_ref = ?", row -> {
+            lines.put(row.getString("sku"), row.getInt("quantity"));
+        }, orderRef);
+        return lines;
     }
 
     public int available(String sku) {
