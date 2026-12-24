@@ -9,13 +9,15 @@ import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
 import org.springframework.ai.chat.metadata.FinishReasonCategory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.model.tool.ToolCallLimitExceededException;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.tool.ToolCallback;
 
 /**
  * Answers questions about products, and reads customer reviews to do it. Because it reads text that anyone can
- * write, it gets no tool that changes anything and no customer's data: a review that fools the model finds nothing
- * to use. Carts and orders stay with the shopping assistant from the tool calling lesson, which never reads reviews.
+ * write, it gets no tool that changes anything and no customer's data. A review that fools the model can still make
+ * it say something false, but not act on it. Carts and orders stay with the shopping assistant from the tool calling
+ * lesson, which never reads reviews.
  */
 public final class ProductQuestions {
 
@@ -63,12 +65,20 @@ public final class ProductQuestions {
         try {
             ChatResponse response = chat.prompt()
                     .system(RULES)
-                    .user(Redactor.mask(question))   // the question needs no card or phone number to be answered
+                    // The question needs no card or phone number to be answered.
+                    .user(Redactor.mask(question))
                     .tools((Object[]) tools)
                     .call()
                     .chatResponse();
-            if (response == null || response.getResult() == null || response.getResult().getMetadata()
-                    .getFinishReasonCategory() != FinishReasonCategory.COMPLETED) {
+            if (response == null || response.getResult() == null) {
+                return new Reply.Stopped("the model did not finish");
+            }
+            var finish = response.getResult().getMetadata();
+            if (ToolCallLimitExceededException.FINISH_REASON.equals(finish.getFinishReason())) {
+                // ToolCallingAdvisor ends the loop this way when a tool call limit is reached.
+                return new Reply.Stopped("too many tool calls in one turn");
+            }
+            if (finish.getFinishReasonCategory() != FinishReasonCategory.COMPLETED) {
                 return new Reply.Stopped("the model did not finish");
             }
             return new Reply.Text(response.getResult().getOutput().getText());

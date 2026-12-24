@@ -61,7 +61,8 @@ class OfferedToolsOnlyTest {
         assertThatThrownBy(() -> manager.executeToolCalls(prompt, replyCalling(ADD, REVIEWS)))
                 .isInstanceOf(OfferedToolsOnly.NotOffered.class)
                 .hasMessage("The model asked for readReviews, which this request does not offer");
-        assertThat(shop.cart("c-1").lines()).isEmpty();   // addToCart came first, and still did not run
+        // addToCart came first, and still did not run.
+        assertThat(shop.cart("c-1").lines()).isEmpty();
     }
     // endregion allowlist-test
 

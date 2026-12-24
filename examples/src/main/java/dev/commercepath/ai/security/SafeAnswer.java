@@ -22,15 +22,18 @@ public final class SafeAnswer {
     }
 
     // region render
-    public String toHtml(String answer) {
+    public String toHtml(String modelAnswer) {
+        String answer = InvisibleText.stripForDisplay(modelAnswer);
         StringBuilder html = new StringBuilder();
         Matcher url = URL.matcher(answer);
         int done = 0;
         while (url.find()) {
-            String link = url.group().replaceFirst("[.,;:!?]+$", "");   // a full stop after a link is not part of it
+            // A full stop after a link is not part of it.
+            String link = url.group().replaceFirst("[.,;:!?]+$", "");
             html.append(escape(answer.substring(done, url.start())));
             html.append(isShopLink(link)
-                    ? "<a href=\"" + escape(link) + "\">" + escape(link) + "</a>"   // the text is the real address
+                    // The link text is the address itself, so the customer sees where it goes.
+                    ? "<a href=\"" + escape(link) + "\">" + escape(link) + "</a>"
                     : escape(link));
             done = url.start() + link.length();
         }
@@ -42,12 +45,15 @@ public final class SafeAnswer {
         try {
             URI uri = new URI(link);
             return "https".equalsIgnoreCase(uri.getScheme())
-                    && uri.getRawUserInfo() == null                       // https://shop.example.com@evil.example/
+                    // Refuses https://shop.example.com@evil.example/, whose host is evil.example.
+                    && uri.getRawUserInfo() == null
                     && uri.getPort() == -1
                     && uri.getHost() != null
-                    && uri.getHost().toLowerCase(Locale.ROOT).equals(shopHost);  // not shop.example.com.evil.example
+                    // Refuses shop.example.com.evil.example.
+                    && uri.getHost().toLowerCase(Locale.ROOT).equals(shopHost);
         } catch (URISyntaxException e) {
-            return false;                                                 // a backslash, a space, and so on
+            // Not a valid address: a backslash, a space, and so on.
+            return false;
         }
     }
     // endregion render

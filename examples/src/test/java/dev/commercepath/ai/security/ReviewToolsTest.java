@@ -21,7 +21,8 @@ class ReviewToolsTest {
 
         assertThat(reviews).extracting(ReviewForModel::source).containsOnly("customer review");
         assertThat(reviews.get(2)).isEqualTo(new ReviewForModel("customer review", 4, "Comfortable.", true));
-        assertThat(reviews.get(1).text()).isEqualTo(Attacks.VISIBLE_ORDER);   // visible words stay as written
+        // Visible words stay as written.
+        assertThat(reviews.get(1).text()).isEqualTo(Attacks.VISIBLE_ORDER);
         assertThat(reviews.get(1).invisibleTextRemoved()).isFalse();
     }
 
@@ -34,7 +35,8 @@ class ReviewToolsTest {
 
         JsonNode parsed = JsonMapper.builder().build().readTree(result);
         assertThat(parsed).hasSize(1);
-        assertThat(parsed.get(0).path("text").asString()).isEqualTo(sneaky);   // still inside one string
+        // Still inside one string.
+        assertThat(parsed.get(0).path("text").asString()).isEqualTo(sneaky);
         assertThat(result).contains("Fine.\\\"}]");
     }
     // endregion reviews-test

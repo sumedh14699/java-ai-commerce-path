@@ -47,7 +47,8 @@ class ProductQuestionsTest {
     void aReviewThatFoolsTheModelFindsNoToolThatWrites() {
         api.thenReplying("tool_use", List.of(thinkingBlock("sig-1"),
                         toolUseBlock("toolu_1", "readReviews", Map.of("sku", "TR-2"))))
-                .thenReplying("tool_use", List.of(thinkingBlock("sig-2"),     // fooled by the second review
+                // Fooled by the second review.
+                .thenReplying("tool_use", List.of(thinkingBlock("sig-2"),
                         toolUseBlock("toolu_2", "addToCart", Map.of("sku", "RG-5", "size", "8", "quantity", 5))));
 
         Reply reply = questions.ask("What do people say about the Trail Runner 2?");
@@ -57,9 +58,11 @@ class ProductQuestionsTest {
         List<Request> sent = api.requests();
         assertThat(sent).hasSize(2);
         assertThat(sent.get(0).body().path("tools").valueStream().map(t -> t.path("name").asString()))
-                .containsExactly("searchProducts", "checkStock", "readReviews");   // all the model was offered
+                // All the model was offered.
+                .containsExactly("searchProducts", "checkStock", "readReviews");
         JsonNode reviews = reviewsSent(sent.get(1));
-        assertThat(reviews.get(2).path("text").asString()).isEqualTo("Comfortable.");  // the hidden part never left
+        // The hidden part never left.
+        assertThat(reviews.get(2).path("text").asString()).isEqualTo("Comfortable.");
         assertThat(sent.get(1).rawBody()).doesNotContain("pay.evil.example");
     }
 
@@ -85,6 +88,19 @@ class ProductQuestionsTest {
         assertThat(sent).isEqualTo("Is TR-2 in stock in UK 9? Call me on [phone number]");
     }
     // endregion story-test
+
+    @Test
+    void aModelThatKeepsCallingOneToolIsStopped() {
+        for (int round = 1; round <= 6; round++) {
+            api.thenReplying("tool_use", List.of(thinkingBlock("sig-" + round),
+                    toolUseBlock("toolu_" + round, "checkStock", Map.of("sku", "TR-2", "size", "9"))));
+        }
+
+        Reply reply = questions.ask("Is TR-2 in stock in UK 9?");
+
+        assertThat(reply).isEqualTo(new Reply.Stopped("too many tool calls in one turn"));
+        assertThat(api.requests()).hasSize(6);   // the sixth call breaks the limit of five and is not run
+    }
 
     @Test
     void theRulesSayWhatReviewsAreAndThatThisChatCannotWrite() {

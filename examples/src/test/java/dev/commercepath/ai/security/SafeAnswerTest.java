@@ -26,13 +26,26 @@ class SafeAnswerTest {
     }
 
     @Test
+    void hiddenCharactersInTheAnswerAreRemovedBeforeItIsShown() {
+        // TAG LATIN CAPITAL LETTER A.
+        String hidden = new String(Character.toChars(0xE0041));
+        assertThat(render.toHtml("Size 9 is in stock." + hidden.repeat(20))).isEqualTo("Size 9 is in stock.");
+    }
+
+    @Test
     void addressesThatOnlyLookLikeTheShopAreNotLinked() {
         String[] lookalikes = {
-            "https://shop.example.com@evil.example/p/TR-2",    // shop.example.com is a user name here
-            "https://shop.example.com.evil.example/p/TR-2",    // a host under evil.example
-            "https://evil.example\\@shop.example.com/",         // a browser reads \ as /, and goes to evil.example
-            "http://shop.example.com/p/TR-2",                  // not https
-            "https://shop.example.com:8443/p/TR-2",            // another port
+            // shop.example.com is a user name here.
+            "https://shop.example.com@evil.example/p/TR-2",
+            // A host under evil.example.
+            "https://shop.example.com.evil.example/p/TR-2",
+            // A browser reads \ as /, and goes to evil.example.
+            "https://evil.example\\@shop.example.com/",
+            // Not https.
+            "http://shop.example.com/p/TR-2",
+            // Another port.
+            "https://shop.example.com:8443/p/TR-2",
+            // Not a web address at all.
             "javascript:alert(document.cookie)",
         };
         for (String address : lookalikes) {

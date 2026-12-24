@@ -9,7 +9,7 @@
         "Ask the model to say whether each review looks suspicious"
       ],
       "answer": 1,
-      "explanation": "The other three are worth having as extra layers, but each relies on catching the attack in text. Removing the write tools and the customer data means a fooled model finds nothing to use. OWASP calls the defence architectural rather than interceptive."
+      "explanation": "The other three are worth having as extra layers, but each relies on catching the attack in text. Removing the write tools and the customer data means a fooled model has nothing to change and no customer data to leak. It can still write a misleading answer, which is why prices and stock on the page should come from the shop's own data."
     },
     {
       "question": "The model's reply asks for checkStock, then addToCart, and the request offered only checkStock and searchProducts. What does Spring AI 2.1.1's default tool calling manager do?",

@@ -15,6 +15,13 @@ class RedactorTest {
     }
 
     @Test
+    void aCardNumberIsMaskedWhenOtherDigitsTouchIt() {
+        assertThat(Redactor.mask("4111 1111 1111 1111 12/27")).isEqualTo("[card number] 12/27");
+        assertThat(Redactor.mask("4111 1111 1111 1111 123")).isEqualTo("[card number] 123");
+        assertThat(Redactor.mask("size 9 4111 1111 1111 1111")).isEqualTo("size 9 [card number]");
+    }
+
+    @Test
     void theShopsOwnWordsAndNumbersSurvive() {
         String question = "Is the Trail Runner 2 (TR-2) in size 9 under ₹4,000? Order O-1001, by 2026-12-25.";
         assertThat(Redactor.mask(question)).isEqualTo(question);
@@ -28,7 +35,8 @@ class RedactorTest {
     @Test
     void aNumberWrittenInWordsGetsThrough() {
         String words = "my number is nine eight seven six five, four three two one zero";
-        assertThat(Redactor.mask(words)).isEqualTo(words);   // patterns are a first layer, never the only one
+        // Patterns are a first layer, never the only one.
+        assertThat(Redactor.mask(words)).isEqualTo(words);
     }
     // endregion mask-test
 

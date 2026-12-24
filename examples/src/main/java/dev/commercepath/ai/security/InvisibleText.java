@@ -12,20 +12,36 @@ public final class InvisibleText {
     // region invisible
     /** The characters OWASP's 2026 prompt injection entry says to strip, and one block it does not list. */
     static boolean invisible(int codePoint) {
-        return (codePoint >= 0xE0000 && codePoint <= 0xE007F)     // tags: an invisible copy of any ASCII text
-                || (codePoint >= 0xFE00 && codePoint <= 0xFE0F)   // variation selectors
-                || (codePoint >= 0xE0100 && codePoint <= 0xE01EF) // variation selectors supplement (not in the list)
-                || codePoint == 0x200B || codePoint == 0x200C      // zero width space and non-joiner
-                || codePoint == 0x200D || codePoint == 0x2060;     // zero width joiner and word joiner
+        // Tag characters: an invisible copy of any ASCII text.
+        return (codePoint >= 0xE0000 && codePoint <= 0xE007F)
+                // Variation selectors, and their supplement, which the list leaves out.
+                || (codePoint >= 0xFE00 && codePoint <= 0xFE0F)
+                || (codePoint >= 0xE0100 && codePoint <= 0xE01EF)
+                // Zero width space, non-joiner and joiner, and word joiner.
+                || codePoint == 0x200B || codePoint == 0x200C || codePoint == 0x200D || codePoint == 0x2060;
     }
 
-    /**
-     * The text without invisible characters. Use it on the copy of untrusted text that goes to the model, and keep
-     * the stored text as it was: removing joiners changes how some Hindi and Malayalam words are drawn.
-     */
+    /** The text without invisible characters, for the copy of untrusted text that goes to the model. */
     public static String strip(String text) {
         StringBuilder out = new StringBuilder(text.length());
         text.codePoints().filter(cp -> !invisible(cp)).forEach(out::appendCodePoint);
+        return out.toString();
+    }
+
+    /**
+     * The same, for text shown to people, except a joiner right after a letter of an Indian script. Unicode uses
+     * those joiners to shape Hindi, Malayalam and other words, so removing them would change what people read.
+     */
+    public static String stripForDisplay(String text) {
+        StringBuilder out = new StringBuilder(text.length());
+        int previous = -1;
+        for (int cp : text.codePoints().toArray()) {
+            boolean shapesAWord = (cp == 0x200C || cp == 0x200D) && previous >= 0x0900 && previous <= 0x0DFF;
+            if (!invisible(cp) || shapesAWord) {
+                out.appendCodePoint(cp);
+            }
+            previous = cp;
+        }
         return out.toString();
     }
 

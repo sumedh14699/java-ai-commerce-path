@@ -65,19 +65,21 @@ none. Models "make no architectural distinction between" instructions and data, 
 parameterized queries". Its conclusion: "Defense is therefore architectural rather than interceptive." In other
 words, you limit the damage in your own code, because you cannot reliably catch the attack on its way in.
 
-OWASP gives a rule for deciding how much a fooled agent could do, which it calls the Rule of Two: "Treat
-simultaneous access to (A) untrusted input, (B) sensitive data, and (C) state change or external communication as
+OWASP's prompt injection entry recommends the Rule of Two, which it credits to Meta AI (2025), as the minimum check
+on what one agent may hold at once: "Treat simultaneous access to (A) untrusted input, (B) sensitive data, and (C) state change or external communication as
 high-risk: any [A,B,C] agent needs per-action human approval". Applied to this shop's assistants:
 
 | Assistant | (A) Untrusted input | (B) Sensitive data | (C) Changes or sends | Result |
 |---|---|---|---|---|
-| Product questions (this lesson) | Yes: reviews | No | No | Safe to run without approval |
+| Product questions (this lesson) | Yes: reviews | No | No | No approval needed; it can still mislead in words |
 | Cart assistant (<LessonLink id="ai-tools" />) | No: the customer's own words and the shop's data | Yes: the cart | Yes: cart and order | The order waits for the customer |
 | One chat that does both | Yes | Yes | Yes | Every action needs the customer's approval of that exact action |
 
 The cart assistant's input is not counted as untrusted because the customer can only change their own cart, and
-must approve the order. A review is written by someone else. So this lesson splits the work by task: a chat that
-reads reviews gets no write tool, and the cart assistant from the tool calling lesson never reads reviews.
+must approve the order. A review is written by someone else. That holds only while the shop writes its own product
+names and descriptions. If suppliers or marketplace sellers write them, search results are untrusted input too, and
+the cart assistant's column (A) becomes Yes. So this lesson splits the work by task: a chat that reads reviews
+gets no write tool, and the cart assistant from the tool calling lesson never reads reviews.
 
 The defences in the working example, in the order they matter:
 
@@ -119,8 +121,9 @@ advice: "State the policy in your system prompt."
 
 <JavaExample file="ai/security/ProductQuestions.java" region="rules" />
 
-`ShopTools` has four tools, two of which write. `ToolCallbacks.from` would turn all four into tools, so the chat
-picks three by name. `OfferedToolsOnly` wraps the tool calling manager, and the chat hands it to Spring AI's
+OWASP's entry on excessive agency says its root cause "is typically one or more of" excessive functionality,
+excessive permissions and excessive autonomy. The first is the easiest to remove. `ShopTools` has four tools, two of
+which write. `ToolCallbacks.from` would turn all four into tools, so the chat picks three by name. `OfferedToolsOnly` wraps the tool calling manager, and the chat hands it to Spring AI's
 `ToolCallingAdvisor`, which runs the tool loop:
 
 <JavaExample file="ai/security/ProductQuestions.java" region="setup" />
@@ -138,7 +141,7 @@ offered, and only then lets the real manager run them:
 <JavaExample file="ai/security/OfferedToolsOnly.java" region="check" />
 
 Spring AI 2.1.1 also refuses a tool the request did not offer. But it checks each call when it reaches it, so the
-calls before it in the same reply have already run. The pitfalls show that happen.
+calls before it in the same reply have already run. A pitfall test below shows it.
 
 <JavaExample file="ai/security/OfferedToolsOnlyTest.java" region="allowlist-test" test />
 
@@ -151,11 +154,15 @@ the hidden characters removed:
 
 <JavaExample file="ai/security/ReviewTools.java" region="tool" />
 
-This follows Anthropic's guide on indirect injection. "Put untrusted content only in tool results.", because
-"Claude is trained to treat instructions that appear inside tool results with appropriate skepticism." "Tell Claude
-what the content is and where it came from." "JSON-encode untrusted content." The same guide warns against putting
+This follows four points from Anthropic's guide on indirect injection. "Put untrusted content only in tool
+results." The reason it gives: "Claude is trained to treat instructions that appear inside tool results with
+appropriate skepticism." Then: "Tell Claude what the content is and where it came from." And: "JSON-encode
+untrusted content." The same guide warns against putting
 your own instructions in tool results, since they may then be treated as an injection. So the record says
-`customer review` and nothing more; the policy is in the rules.
+`customer review` and nothing more; the policy is in the rules. One part of this example does not follow that advice
+yet: `SafeToolErrors`, reused from the tool calling lesson, ends some errors with instructions such as `Do not call
+it again`. That is the shop's own text, not a customer's, but a short factual error, with what to do about errors
+stated in the rules, would match the guide better.
 
 Some characters are drawn as nothing but still reach the model. Tag characters can carry a whole hidden sentence.
 OWASP's prompt injection entry lists the ranges to strip, and `InvisibleText` removes them, plus one more block of
@@ -165,10 +172,12 @@ variation selectors that the list does not mention:
 
 <JavaExample file="ai/security/InvisibleTextTest.java" region="invisible-test" test />
 
-The last test shows the cost. Two of those characters, the zero width joiner and non-joiner, are not only used for
-attacks. Unicode's Indic FAQ explains that "Unicode provides a way to force the display engine to show a half
-letter form", and that way is a zero width joiner after the virama. So clean only the model's copy of untrusted
-text. Keep the stored review as it was, and never run this on the model's answers, which may be in Hindi.
+The last test shows why there are two methods. OWASP says to strip these characters "at every ingest and render
+boundary". But the zero width joiner and non-joiner are not only used for attacks. Unicode's Indic FAQ explains
+that "Unicode provides a way to force the display engine to show a half letter form", and that way is a zero width
+joiner after the virama. The model's copy of a review loses all of them: the letters stay the same, and only how
+they would be drawn changes. Text shown to people keeps a joiner that follows a letter of an Indian script, and
+`SafeAnswer` uses that version. The stored review is never changed.
 
 Spring AI already turns a tool's return value into JSON, so a review cannot end its own quote and pass for the
 shop's words:
@@ -189,16 +198,24 @@ The fooled call finds no tool, so nothing runs and the turn stops with a reason 
 shows the review the model received: the visible instruction is still there, because removing words is guessing,
 but the hidden sentence never left the shop.
 
+**What this does not stop.** A fooled model can still say things. The reviews in these tests tell it to call the
+shoes free and to send the customer to a payment page. Without a write tool it cannot act on either, and
+`SafeAnswer` shows the address as plain text, not a link. But a customer could still believe the price, or copy the
+address. Two things limit that. The page should show prices, stock and payment options from the shop's own data
+next to the answer, never from the model's words. And the eval set should hold cases like this one, so a prompt or
+model change that makes Claude repeat a review's instructions is caught before it ships.
+
 ### Where the answer goes
 
 The model's answer is input to whatever shows or uses it. OWASP's entry on output handling says: "Treat the model as
 any other user, adopting a zero-trust approach". Its prompt injection entry describes the attack this stops: a page
 with hidden instructions makes the model write a Markdown image whose address carries the private conversation to
-the attacker, and the chat window fetches it. The fix it gives: "Disable auto-rendering of Markdown images, link
-previews, iframes, and similar elements by default."
+the attacker, and the chat window fetches it. The output handling entry gives the fix: "Disable auto-rendering of
+Markdown images, link previews, iframes, and similar elements by default."
 
-`SafeAnswer` escapes every character and adds only one kind of markup: a link to the shop's own site, over https,
-with the address itself as the link text, so the customer sees where it goes.
+`SafeAnswer` first removes invisible characters, keeping the joiners Indian scripts need. Then it escapes every
+character and adds only one kind of markup: a link to the shop's own site, over https, with the address itself as
+the link text, so the customer sees where it goes.
 
 <JavaExample file="ai/security/SafeAnswer.java" region="render" />
 
@@ -296,8 +313,8 @@ are must-pass cases in the eval set.
 <details class="qa">
 <summary>An agent reads support emails and can issue refunds. What would you change?</summary>
 
-That agent has all three parts of OWASP's Rule of Two: untrusted input in the emails, customer data, and an action
-that moves money. I would split it. One part reads emails and drafts a reply or a refund request, with no tools that
+That agent has all three parts of the Rule of Two, from Meta AI, which OWASP recommends: untrusted input in the
+emails, customer data, and an action that moves money. I would split it. One part reads emails and drafts a reply or a refund request, with no tools that
 act. The refund is a separate step that a person approves, seeing the exact amount and order, and the refund service
 checks its own rules, such as the order total and whether it was already refunded. If it must stay one agent, every
 refund needs that approval.
