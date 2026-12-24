@@ -297,7 +297,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['commerce-catalogue'],
   },
   {
-    id: 'commerce-cart-inventory', track: 'main', phase: 5, week: 16, hours: 4, status: PLANNED,
+    id: 'commerce-cart-inventory', track: 'main', phase: 5, week: 16, hours: 4, status: P,
     title: 'Cart and inventory',
     summary: 'Reservations, overselling and concurrency.',
     prerequisites: ['commerce-pricing', 'data-transactions'],

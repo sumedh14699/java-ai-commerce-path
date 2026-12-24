@@ -1,0 +1,358 @@
+---
+title: Cart and inventory
+description: How a shop sells its last pairs without overselling. A cart that holds only SKUs and quantities, stock held for a whole checkout for a few minutes, holds that are paid, given up or swept away, retries that change nothing, and a payment that arrives after its hold ended, each shown with tests against PostgreSQL 17.
+lastVerified: 2026-12-25
+sources:
+  - title: "PostgreSQL 17: SELECT (the locking clause and SKIP LOCKED)"
+    url: https://www.postgresql.org/docs/17/sql-select.html
+    checked: 2026-12-25
+  - title: "PostgreSQL 17: INSERT (ON CONFLICT)"
+    url: https://www.postgresql.org/docs/17/sql-insert.html
+    checked: 2026-12-25
+  - title: "PostgreSQL 17: Transaction Isolation"
+    url: https://www.postgresql.org/docs/17/transaction-iso.html
+    checked: 2026-12-25
+  - title: "PostgreSQL 17: WITH Queries"
+    url: https://www.postgresql.org/docs/17/queries-with.html
+    checked: 2026-12-25
+  - title: "PostgreSQL 17: Constraints"
+    url: https://www.postgresql.org/docs/17/ddl-constraints.html
+    checked: 2026-12-25
+  - title: "PostgreSQL 17: Explicit Locking (deadlocks)"
+    url: https://www.postgresql.org/docs/17/explicit-locking.html
+    checked: 2026-12-25
+  - title: "PostgreSQL 17: Partial Indexes"
+    url: https://www.postgresql.org/docs/17/indexes-partial.html
+    checked: 2026-12-25
+  - title: "Spring Framework: Programmatic Transaction Management"
+    url: https://docs.spring.io/spring-framework/reference/data-access/transaction/programmatic.html
+    checked: 2026-12-25
+  - title: "OWASP: OAT-021 Denial of Inventory"
+    url: https://owasp.org/www-project-automated-threats-to-web-applications/assets/oats/EN/OAT-021_Denial_of_Inventory
+    checked: 2026-12-25
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+Overselling is the bug customers remember: an order confirmed and paid for, then cancelled because the last pair
+was sold twice. The opposite bug is quieter. Stock sits in carts nobody will check out, and the shop says "sold out"
+while pairs are still on the shelf. Interviews ask when you hold stock, how you stop two buyers taking the last
+item, and what happens when a payment arrives late.
+
+## Core idea
+
+### The cart is a list, not a promise
+
+A cart holds a SKU (the sellable unit, from <LessonLink id="commerce-catalogue" />) and a quantity. Nothing else.
+
+- **Not the price.** Checkout works out the price again from the price list in
+  <LessonLink id="commerce-pricing" />, because a sale may have ended since the shopper added the item.
+- **Not the stock.** "In stock" on a product page comes from the copy the catalogue keeps for search filters. That
+  copy should be fed from the *available* count below, and it can be minutes old. It is a hint. Only the
+  checkout's hold decides whether the shopper gets the pair.
+
+### When to hold stock
+
+A *hold* sets stock aside for one shopper, so nobody else can buy it, for a limited time.
+
+| Hold at | What you gain | What it costs |
+|---|---|---|
+| Add to cart | The shopper never meets "sold out" at checkout | Many carts are abandoned, and their stock sits unsold |
+| Checkout, for a few minutes | Only shoppers about to pay hold stock, and not for long | An item can sell out between cart and checkout |
+| Payment, with no hold | Nothing to release | Two shoppers can pay for the last pair, and one needs a refund |
+
+This lesson holds stock at checkout, for ten minutes in the tests. The length is a business choice.
+
+OWASP's catalogue of automated threats names the add-to-cart problem *Denial of Inventory*: "Selection and holding
+of items from a limited inventory or stock, but which are never actually bought, or paid for, or confirmed, such
+that other users are unable to buy/pay/confirm the items themselves." Holding only at checkout makes this harder,
+but it does not stop it, because a bot can start checkouts too. In my view, short holds and a limit on open holds
+per customer are the next steps.
+
+### Available is on hand less held
+
+Each SKU has one stock row with two counts:
+
+- `on_hand`: pairs on the shelf.
+- `reserved`: pairs held by checkouts that are not paid for yet.
+
+*Available* is `on_hand - reserved`. A hold adds to `reserved`. A payment takes the pair off both counts. Giving
+up takes it off `reserved` only.
+
+Why keep `reserved` as a count on the stock row, instead of adding up the open holds each time? Because the check for
+enough available stock and the change must be one statement on one shared row:
+
+```sql
+UPDATE stock SET reserved = reserved + 2
+WHERE sku = 'TR2-BLK-9' AND on_hand - reserved >= 2
+```
+
+When two checkouts run this at once, the second waits for the first. PostgreSQL then re-checks its `WHERE`: the
+condition "is re-evaluated to see if the updated version of the row still matches the search condition". If
+instead each checkout added up the others' holds and inserted its own, the two would write different rows, neither
+would wait, and both could take the last pair. That is *write skew*, shown in
+<LessonLink id="data-transactions" hash="write-skew-no-shared-row-to-lock">the transactions lesson</LessonLink>,
+along with the lost update that the conditional update prevents.
+
+### A hold belongs to the whole order
+
+A checkout for shoes and socks is one decision: the shopper pays for both or for neither. So each order has one
+hold with one status, `HELD`, then `SOLD` or `RELEASED`. Its lines carry only a SKU and a quantity.
+
+Three things end a hold:
+
+- **Confirm.** The payment succeeded. The stock leaves `on_hand` and `reserved`.
+- **Release.** The shopper gave up. The stock goes back on sale at once.
+- **The sweeper.** A scheduled job releases holds whose time has run out.
+
+Each one is a conditional update of the order's status, `WHERE status = 'HELD'`. Whichever comes first wins, and
+the others see what it decided.
+
+### What this lesson leaves out
+
+The shop has one stock location, and stock leaves `on_hand` when payment succeeds. Real shops often have several
+warehouses, and keep a paid order's stock set aside until the parcel ships. <LessonLink id="commerce-orders" />
+continues from the payment.
+
+## Working example
+
+### The tables
+
+<JavaExample file="commerce/cart/StockHolds.java" region="schema" />
+
+Three `CHECK` constraints keep the counts honest: neither can go below zero, and `held_within_shelf` stops more
+being held than is on the shelf. The sweeper only ever looks for holds still `HELD`, while `SOLD` and `RELEASED`
+rows pile up, so its index is a *partial index*: "an index built over a subset of a table".
+
+### The answers
+
+<JavaExample file="commerce/cart/StockHolds.java" region="answers" />
+
+`reserve` returns one of four answers instead of `true` or `false`, so the caller has to decide what each one
+means for the shopper. A sealed interface lets a `switch` check that every case is handled, as in
+<LessonLink id="java-modern-syntax" />.
+
+### Reserving
+
+<JavaExample file="commerce/cart/StockHolds.java" region="reserve" />
+
+Three steps, in one transaction:
+
+1. **Insert the order row.** `ON CONFLICT DO NOTHING` "simply avoids inserting a row as its alternative action". A
+   retry with the same order reference inserts nothing, and `earlier` reports what the first attempt left.
+2. **Hold each line, in SKU order.** The conditional update checks and changes in one statement. Sorting the SKUs
+   means two checkouts that want the same two SKUs always lock them in the same order. The PostgreSQL
+   documentation's advice on deadlocks is exactly this: "acquire locks on multiple objects in a consistent order".
+3. **Undo everything if one line falls short.** In Spring's words, "code within the callback can roll the
+   transaction back by calling the setRollbackOnly() method". The order row and the lines already held disappear,
+   so `OutOfStock` is the whole truth and a retry starts clean.
+
+<JavaExample file="commerce/cart/StockHoldsTest.java" region="all-or-nothing" test />
+
+### Ten shoppers, three pairs
+
+<JavaExample file="commerce/cart/StockHoldsTest.java" region="last-pairs" test />
+
+Ten threads, each in its own transaction, ask for one pair at the same moment. Exactly three get `Held`. Nothing in
+Java coordinates them; the stock row does.
+
+### Retries that change nothing
+
+Networks time out, and a checkout page that gets no answer tries again. The retry must not hold a second pair. The
+order reference is the retry key: create it once, when checkout starts, and send the same one with every retry.
+
+<JavaExample file="commerce/cart/StockHoldsTest.java" region="retry" test />
+
+- The same lines while the hold is live: the same hold, with its first expiry. Retrying does not buy more time.
+- After the hold ended: `Finished`. A new attempt needs a new order reference.
+- Other lines under the same reference: `OtherLines`. This is a bug in the caller. A changed cart should start a
+  new checkout.
+
+### Paying, giving up and running out
+
+<JavaExample file="commerce/cart/StockHolds.java" region="finish" />
+
+`confirm` and `release` share `finish`. The conditional update of the status decides, and only the winner changes
+the stock. A payment event can arrive twice, for example when a consumer retries
+(see <LessonLink id="kafka-patterns" hash="the-idempotent-consumer">idempotent consumers</LessonLink>). The second
+`confirm` sees `SOLD` and changes nothing.
+
+The sweeper picks due holds in batches with `FOR UPDATE SKIP LOCKED`. PostgreSQL's documentation says skipped rows
+give "an inconsistent view of the data, so this is not suitable for general purpose work, but can be used to avoid
+lock contention with multiple consumers accessing a queue-like table". That is the job here. Several servers can
+run the sweeper at once, each takes a different batch, and an order that a `confirm` is changing is left for the
+next run. `MATERIALIZED` asks PostgreSQL to "force separate calculation of the WITH query", which states plainly
+that the batch is chosen once, before the update.
+
+<JavaExample file="commerce/cart/StockHoldsTest.java" region="whole-orders" test />
+
+A batch counts orders, not lines. A batch of one releases one order with both its lines.
+
+### A payment after the hold ended
+
+<JavaExample file="commerce/cart/StockHoldsTest.java" region="late-payment" test />
+
+`confirm` returned `RELEASED`: the money was taken, but the stock went back on sale. There are two ways forward.
+Refund the payment, or hold the stock again under a **new** order reference, because the old one now answers
+`Finished`. If the new hold succeeds, confirm it; if not, refund. Refunds and order states are in
+<LessonLink id="commerce-orders" />.
+
+<JavaExample file="commerce/cart/StockHoldsTest.java" region="past-its-time" test />
+
+`confirm` does not look at the clock. A hold past its time that the sweeper has not reached yet can still be sold,
+because nobody else could have had its stock. That is a policy choice. A shop that wants a hard deadline adds
+`AND expires_at > now()` to the confirm, and accepts more refunds in return.
+
+### Payment and sweeper at the same moment
+
+<JavaExample file="commerce/cart/StockHoldsTest.java" region="race" test />
+
+In each round, a `confirm` and a sweep start together. Exactly one wins, and both lines go the same way. A test
+like this can only show that the rule held in the runs it tried. The reason it always holds is the conditional
+update on the status.
+
+## What goes wrong
+
+### Holding stock in the cart
+
+A hold made at add-to-cart lasts as long as the cart does. Many carts are never checked out, so their stock sits
+unsold while other shoppers are told it is gone. If the hold never runs out, the stock stays gone until someone
+clears carts by hand. Hold at checkout, for minutes.
+
+### A confirm that ignores the status
+
+<JavaExample file="commerce/cart/CartPitfallsTest.java" region="confirm-any-status" test />
+
+A's hold ran out and was released, and B now holds the last pair. A's late confirm does not check the status, so
+it takes a pair off the shelf anyway. The counts now say one pair is free while B still holds it. The shop sells
+that pair to someone else, and when B pays, the `CHECK` on `on_hand` refuses B's confirm. B has paid for a pair
+that is gone.
+
+### A sweeper that ignores the status
+
+<JavaExample file="commerce/cart/CartPitfallsTest.java" region="sweep-any-status" test />
+
+This sweeper "releases" an order that was already sold, which would make `reserved` negative. Without the `CHECK`,
+available stock would be more than the shelf holds, and the shop would oversell. With it, the sweeper fails on
+every run, and every expired hold stays held until someone fixes the code. A constraint is the last line of
+defence, not the design.
+
+### A status on each line
+
+An earlier version of this lesson's code kept the status on each hold line. A sweeper batch could then release an
+order's shoes and leave its socks held, and a payment could confirm half an order. One status per order fixes
+this, and the `whole-orders` test above checks it.
+
+### A till that sells from the shelf count
+
+<JavaExample file="commerce/cart/CartPitfallsTest.java" region="other-channel" test />
+
+The shop's own till, a marketplace feed or an admin screen that changes `on_hand` directly does not see the online
+holds. Here `held_within_shelf` refuses the sale. Without that constraint, the till would sell a held pair, and an
+online shopper would pay for nothing. Every channel that sells must use available stock, through the same
+conditional update or the same `reserve` call.
+
+### Other mistakes
+
+- **A new order reference on every click.** The retry check only works if a retry sends the same reference. Create
+  it when checkout starts and keep it in the page.
+- **Calling the payment provider inside the hold's transaction.** The conditional update locks the stock row until
+  commit, so every other checkout for that SKU waits for a network call. Hold, commit, then take payment.
+- **A sweeper that has stopped.** `available` does not look at `expires_at`, so stock in a hold that has run out
+  stays off sale until the sweeper releases it. Watch for `HELD` rows long past their time.
+- **Calling `reserve` inside your own `@Transactional` method.** By default the `TransactionTemplate` joins the
+  caller's transaction. When a line falls short, `setRollbackOnly` then marks the caller's whole transaction for
+  rollback, and its commit throws `UnexpectedRollbackException`, as in
+  <LessonLink id="data-transactions" hash="catching-the-exception-does-not-save-the-transaction">the transactions lesson</LessonLink>.
+  Call `reserve` on its own, or give its template `PROPAGATION_REQUIRES_NEW`.
+- **SKUs in no fixed order.** Two checkouts that lock the same two SKUs in opposite orders can deadlock, and
+  PostgreSQL aborts one of them, as
+  <LessonLink id="data-transactions" hash="locking-the-same-rows-in-opposite-orders">the transactions lesson</LessonLink>
+  shows.
+- **One hot SKU in a flash sale.** Every checkout for it waits on one row.
+  <LessonLink id="design-cases" hash="flash-sale">The flash sale case</LessonLink> puts a gate in front of the
+  database.
+
+## Interview questions
+
+<details class="qa">
+<summary>When should a shop hold stock for a shopper: at add to cart, at checkout or at payment?</summary>
+
+I hold it at checkout, for a few minutes. A hold at add-to-cart lasts as long as carts do, and many carts are
+abandoned, so stock looks sold out while it sits on the shelf. Bots can also use it to empty a shop: OWASP calls
+this Denial of Inventory. With no hold at all, two shoppers can pay for the last item and one needs a refund. A
+short hold at checkout means only shoppers about to pay hold stock. The cart itself keeps only SKUs and quantities,
+and checkout prices it and checks stock again.
+
+</details>
+
+<details class="qa">
+<summary>The payment succeeded, but the stock hold had already been released. What do you do?</summary>
+
+The confirm step tells me: it updates the hold only while it is still `HELD`, and otherwise returns the status it
+found, here `RELEASED`. I never take the stock anyway, because it may now be held by someone else. I either refund,
+or try to hold the stock again under a new order reference and confirm that hold if it succeeds, refunding if it
+does not. Separately, the shop decides whether a hold past its time but not yet swept may still be confirmed.
+Allowing it means fewer refunds, and nobody else could have had that stock.
+
+</details>
+
+<details class="qa">
+<summary>How do you make the call that holds stock safe to retry?</summary>
+
+The checkout creates an order reference once and sends it with every retry. Holding stock first inserts the order
+row with `ON CONFLICT DO NOTHING`, so a retry inserts nothing and returns what the first attempt left: the same
+hold with its original expiry, "finished" if it was already sold or released, or an error if the lines differ.
+Everything runs in one transaction, so a failed attempt leaves nothing behind, and the next retry starts clean.
+
+</details>
+
+<details class="qa">
+<summary>Several servers run the job that releases expired holds. How do you keep them from clashing with each other and with payments?</summary>
+
+Each run selects a batch of due holds with `FOR UPDATE SKIP LOCKED`, so two sweepers take different holds and
+neither waits for a hold that a payment is confirming. The release itself is conditional on the status still being
+`HELD`, the same rule the confirm uses, so a payment and a sweep on one order cannot both win. The batch counts
+whole orders, and all of an order's lines are released together. A partial index on the expiry of `HELD` holds
+keeps the search cheap as finished holds pile up.
+
+</details>
+
+<details class="qa">
+<summary>Why keep a reserved count on the stock row, instead of adding up the open holds?</summary>
+
+Because the check and the change must happen in one statement on one shared row:
+`UPDATE stock SET reserved = reserved + ? WHERE sku = ? AND on_hand - reserved >= ?`. Two checkouts for the same SKU
+then take turns, and the second re-checks the condition after the first commits. If each checkout summed the other
+holds and inserted its own, they would write different rows and never wait for each other. That is write skew, and
+both could take the last item.
+
+</details>
+
+## Exercise
+
+**Give the shopper more time, once.** A shopper on the payment page asks for a few more minutes. In your own copy
+of the examples project, add a method to `StockHolds` that extends a hold by a given duration, at most once per
+order. Add a column to remember the extension, and make the change one conditional `UPDATE ... RETURNING`.
+
+You are done when a test shows that:
+
+1. A hold made at 12:00 for ten minutes and extended at 12:08 by five minutes now runs out at 12:15, and a sweep
+   at 12:12 releases nothing.
+2. A second extension of the same hold is refused, and its expiry stays 12:15.
+3. An extension is refused for a hold that has run out but has not been swept yet, for a released hold and for a
+   sold hold, and none of these changes the stock.
+4. A comment explains why a sweep and an extension of the same order at the same moment cannot both win.
+
+## Quiz
+
+<Quiz id="commerce-cart-inventory" />
+
+## Sources
+
+<Sources />
