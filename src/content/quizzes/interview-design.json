@@ -23,15 +23,15 @@
       "explanation": "The number told is units × 3 = 6, which is under the cap of 500, so the six who asked first are told."
     },
     {
-      "question": "Kafka delivers the same StockChanged event twice. Why does the worker not repeat the first six messages?",
+      "question": "Kafka delivers the same StockChanged event twice. Why does nobody get a second message?",
       "options": [
         "Kafka never delivers an event twice to the same consumer group",
-        "The worker saved when each customer was told, in the same transaction as the outbox rows, so the second delivery skips them",
-        "The email provider removes duplicate messages",
-        "The worker keeps the last event ID in memory"
+        "The worker skips customers it told recently, so the second delivery tells nobody",
+        "The worker recorded the event ID in the same transaction as the told marks and outbox rows, so the second delivery finds the ID and stops",
+        "The email provider removes duplicate messages"
       ],
-      "answer": 1,
-      "explanation": "Delivery can repeat. Because last_told is saved with the outbox rows, the redelivered event finds those six already told and moves on. An ID kept only in memory is lost on restart."
+      "answer": 2,
+      "explanation": "Delivery can repeat. Recording the event ID with everything else makes the worker an idempotent consumer: the redelivery's insert finds the ID and nothing else happens. Skipping recently told customers is not enough, because the redelivery would then tell the next people in the queue."
     },
     {
       "question": "Why key the StockChanged topic by product and size?",
@@ -45,15 +45,15 @@
       "explanation": "Events with the same key go to the same partition, and Kafka guarantees a consumer reads a partition's events in the order they were written. Without a key, an old \"5 units\" can be read after a newer \"0 units\"."
     },
     {
-      "question": "Which query plan does the index on (sku, size, since) make possible for telling the first 15 of 50,000 waiting customers?",
+      "question": "Why is the index on waiting (sku, size, since) partial, WHERE told_at IS NULL?",
       "options": [
-        "Reading all 50,000 rows and sorting them in memory",
-        "A full table scan that stops early by chance",
-        "Reading the first 15 matching rows in index order, without scanning the rest",
-        "None: PostgreSQL cannot use an index together with LIMIT"
+        "Partial indexes are always faster to write than full ones",
+        "So customers already told are not in it, and finding the next 15 in order reads about 15 entries instead of stepping over everyone told before",
+        "Because PostgreSQL cannot use a full index together with ORDER BY and LIMIT",
+        "So that told_at can be updated without a lock"
       ],
-      "answer": 2,
-      "explanation": "The PostgreSQL documentation explains that with ORDER BY and LIMIT n, if an index matches the ORDER BY, the first n rows can be retrieved directly, without scanning the remainder."
+      "answer": 1,
+      "explanation": "A partial index contains entries only for rows that satisfy its predicate. Customers already told asked first, so in a full index they sit at the front of each size's entries. Leaving them out lets ORDER BY since LIMIT n read the first n waiting customers directly."
     }
   ]
 }

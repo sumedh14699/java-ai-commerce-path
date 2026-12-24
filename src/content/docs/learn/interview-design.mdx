@@ -1,6 +1,6 @@
 ---
 title: "Interview: system design"
-description: A timed 45-minute mock design round on a case the other lessons do not cover, "tell me when it is back in stock", with a model walk-through, the rule at its centre in tested Java, and a scoring guide to grade your own round.
+description: A timed 45-minute mock design round on a case the other lessons do not cover, "tell me when it is back in stock", with a model walk-through, the rule at its centre in tested Java on PostgreSQL, and a scoring guide to grade your own round.
 lastVerified: 2026-12-25
 sources:
   - title: "Apache Kafka 4.4: Introduction"
@@ -8,6 +8,9 @@ sources:
     checked: 2026-12-25
   - title: "PostgreSQL 17: Indexes and ORDER BY"
     url: https://www.postgresql.org/docs/17/indexes-ordering.html
+    checked: 2026-12-25
+  - title: "PostgreSQL 17: Partial Indexes"
+    url: https://www.postgresql.org/docs/17/indexes-partial.html
     checked: 2026-12-25
   - title: "PostgreSQL 17: Multicolumn Indexes"
     url: https://www.postgresql.org/docs/17/indexes-multicolumn.html
@@ -75,7 +78,7 @@ next step uses.
 ### 1. Requirements
 
 Must do: a customer asks to be told about one product in one size; they are told once when it is back; they can
-cancel. Fairness: whoever asked first is told first. Out of scope, said aloud: price-drop alerts, and the content of
+cancel, or ask again after they have been told. Fairness: whoever asked first is told first. Out of scope, said aloud: price-drop alerts, and the content of
 the email. Freshness: the alert may be a few minutes late, but it must not send people to a size that never came
 back.
 
@@ -97,46 +100,62 @@ back.
 - `POST /back-in-stock-requests` with the product and size, for the signed-in customer. Asking twice is the same
   request, because the table's primary key is the customer, product and size, so a retry is safe.
 - `DELETE /back-in-stock-requests/{product}/{size}` to cancel.
-- Table `waiting (sku, size, customer_id, since, last_told)`, with the primary key `(sku, size, customer_id)` and an
-  index on `(sku, size, since)`. The PostgreSQL documentation explains why that index matters: with `ORDER BY` and
+- Table `waiting (sku, size, customer_id, since, told_at)`, with the primary key `(sku, size, customer_id)`.
+  `told_at` stays empty until the customer is told.
+- An index on `(sku, size, since)`, but only over rows where `told_at` is empty. PostgreSQL calls this a *partial
+  index*: "an index built over a subset of a table", which "contains entries only for those table rows that satisfy
+  the predicate". Customers already told are not in it, so they never have to be skipped. And with `ORDER BY` and
   `LIMIT n`, "if there is an index matching the ORDER BY, the first n rows can be retrieved directly, without
-  scanning the remainder at all". Telling the first 15 of 50,000 reads 15 rows, not 50,000.
+  scanning the remainder at all". Telling the next 15 of 50,000 reads 15 index entries.
+- Table `handled_events (event_id)`, so the worker can tell an event it has seen from a new one.
 - The inventory service publishes a `StockChanged` event with an event ID, the product, the size and the units now
   free, from an outbox, as in <LessonLink id="kafka-patterns" />.
 
 ### 4. A simple design
 
 Inventory writes `StockChanged` to a Kafka topic, keyed by product and size. An alert worker in a consumer group reads
-it, chooses who to tell, and in one transaction records when each was told and writes one outbox row per message. A
-sender reads the outbox at no more than the provider's rate and sends. Keying by product and size keeps the events
+it, and in one transaction records the event ID, chooses who to tell, marks them told and writes one outbox row per
+message. A sender reads the outbox at no more than the provider's rate and sends. Keying by product and size keeps the events
 for one size in order: Kafka guarantees that a consumer "will always read that partition's events in exactly the
 same order as they were written".
 
 ### 5. Deep dive: who is told
 
-The rule at the centre of the design. The waiting list and the times customers were last told come from the table;
-this class only decides:
+The tables, with the partial index:
+
+<JavaExample file="interview/design/RestockAlerts.java" region="schema" />
+
+The rule, in one transaction per event:
 
 <JavaExample file="interview/design/RestockAlerts.java" region="records" />
 
-<JavaExample file="interview/design/RestockAlerts.java" region="choose" />
+<JavaExample file="interview/design/RestockAlerts.java" region="handle" />
 
 Three decisions are in it. The number told depends on the units back, with a cap, so a big delivery cannot flood the
-provider. Customers are told in the order they asked. And a customer told recently is skipped, which also makes the
-worker safe when Kafka delivers the same event twice: the second delivery finds those customers already told, and
-moves on to the next people in the queue instead of repeating the first.
+provider. Customers are told in the order they asked, and each one once. And the event ID is recorded in the same
+transaction as everything else, which is the idempotent consumer from <LessonLink id="kafka-patterns" />: if Kafka
+delivers the same event again, the insert finds the ID already there and the worker tells nobody. If the worker
+crashes before it commits, nothing was recorded, and the redelivery does the whole job.
+
+When the provider has been down, old messages are dropped and their customers go back to their old place:
+
+<JavaExample file="interview/design/RestockAlerts.java" region="drop-stale" />
 
 <JavaExample file="interview/design/RestockAlertsTest.java" region="rule-test" test />
 
-The redelivery test depends on one thing outside the class: the new `last_told` times are saved in the same
-transaction as the outbox rows. Save them after sending and a crash in between sends twice; send after saving
-without an outbox and a crash loses the messages.
+Asking twice keeps a customer's place, so a retried request is harmless, and a customer who was told and missed it
+can ask again and join the end of the queue:
+
+<JavaExample file="interview/design/RestockAlerts.java" region="ask" />
+
+<JavaExample file="interview/design/RestockAlertsTest.java" region="queue-test" test />
 
 ### 6. Failures
 
 - **The provider is down.** Outbox rows wait, and the sender retries with backoff. A message that is hours old is
-  worse than none, because the size has probably sold out again, so the sender drops rows older than, say, two
-  hours. Watch the age of the oldest unsent row.
+  worse than none, because the size has probably sold out again, so rows older than, say, two hours are dropped,
+  and those customers go back to their place in the queue for the next restock. Watch the age of the oldest unsent
+  row.
 - **The size sells out again before people read the email.** The message links to the product page, which shows the
   live stock, and says "back in stock now", not "reserved for you". Promising a pair needs a stock hold, which is a
   different and much more expensive feature.
@@ -153,10 +172,16 @@ In the design:
   disappoints almost everyone it reaches.
 - **Sending, then saving.** A crash between the two sends the same message again after a restart. Saving and
   writing the outbox in one transaction fixes it.
+- **Skipping people told recently, instead of recording the event.** It looks like protection against
+  redelivery, but a redelivered event then tells the *next* people in the queue: two pairs back, twelve people told.
+  Record the event ID instead.
 - **Events with no key.** Without a key, two events for the same size can land on different partitions and be read
   out of order. A late "5 units" read after a newer "0 units" tells people about stock that is gone.
 - **Reading the whole list.** Loading all 50,000 waiting customers to pick 15 works in a test and falls over in a
-  sale. The index on `(sku, size, since)` with `LIMIT` reads only what it needs.
+  sale. `ORDER BY` with `LIMIT` on the right index reads only what it needs.
+- **An index that keeps everyone.** A plain index on `(sku, size, since)` still holds the customers already told,
+  at the front, because they asked first. After a few restocks of a popular size, each query steps over thousands of
+  them. The partial index leaves them out.
 
 In the round:
 
@@ -171,8 +196,8 @@ In the round:
 <summary>500 people are waiting for one size and 20 pairs arrive. Who do you tell?</summary>
 
 Not all 500: most of them would find it sold out again, and the burst delays every other message the shop sends. I
-would tell a multiple of the units, say 3 per unit, so 60, in the order they asked, skipping anyone told in the last
-day, with a cap per restock. The multiple is a guess to start with; I would measure what share of people told go on
+would tell a multiple of the units, say 3 per unit, so 60, in the order they asked, each customer once, with a cap
+per restock. The multiple is a guess to start with; I would measure what share of people told go on
 to buy, and tune it. If the business wants a firmer promise, the alternative is to hold a pair for each person told,
 for a short time, which needs the stock holds from <LessonLink id="commerce-cart-inventory" /> and costs sales while
 holds expire unused.
@@ -183,8 +208,9 @@ holds expire unused.
 <summary>How do you make sure nobody gets the same alert twice?</summary>
 
 Duplicates come from two places: Kafka delivering the same event again, and the sender retrying a message. For the
-first, the worker records when each customer was told, in the same transaction as the outbox rows, so a redelivered
-event finds them already told. For the second, each outbox row has an ID that the sender passes to the provider as
+first, the worker records the event ID in the same transaction as the outbox rows and the "told" marks, so a
+redelivered event finds its ID already recorded and tells nobody. Skipping customers already told is not enough: the
+redelivery would then tell the next people in the queue. For the second, each outbox row has an ID that the sender passes to the provider as
 an idempotency key, if the provider supports one, and the row is marked sent only after the provider accepts it.
 Exactly once end to end cannot be guaranteed with an outside provider; the aim is that a duplicate is rare and
 harmless.
@@ -196,7 +222,7 @@ harmless.
 
 Nothing is lost: outbox rows wait, and the sender retries with backoff, under its rate limit so that it does not
 flood the provider when it comes back. But an hour-old "back in stock" message is often wrong by then, so rows past a
-set age are dropped, and those customers stay on the list for the next restock. I would alert on the age of the
+set age are dropped, and those customers go back to their place in the queue for the next restock. I would alert on the age of the
 oldest unsent row, not on the provider's error rate alone, because that age is what customers feel.
 
 </details>

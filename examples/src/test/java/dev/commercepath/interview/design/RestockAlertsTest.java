@@ -3,77 +3,93 @@ package dev.commercepath.interview.design;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.commercepath.interview.design.RestockAlerts.Restock;
-import dev.commercepath.interview.design.RestockAlerts.Rules;
-import dev.commercepath.interview.design.RestockAlerts.Waiting;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.stream.IntStream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.testcontainers.junit.jupiter.Testcontainers;
 
+@Testcontainers(disabledWithoutDocker = true)
 class RestockAlertsTest {
 
     static final Instant NOW = Instant.parse("2026-12-25T04:30:00Z");   // 10:00 in India
-    static final Rules RULES = new Rules(3, 500, Duration.ofHours(24));
 
-    /** Customers W1, W2, ... who asked one minute apart, W1 first. */
-    static List<Waiting> waiting(int count) {
-        return IntStream.rangeClosed(1, count)
-                .mapToObj(i -> new Waiting("W" + i, NOW.minus(Duration.ofDays(3)).plusSeconds(60L * i)))
-                .toList();
+    final RestockAlerts alerts = AlertsDb.freshAlerts();
+
+    /** W1 to W50 asked for one size, one minute apart, W1 first, three days ago, in reverse order. */
+    @BeforeEach
+    void fiftyCustomersAreWaiting() {
+        for (int i = 50; i >= 1; i--) {
+            alerts.ask("W" + i, "TR2-BLK", "9", NOW.minus(Duration.ofDays(3)).plusSeconds(60L * i));
+        }
+    }
+
+    static Restock restock(String eventId, int units) {
+        return new Restock(eventId, "TR2-BLK", "9", units);
     }
 
     // region rule-test
-    /** With RULES: 3 alerts per unit, at most 500, nobody told twice a day. */
-    static List<String> choose(Restock event, List<Waiting> waiting,
-            Map<String, Instant> lastTold, Instant now) {
-        return RestockAlerts.choose(event, waiting, lastTold, now, RULES);
-    }
-
     @Test
     void twoPairsBackTellsTheSixWhoAskedFirst() {
-        Restock twoPairs = new Restock("E-1", "TR2-BLK", "9", 2);
-
-        assertThat(choose(twoPairs, waiting(500).reversed(), Map.of(), NOW))
+        assertThat(alerts.handle(restock("E-1", 2), NOW))
                 .containsExactly("W1", "W2", "W3", "W4", "W5", "W6");
+        assertThat(AlertsDb.outbox()).hasSize(6);
     }
 
     @Test
-    void aRedeliveredEventFindsEveryoneAlreadyTold() {
-        Restock twoPairs = new Restock("E-1", "TR2-BLK", "9", 2);
-        Map<String, Instant> lastTold = new HashMap<>();
-        List<String> first = choose(twoPairs, waiting(500), lastTold, NOW);
-        first.forEach(id -> lastTold.put(id, NOW));   // saved with the outbox
+    void aRedeliveredEventTellsNobody() {
+        alerts.handle(restock("E-1", 2), NOW);
 
-        // Kafka delivers E-1 again a minute later: the next six, not the same
-        Instant later = NOW.plusSeconds(60);
-        List<String> again = choose(twoPairs, waiting(500), lastTold, later);
-
-        assertThat(again).doesNotContainAnyElementsOf(first);
-        assertThat(again)
-                .containsExactly("W7", "W8", "W9", "W10", "W11", "W12");
+        // Kafka delivers E-1 again a minute later
+        assertThat(alerts.handle(restock("E-1", 2), NOW.plusSeconds(60)))
+                .isEmpty();
+        assertThat(AlertsDb.outbox()).hasSize(6);
     }
 
     @Test
-    void someoneToldYesterdayIsToldAgainButNotSomeoneToldAnHourAgo() {
-        Map<String, Instant> lastTold = Map.of(
-                "W1", NOW.minus(Duration.ofHours(25)),
-                "W2", NOW.minus(Duration.ofHours(1)));
-        Restock onePair = new Restock("E-2", "TR2-BLK", "9", 1);
+    void eachCustomerIsToldOnceAndTheNextRestockMovesDownTheQueue() {
+        alerts.handle(restock("E-1", 2), NOW);
 
-        assertThat(choose(onePair, waiting(10), lastTold, NOW))
-                .containsExactly("W1", "W3", "W4");
+        Instant tomorrow = NOW.plus(Duration.ofDays(1));
+        assertThat(alerts.handle(restock("E-2", 1), tomorrow))
+                .containsExactly("W7", "W8", "W9");
+    }
+
+    @Test
+    void aMessageNeverSentPutsTheCustomerBackInTheirPlace() {
+        alerts.handle(restock("E-1", 1), NOW);        // W1, W2, W3
+        Instant later = NOW.plus(Duration.ofHours(3));
+
+        // The provider was down: the messages are too old to send now
+        assertThat(alerts.dropStale(later, Duration.ofHours(2))).isEqualTo(3);
+
+        assertThat(alerts.handle(restock("E-2", 1), later))
+                .containsExactly("W1", "W2", "W3");
+    }
+    // endregion rule-test
+
+    // region queue-test
+    @Test
+    void askingTwiceKeepsYourPlaceAndAskingAfterBeingToldRejoinsAtTheEnd() {
+        alerts.ask("W1", "TR2-BLK", "9", NOW);        // a retry: W1 stays first
+        alerts.handle(restock("E-1", 1), NOW);        // W1, W2, W3 told
+
+        alerts.ask("W1", "TR2-BLK", "9", NOW.plusSeconds(60));   // missed it
+
+        assertThat(alerts.handle(restock("E-2", 16), NOW.plusSeconds(120)))
+                .hasSize(48)
+                .startsWith("W4")
+                .endsWith("W1");
     }
 
     @Test
     void aBigDeliveryIsCappedAndAnEmptyOneTellsNobody() {
-        Restock thousand = new Restock("E-3", "TR2-BLK", "9", 1_000);
-        Restock none = new Restock("E-4", "TR2-BLK", "9", 0);
+        for (int i = 51; i <= 600; i++) {
+            alerts.ask("W" + i, "TR2-BLK", "9", NOW.minusSeconds(600 - i));
+        }
 
-        assertThat(choose(thousand, waiting(5_000), Map.of(), NOW)).hasSize(500);
-        assertThat(choose(none, waiting(10), Map.of(), NOW)).isEmpty();
+        assertThat(alerts.handle(restock("E-3", 0), NOW)).isEmpty();
+        assertThat(alerts.handle(restock("E-4", 1_000), NOW)).hasSize(500);
     }
-    // endregion rule-test
+    // endregion queue-test
 }
