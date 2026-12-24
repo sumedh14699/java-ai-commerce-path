@@ -567,6 +567,8 @@ a.roadmap-lesson__title {
   margin-bottom: 0.5rem;
   font-weight: 600;
   color: var(--sl-color-white);
+  /* A long code token in a question must wrap, not widen the page. */
+  overflow-wrap: anywhere;
 }
 .quiz__code {
   margin: 0.25rem 0 0.75rem;
@@ -917,4 +919,10 @@ a.roadmap-lesson__title {
 .revise__summary li {
   padding: 0.35rem 0;
   border-bottom: 1px solid var(--sl-color-gray-6);
+}
+
+/* Short codes such as RUN-9 in a narrow table: keep each on one line instead of
+   breaking at the hyphen. The table scrolls inside its own box if it must. */
+.code-nowrap code {
+  white-space: nowrap;
 }
