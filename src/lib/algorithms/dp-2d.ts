@@ -69,7 +69,7 @@ export function traceLcs(a: string, b: string): Trace<string> {
   const m = b.length;
   const len: Grid = Array.from({ length: n + 1 }, (_, i) => Array.from({ length: m + 1 }, (_, j) => (i === 0 || j === 0 ? 0 : null)));
   const steps: Step[] = [];
-  const panel = (look: Look) => gridPanel(`len[i][j]: longest common subsequence of "${a}" (rows) and "${b}" (columns)`, 'a \\ b', prefixHeaders(b), prefixHeaders(a), len, look);
+  const panel = (look: Look) => gridPanel(`len[i][j]: longest common subsequence of "${a}" (rows) and "${b}" (columns)`, 'a\u00a0\\\u00a0b', prefixHeaders(b), prefixHeaders(a), len, look);
   steps.push({ text: 'Fill the first row and column with 0: a word has nothing in common with an empty one.', line: 0, panels: [panel({})] });
   for (let i = 1; i <= n; i++) {
     for (let j = 1; j <= m; j++) {
@@ -134,7 +134,7 @@ export function traceEdit(a: string, b: string): Trace<EditResult> {
   const m = b.length;
   const d: Grid = Array.from({ length: n + 1 }, (_, i) => Array.from({ length: m + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : null)));
   const steps: Step[] = [];
-  const panel = (look: Look) => gridPanel(`d[i][j]: edits to turn the first i letters of "${a}" into the first j of "${b}"`, 'a \\ b', prefixHeaders(b), prefixHeaders(a), d, look);
+  const panel = (look: Look) => gridPanel(`d[i][j]: edits to turn the first i letters of "${a}" into the first j of "${b}"`, 'a\u00a0\\\u00a0b', prefixHeaders(b), prefixHeaders(a), d, look);
   steps.push({ text: 'Fill the edges: turning i letters into nothing takes i deletes, and nothing into j letters takes j inserts.', line: 0, panels: [panel({})] });
   for (let i = 1; i <= n; i++) {
     for (let j = 1; j <= m; j++) {
@@ -206,7 +206,7 @@ export function traceKnapsack(weights: number[], values: number[], capacity: num
   const steps: Step[] = [];
   const columns = Array.from({ length: capacity + 1 }, (_, c) => String(c));
   const rows = ['none', ...weights.map((w, i) => `${i + 1}: w${w} v${values[i]}`)];
-  const panel = (look: Look) => gridPanel('best[i][c]: most value from the first i items with capacity c', 'item \\ c', columns, rows, best, look);
+  const panel = (look: Look) => gridPanel('best[i][c]: most value from the first i items with capacity c', 'item\u00a0\\\u00a0c', columns, rows, best, look);
   steps.push({ text: 'With no items, every capacity is worth 0.', line: 0, panels: [panel({})] });
   for (let i = 1; i <= n; i++) {
     const w = weights[i - 1] ?? 0;

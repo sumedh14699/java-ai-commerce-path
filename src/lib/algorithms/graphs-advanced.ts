@@ -6,7 +6,7 @@
  * Mirrors examples/.../dsa/advancedgraphs/ShortestPaths.java, UnionFind.java and SpanningTree.java.
  * Nodes are numbered in the order their names first appear, as in the Java tests.
  */
-import { circle, listNames, NODE_NAME } from './graph-common.ts';
+import { circle, listNames, NODE_NAME, placeEdgeLabels } from './graph-common.ts';
 import { fail, ok } from './input.ts';
 import type { Algorithm, Cell, CellState, GraphEdge, GraphNode, Panel, ParseResult, Step, Trace } from './types.ts';
 
@@ -77,8 +77,11 @@ function graphPanel(input: WeightedInput, view: View): Panel {
     if (p.y > 0) node.noteBelow = true;
     return node;
   });
+  const labelAt = placeEdgeLabels(at, input.edges.map(([a, b]): [number, number] => [a, b]));
   const edges: GraphEdge[] = input.edges.map(([a, b, w], i) => {
     const edge: GraphEdge = { from: `w${a}`, to: `w${b}`, label: String(w) };
+    const spot = labelAt[i] ?? 0.5;
+    if (spot !== 0.5) edge.labelAt = spot;
     const state = view.edges[i];
     if (state && state !== 'default') edge.state = state;
     return edge;
