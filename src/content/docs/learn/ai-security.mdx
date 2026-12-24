@@ -69,16 +69,17 @@ OWASP's prompt injection entry recommends the Rule of Two, which it credits to M
 on what one agent may hold at once: "Treat simultaneous access to (A) untrusted input, (B) sensitive data, and (C) state change or external communication as
 high-risk: any [A,B,C] agent needs per-action human approval". Applied to this shop's assistants:
 
-| Assistant | (A) Untrusted input | (B) Sensitive data | (C) Changes or sends | Result |
-|---|---|---|---|---|
-| Product questions (this lesson) | Yes: reviews | No | No | No approval needed; it can still mislead in words |
-| Cart assistant (<LessonLink id="ai-tools" />) | No: the customer's own words and the shop's data | Yes: the cart | Yes: cart and order | The order waits for the customer |
-| One chat that does both | Yes | Yes | Yes | Every action needs the customer's approval of that exact action |
+- **Product questions** (this lesson). (A) untrusted input: yes, the reviews. (B) sensitive data: no.
+  (C) changes or sends: no. *Result:* no approval needed, though its words can still mislead.
+- **Cart assistant** (<LessonLink id="ai-tools" />). (A): no, only the customer's own words and the shop's
+  data. (B): yes, the cart. (C): yes, the cart and the order. *Result:* the order waits for the customer.
+- **One chat that does both.** (A), (B) and (C): all yes. *Result:* every action needs the customer's
+  approval of that exact action.
 
 The cart assistant's input is not counted as untrusted because the customer can only change their own cart, and
 must approve the order. A review is written by someone else. That holds only while the shop writes its own product
 names and descriptions. If suppliers or marketplace sellers write them, search results are untrusted input too, and
-the cart assistant's column (A) becomes Yes. So this lesson splits the work by task: a chat that reads reviews
+the cart assistant's (A) becomes yes. So this lesson splits the work by task: a chat that reads reviews
 gets no write tool, and the cart assistant from the tool calling lesson never reads reviews.
 
 The defences in the working example, in the order they matter:

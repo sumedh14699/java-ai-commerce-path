@@ -153,13 +153,15 @@ for a right answer in first place, 1/2 in second, 1/3 in third, and 0 when it is
 
 <JavaExample file="ai/rag/RetrievalCheckTest.java" region="compare-chunking" test />
 
-These are the numbers the test printed for the 13 questions, with the top 4 results:
+These are the numbers the test printed for the 13 questions, with the top 4 results. *First* counts the questions
+whose right section came first, *top 4* those where it came anywhere in the top 4, and *size* is the mean number of
+characters per chunk:
 
-| Chunking | Right section first | In the top 4 | MRR | Mean characters per chunk |
+| One chunk per | First | Top 4 | MRR | Size |
 |---|---|---|---|---|
-| One chunk per section | 11 | 12 | 0.87 | 151 |
-| Fixed pieces of 30 tokens | 6 | 10 | 0.62 | 103 |
-| Whole pages | 10 | 13 | 0.88 | 419 |
+| Section | 11 | 12 | 0.87 | 151 |
+| 30 tokens | 6 | 10 | 0.62 | 103 |
+| Page | 10 | 13 | 0.88 | 419 |
 
 The 30-token pieces lose on every count, because they cut rules away from their headings. Whole pages find the
 right text as often as sections do. That is because this shop has only seven short pages, so the top 4 holds more

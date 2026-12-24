@@ -61,14 +61,12 @@ parts:
 A pipeline does not run `map` over every element and then `filter` over every result. Each element goes through all
 the steps before the next one starts, and a *short-circuiting* operation such as `findFirst`, `anyMatch` or `limit`
 stops as soon as it has its answer. For `Stream.of("run-9", "cap-1", "sock-7", "bag-2")`, then
-`.map(toUpperCase)`, `.filter(startsWith "S")` and `.findFirst()`, the rows below happen in order, top to bottom:
+`.map(toUpperCase)`, `.filter(startsWith "S")` and `.findFirst()`, this is the order in which things happen:
 
-| Element | `map` | `filter` | `findFirst` |
-|---|---|---|---|
-| `run-9` | `RUN-9` | dropped | waits |
-| `cap-1` | `CAP-1` | dropped | waits |
-| `sock-7` | `SOCK-7` | kept | returns it, stops |
-| `bag-2` | not read | | |
+1. `run-9`: `map` makes it `RUN-9`, `filter` drops it, and `findFirst` waits.
+2. `cap-1`: `map` makes it `CAP-1`, `filter` drops it, and `findFirst` waits.
+3. `sock-7`: `map` makes it `SOCK-7`, `filter` keeps it, and `findFirst` returns it. The stream stops.
+4. `bag-2` is never read.
 
 The test below records each call and checks exactly that order. Nothing at all runs until `findFirst` is called.
 

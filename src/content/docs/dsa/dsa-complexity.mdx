@@ -99,15 +99,16 @@ catch a wrong class of algorithm, not a few percent of speed. This test fails if
 
 ## Complexity
 
-How many steps each class takes, rounded:
+Typical examples of each class: `HashMap.get` is O(1) on average, binary search is O(log n), one pass over a list
+is O(n), sorting is O(n log n), and looking at every pair is O(n²). How many steps each class takes, rounded:
 
-| Class | Example | n = 1,000 | n = 1,000,000 |
-|---|---|---|---|
-| O(1) | `HashMap.get`, on average | 1 | 1 |
-| O(log n) | Binary search | 10 | 20 |
-| O(n) | One pass over a list | 1,000 | 1,000,000 |
-| O(n log n) | Sorting | 10,000 | 20,000,000 |
-| O(n²) | Every pair | 1,000,000 | 1,000,000,000,000 |
+| Class | n = 1,000 | n = 1,000,000 |
+|---|---|---|
+| O(1) | 1 | 1 |
+| O(log n) | 10 | 20 |
+| O(n) | 1,000 | 1,000,000 |
+| O(n log n) | 10,000 | 20,000,000 |
+| O(n²) | 1,000,000 | 1,000,000,000,000 |
 
 Going from n = 1,000 to n = 1,000,000 makes O(n) work 1,000 times bigger and O(n²) work a million times bigger.
 That is why a quadratic step can pass every test and then time out in production.

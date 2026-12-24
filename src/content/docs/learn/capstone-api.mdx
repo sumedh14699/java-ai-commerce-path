@@ -58,14 +58,14 @@ could be split out later.
 
 Every endpoint returns what the agent needs to decide, and nothing it should not decide with:
 
-| Endpoint | Returns |
-|---|---|
-| `GET /products?query=&maxPrice=&size=&neededBy=` | Matches with today's price, the sizes in stock and the delivery promise |
-| `GET /products/{sku}/stock?size=` | Units free to sell in that size |
-| `POST /carts/{cartId}/lines` | The cart, priced by the pricing module. Takes an `Idempotency-Key` |
-| `POST /carts/{cartId}/checkout` | A checkout: lines, total, a stock hold and when it expires |
-| `POST /checkouts/{id}/confirm` | The order, once per checkout. This is the customer's yes: called by the customer's app, never by the agent or its tools |
-| `POST /checkouts/{id}/decline` | The customer's no. Nothing is ordered, and the agent is told so |
+- `GET /products?query=&maxPrice=&size=&neededBy=` returns matches with today's price, the sizes in stock and the
+  delivery promise.
+- `GET /products/{sku}/stock?size=` returns the units free to sell in that size.
+- `POST /carts/{cartId}/lines` returns the cart, priced by the pricing module. It takes an `Idempotency-Key`.
+- `POST /carts/{cartId}/checkout` returns a checkout: its lines, total, a stock hold and when the hold expires.
+- `POST /checkouts/{id}/confirm` returns the order, once per checkout. This is the customer's yes: called by the
+  customer's app, never by the agent or its tools.
+- `POST /checkouts/{id}/decline` is the customer's no. Nothing is ordered, and the agent is told so.
 
 Search filters by stock and delivery date in the query, not afterwards, so the agent is never shown a product it
 cannot sell. The cart holds only SKUs and quantities, and checkout prices it again and holds the stock, as in
