@@ -1,0 +1,59 @@
+{
+  "questions": [
+    {
+      "question": "An order service publishes PLACED, PAID and SHIPPED events with the order id as the key, to a topic with six partitions. What does Kafka guarantee about the order a consumer sees?",
+      "options": [
+        "All events in the topic arrive in the order they were sent",
+        "No order at all, because six partitions are read in parallel",
+        "Each order's events arrive in the order they were sent, while the partition count stays the same",
+        "Events arrive in order only if the producer waits for each send"
+      ],
+      "answer": 2,
+      "explanation": "Order holds within a partition, and the same key always maps to the same partition. Events of different orders can interleave. Adding partitions changes where a key goes, which breaks the guarantee for events across the change."
+    },
+    {
+      "question": "A billing group has four consumers reading a topic with three partitions. A new email service starts a second group on the same topic. What happens?",
+      "options": [
+        "One billing consumer is idle, and the email group gets every event too",
+        "The four billing consumers share three partitions record by record",
+        "The email group takes partitions away from the billing group",
+        "The fourth billing consumer reads a copy of each partition as a backup"
+      ],
+      "answer": 0,
+      "explanation": "Within a group each partition has exactly one consumer at a time, so the fourth is idle until a rebalance gives it work. A different group reads the topic independently and receives everything."
+    },
+    {
+      "question": "A consumer with auto-commit on puts each polled record on an in-memory queue for worker threads, then polls again. The process crashes before the workers finish. What happens to those records?",
+      "options": [
+        "They are read again, because auto-commit gives at-least-once delivery",
+        "They are read again, because offsets are committed only on close()",
+        "Kafka keeps them in a retry topic until a worker acknowledges them",
+        "They may be skipped, because the next poll can commit their offsets before they are processed"
+      ],
+      "answer": 3,
+      "explanation": "Auto-commit commits, inside poll(), the offsets of records earlier polls returned. That is at-least-once only if each batch is processed before the next poll. With a hand-off, the commit can run ahead of the work, as the lesson's test shows."
+    },
+    {
+      "question": "The producer has enable.idempotence=true. After a timeout, the service calls send() again for an event that had in fact been written. What does the topic hold?",
+      "options": [
+        "One event, because the broker drops the repeat",
+        "Two events, because idempotence covers only the producer's own retries",
+        "One event, but only if the consumer uses read_committed",
+        "Two events, unless acks is set to all"
+      ],
+      "answer": 1,
+      "explanation": "Idempotence stops duplicates from the producer retrying a batch internally. A second send() call from your code is a new event as far as Kafka knows, so consumers need their own way to spot a repeat, such as an event id."
+    },
+    {
+      "question": "A new service subscribes with a fresh group.id and no auto.offset.reset setting. Thousands of events are already in the topic. Which does it read?",
+      "options": [
+        "All of them, from the earliest offset",
+        "The last 7 days, the default retention",
+        "Only events written after it has been assigned its partitions",
+        "None, until someone commits a starting offset for the group"
+      ],
+      "answer": 2,
+      "explanation": "With no committed offset, the default reset policy is latest, so the group starts at the end of each partition. Set earliest, or by_duration in Kafka 4.4, if the service needs the history."
+    }
+  ]
+}

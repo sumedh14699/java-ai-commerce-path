@@ -1,0 +1,289 @@
+---
+title: Kafka basics
+description: Topics, partitions and offsets, keys and ordering, consumer groups, commits and delivery guarantees, measured with tests on a real Kafka 4.4 broker. What the producer and consumer defaults do, and where they lose or repeat events.
+lastVerified: 2026-12-24
+sources:
+  - title: "Apache Kafka 4.4: Introduction"
+    url: https://kafka.apache.org/44/getting-started/introduction/
+    checked: 2026-12-24
+  - title: "Apache Kafka 4.4: Design"
+    url: https://kafka.apache.org/44/design/design/
+    checked: 2026-12-24
+  - title: "Apache Kafka 4.4: Producer configs"
+    url: https://kafka.apache.org/44/configuration/producer-configs/
+    checked: 2026-12-24
+  - title: "Apache Kafka 4.4: Consumer configs"
+    url: https://kafka.apache.org/44/configuration/consumer-configs/
+    checked: 2026-12-24
+  - title: "Apache Kafka 4.4: Topic configs"
+    url: https://kafka.apache.org/44/configuration/topic-configs/
+    checked: 2026-12-24
+  - title: "Apache Kafka 4.4: Consumer rebalance protocol"
+    url: https://kafka.apache.org/44/operations/consumer-rebalance-protocol/
+    checked: 2026-12-24
+  - title: "Apache Kafka 4.4 API: KafkaConsumer"
+    url: https://kafka.apache.org/44/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html
+    checked: 2026-12-24
+  - title: "Apache Kafka 4.4 API: KafkaProducer"
+    url: https://kafka.apache.org/44/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html
+    checked: 2026-12-24
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+When an order is placed, payments, email, loyalty points and search all need to know. Kafka lets the order service
+write the event once and lets each of those services read it at its own pace. Interviewers ask about ordering,
+partitions, consumer groups and delivery guarantees, and the honest answers depend on settings that most code never
+writes down. This lesson checks the main behaviours with tests, most of them on a real Kafka 4.4 broker.
+
+## Core idea
+
+Kafka stores **events** (also called records or messages) in **topics**. A topic is split into **partitions**. Each
+partition is a log: an append-only list in which every event gets the next number, its **offset**. Reading an event
+does not remove it. Kafka deletes old events by time or size, and the topic default is to keep them for 7 days.
+
+| Term | What it is | What it decides |
+|---|---|---|
+| Key | A value the producer attaches to an event, such as the order id | Which partition the event goes to |
+| Partition | One ordered log inside a topic | The unit of ordering and of parallel reading |
+| Offset | An event's position in its partition | Where a consumer is, and where it restarts |
+| Consumer group | Consumers that share the work of reading a topic, named by `group.id` | Who reads which partition |
+| Committed offset | The next offset the group will read in a partition, saved in Kafka | What is read again after a restart |
+
+**Keys and ordering.** The producer hashes the key and takes the result modulo the number of partitions, so every
+event with the same key goes to the same partition. An event without a key goes to whichever partition the producer
+is currently filling. In the words of the
+[introduction](https://kafka.apache.org/44/getting-started/introduction/), Kafka guarantees that "any consumer of a
+given topic-partition will always read that partition's events in exactly the same order as they were written".
+There is no order across partitions. So the events of one order stay in order, as long as the order id is the key
+and the number of partitions does not change.
+
+**Consumer groups.** Each partition "is consumed by exactly one consumer within each subscribing consumer group at
+any given time", as the [design page](https://kafka.apache.org/44/design/design/) puts it. Three consumers in a group
+reading a topic with two partitions leave one consumer idle. A second group, say email instead of billing, gets every
+event again, independently. When a consumer joins, leaves or stops responding, the group **rebalances**: it hands
+the partitions out again. Kafka 4 also has **share groups**, where several consumers can read one partition and each
+event is acknowledged on its own. They are a different model with their own consumer class; this lesson is about
+consumer groups.
+
+**Delivery guarantees.** The design page defines three:
+
+- **At most once**: events may be lost but are never delivered twice. You get this by committing before processing.
+- **At least once**: events are never lost but may be delivered twice. You get this by committing after processing.
+- **Exactly once**: each event is processed once. Kafka transactions give this when a consumer reads from Kafka and
+  writes back to Kafka. When the output goes somewhere else, such as a database, you need deduplication or to store
+  the offset with the output; see <LessonLink id="kafka-patterns" />.
+
+Most services choose at least once and make processing safe to repeat.
+
+## Working example
+
+The examples use the plain Kafka client, so every setting is visible. Spring Kafka, used in
+<LessonLink id="kafka-patterns" />, wraps the same client.
+
+### Publishing an order event
+
+<JavaExample file="kafka/basics/OrderEventPublisher.java" region="producer-config" />
+
+`acks=all` means the partition leader waits until all **in-sync replicas** (copies that are up to date) have the
+event. Idempotence means that when the producer retries a batch after a lost acknowledgement, the broker writes it
+once. Both are already the defaults in Kafka 4.4; writing them down stops someone from "tuning" them away.
+
+<JavaExample file="kafka/basics/OrderEventPublisher.java" region="send" />
+
+`send()` only puts the record in a buffer and returns a future. If the broker never acknowledges it, the error
+arrives through that future, up to `delivery.timeout.ms` later. Code that never looks at the future never learns
+that the event was lost. Waiting for each send, as here, is the simplest correct choice; a service that sends many
+events can pass a callback to `send()` instead and handle the failure there. The wait has no timeout of its own,
+because `delivery.timeout.ms` already bounds it; a shorter one would give up while the producer might still deliver
+the record, and a retry would then send it twice.
+
+<JavaExample file="kafka/basics/OrderEventPublisherTest.java" region="failure-test" test />
+
+### Keys and partitions
+
+This is the rule the producer applies to a record with a key and no partition chosen. The tests below check it
+against the partition the broker reports.
+
+<JavaExample file="kafka/basics/KeyPartitions.java" region="formula" />
+
+<JavaExample file="kafka/basics/PartitionsTest.java" region="order-test" test />
+
+Five orders, three events each, sent interleaved to a topic with three partitions. Read back in one stream, the
+events of different orders can be mixed in any way, but each order's events arrive as `PLACED`, `PAID`, `SHIPPED`.
+
+### Reading, then committing
+
+<JavaExample file="kafka/basics/OrderEventReader.java" region="consumer-config" />
+
+<JavaExample file="kafka/basics/OrderEventReader.java" region="poll" />
+
+The reader commits only after every record in the batch has been processed. If processing fails, it commits nothing
+and moves each partition back to the start of the batch. Kafka's `MockConsumer` checks that bookkeeping without a
+broker:
+
+<JavaExample file="kafka/basics/OrderEventReaderTest.java" region="commit-test" test />
+
+On the real broker, a consumer that crashes before committing hands its work to the next consumer in the group, which
+reads the same events again. The events processed before the crash are processed twice. That is at-least-once
+delivery, and it is why the consumer in <LessonLink id="kafka-patterns" /> ignores an event it has already handled.
+
+<JavaExample file="kafka/basics/ConsumerGroupsTest.java" region="redelivery-test" test />
+
+### Consumer groups
+
+<JavaExample file="kafka/basics/ConsumerGroupsTest.java" region="group-test" test />
+
+The billing group has three consumers and the topic has two partitions, so one consumer gets no partition and reads
+nothing, while the other two read all six events between them. More consumers than partitions add no speed. The
+email group, reading the same topic afterwards, receives all six events again.
+
+## What goes wrong
+
+### Adding partitions moves keys
+
+<JavaExample file="kafka/basics/PartitionsTest.java" region="more-partitions-test" test />
+
+After the topic grows from two partitions to four, some orders' later events go to a different partition from their
+earlier ones. A consumer can now read `PAID` before `PLACED` for those orders. Plan the partition count up front. If you
+must add partitions, expect events of active keys to arrive out of order around the change, and make the consumer
+cope with it. The consumer docs add a second risk: with
+`auto.offset.reset=latest`, a consumer may discover a new partition after producers have written to it, and skip
+those events.
+
+### A new group starts at the end
+
+<JavaExample file="kafka/basics/ConsumerGroupsTest.java" region="latest-test" test />
+
+`auto.offset.reset` decides where a group with no committed offset starts. The default is `latest`, the end of the
+partition, so a new service misses every event written before it first connected. Set `earliest` when it must see the
+history, as `OrderEventReader` does. Kafka 4.4 also accepts `by_duration:<ISO 8601 duration>`, which starts that far
+back in time.
+
+### Auto-commit can commit work that was never done
+
+<JavaExample file="kafka/basics/ConsumerGroupsTest.java" region="auto-commit-test" test />
+
+With `enable.auto.commit=true`, the default, `poll()` commits the offsets of what earlier polls returned, every
+`auto.commit.interval.ms` (5 seconds by default). The `KafkaConsumer` Javadoc says this gives at-least-once delivery
+only if you finish processing each batch before the next `poll()`. Here the loop hands records to a worker queue and
+polls again; the worker crashed, and the group still moved past all three events. They are lost for this group. If
+you process on other threads, turn auto-commit off and commit what the workers have finished.
+
+### Slow processing loses the partition
+
+<JavaExample file="kafka/basics/ConsumerGroupsTest.java" region="slow-test" test />
+
+A consumer must call `poll()` at least every `max.poll.interval.ms` (5 minutes by default). If one batch takes longer,
+the consumer leaves the group, its partitions go to another member, and its commit fails. The test lowers the limit
+to 2 seconds to show it. In production this shows up as the same events processed again and again, one rebalance after
+another. Keep batches short with `max.poll.records` (500 by default), or make processing faster.
+
+### Idempotence is not deduplication
+
+<JavaExample file="kafka/basics/PartitionsTest.java" region="twice-test" test />
+
+The idempotent producer removes duplicates caused by its own retries inside one session. If your code calls
+`publish` twice, for example after a timeout that had in fact succeeded, Kafka stores two events. Consumers still need
+a way to recognise a repeat, such as an event id.
+
+### Reading aborted transactions
+
+<JavaExample file="kafka/basics/ConsumerGroupsTest.java" region="transaction-test" test />
+
+A transactional producer can write several events and then abort them. A consumer with the default
+`isolation.level=read_uncommitted` still receives the aborted events. Only `read_committed` hides them. If you use
+transactions, every consumer of that topic needs `read_committed`.
+
+### Smaller traps
+
+- **One copy is enough by default.** The topic setting `min.insync.replicas` defaults to 1. If the other replicas fall
+  behind, `acks=all` is satisfied by the leader alone, and losing that broker loses the event. The topic config docs
+  describe the usual choice: a replication factor of 3 with `min.insync.replicas=2`.
+- **Assuming order across keys.** Kafka never promised it. If two different orders must be processed in a fixed
+  sequence, they need the same key, or the consumer must cope with any order.
+- **A hot key.** Every event with one key lands on one partition, read by one consumer. A single very busy key, such
+  as one huge seller, can make that consumer fall behind while the others are idle.
+
+## Interview questions
+
+<details class="qa">
+<summary>How does Kafka keep events in order?</summary>
+
+Only within a partition: every consumer reads a partition's events in the order they were written. So I give events
+that must stay in order the same key, such as the order id, because the producer sends every event with the same key
+to the same partition. There is no order across partitions. The order also breaks if someone adds partitions, since
+the key then maps to a different partition, so I size the partition count up front.
+
+</details>
+
+<details class="qa">
+<summary>What happens if a consumer group has more consumers than partitions?</summary>
+
+Each partition goes to exactly one consumer in the group, so the extra consumers are idle; in my test, three
+consumers on two partitions left one with nothing. They are not useless: if a busy consumer dies, an idle one takes
+over its partition at the next rebalance. To read faster I need more partitions, or faster processing per partition.
+Kafka 4 share groups are a different model in which several consumers can read one partition. Since they then
+process one partition's events side by side, I would not use them where a key's events must be handled in sequence.
+
+</details>
+
+<details class="qa">
+<summary>At-most-once, at-least-once, exactly-once: how do you get each with Kafka?</summary>
+
+The difference is when the consumer commits. Committing before processing gives at most once: a crash after the
+commit loses the event. Committing after processing gives at least once: a crash before the commit means the event is
+processed again. Exactly once is available when the consumer reads from Kafka and writes back to Kafka, using a
+transactional producer and `read_committed` consumers. When the output is a database, I use at least once and make
+the handler idempotent, for example by recording each event id in the same database transaction as the change.
+
+</details>
+
+<details class="qa">
+<summary>Your consumer keeps processing the same events and the logs show constant rebalances. What do you check?</summary>
+
+First whether processing one batch takes longer than `max.poll.interval.ms`: the consumer is then removed from the
+group, its commit fails, and another consumer starts the same batch again. I would measure batch time, lower
+`max.poll.records`, and move slow calls out of the loop or make them faster. Then I would check for a consumer that
+crashes on one particular event and restarts, which looks similar, and for consumers that are restarted often, such
+as by a deployment or a health check.
+
+</details>
+
+<details class="qa">
+<summary>Is auto-commit safe?</summary>
+
+Only if each batch is fully processed before the next `poll()`, because the commit happens inside `poll()` for what
+earlier polls returned. If the loop hands records to other threads and polls again, auto-commit can commit events
+that were never processed, and a crash loses them; I showed that with a test. In that design I turn auto-commit off
+and commit offsets that the workers have finished.
+
+</details>
+
+## Exercise
+
+**Commit each partition on its own.** In your copy of the examples project, change `OrderEventReader.pollOnce` so that a
+failure in one partition does not make other partitions redo their work.
+
+You are done when:
+
+1. The reader processes a batch partition by partition, and after each partition commits its offset with
+   `commitSync(Map<TopicPartition, OffsetAndMetadata>)`. The offset to commit is the last processed offset plus one.
+2. A `MockConsumer` test with two partitions, where processing fails on the second record of partition 1, shows
+   partition 0 committed at its end and partition 1 not committed.
+3. The same test shows that partition 1's position is back at its first record of the batch, and partition 0's is not
+   moved back.
+4. A comment explains why committing after every single record would be correct but slow.
+
+## Quiz
+
+<Quiz id="kafka-basics" />
+
+## Sources
+
+<Sources />

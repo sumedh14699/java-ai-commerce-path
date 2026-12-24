@@ -1,0 +1,340 @@
+---
+title: Kafka patterns
+description: The transactional outbox, idempotent consumers, retries, dead-letter topics and poison pills, tested against PostgreSQL 17 and a real Kafka 4.4 broker with Spring for Apache Kafka 4.2. Why writing to the database and Kafka separately loses or invents events, and what each pattern costs.
+lastVerified: 2026-12-24
+sources:
+  - title: "Spring for Apache Kafka 4.2: Handling Exceptions"
+    url: https://docs.spring.io/spring-kafka/reference/kafka/annotation-error-handling.html
+    checked: 2026-12-24
+  - title: "Spring for Apache Kafka 4.2: Serialization, Deserialization, and Message Conversion"
+    url: https://docs.spring.io/spring-kafka/reference/kafka/serdes.html
+    checked: 2026-12-24
+  - title: "Spring for Apache Kafka 4.2: Non-Blocking Retries"
+    url: https://docs.spring.io/spring-kafka/reference/retrytopic.html
+    checked: 2026-12-24
+  - title: "Spring for Apache Kafka 4.2: How the Pattern Works"
+    url: https://docs.spring.io/spring-kafka/reference/retrytopic/how-the-pattern-works.html
+    checked: 2026-12-24
+  - title: "Apache Kafka 4.4: Design"
+    url: https://kafka.apache.org/44/design/design/
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: INSERT"
+    url: https://www.postgresql.org/docs/17/sql-insert.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: Advisory lock functions"
+    url: https://www.postgresql.org/docs/17/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: Explicit locking"
+    url: https://www.postgresql.org/docs/17/explicit-locking.html
+    checked: 2026-12-24
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+An order is saved, but its event never reaches Kafka, so the customer gets no points and no email. Or the event is
+sent, but the order is rolled back, so the customer is emailed about an order that does not exist. Even when
+everything works, Kafka delivers at least once, so every consumer will sometimes see an event twice. And one event
+that can never be processed can stop everything queued behind it. This lesson builds the usual answers and tests what
+each one guarantees and what it costs.
+
+## Core idea
+
+**The dual write.** The order service has to change two systems: its database and Kafka. They cannot share one
+transaction. Whichever you write first, a failure between the two writes leaves them disagreeing. Sending inside the
+database transaction announces orders that are later rolled back; sending after the commit loses the event if the
+send fails.
+
+The usual answer is four patterns that work together:
+
+1. **Transactional outbox.** Save the event in an `outbox` table, in the same database transaction as the order. Both
+   commit or neither does.
+2. **Relay.** A separate job reads unpublished outbox rows, sends them to Kafka, and marks them published. If it dies
+   between the send and the mark, it sends the row again later. So delivery is at least once.
+3. **Idempotent consumer.** A handler that has the same effect whether an event arrives once or five times. It records
+   each event id in the same transaction as its change, and a unique key turns the second delivery into a no-op.
+4. **Retries and a dead-letter topic.** A failed event is retried a few times. If it still fails, it is moved to a
+   **dead-letter topic** (a topic for events that could not be processed), and the consumer moves on to the next
+   event. Someone looks at the dead letters, fixes the cause and replays them.
+
+The flow in this lesson's examples:
+
+| Step | Where | In one transaction with |
+|---|---|---|
+| Order saved, `OrderPlaced` event written to `outbox` | Order service, PostgreSQL | Each other |
+| Unpublished rows sent with key = order id, header `event-id` | Relay | Nothing: it sends, then marks, so a crash in between sends again |
+| Event id recorded, points added | Loyalty service, PostgreSQL | Each other |
+| Failed event retried, then sent to `<topic>-dlt` | Spring Kafka error handler | Nothing; it is a new send |
+
+A **poison pill** is an event that fails every time, such as a value that is not valid JSON. Retrying it is pointless.
+If the failure happens while Kafka's consumer is still turning bytes into an object, before your listener runs, it
+needs special handling, shown below.
+
+## Working example
+
+The order and loyalty services share one PostgreSQL in the tests, but each uses only its own tables. Tests that need
+PostgreSQL or a broker run where Docker is available, which includes CI. The basics of keys, groups and commits are
+in <LessonLink id="kafka-basics" />.
+
+### Saving the order and its event together
+
+<JavaExample file="kafka/patterns/OrderPlacement.java" region="place" />
+
+<JavaExample file="kafka/patterns/OrderPlacementTest.java" region="place-test" test />
+
+The event id is created here, once. Every later delivery of this event carries the same id, which is what lets the
+consumer recognise a repeat.
+
+### The relay
+
+<JavaExample file="kafka/patterns/OutboxRelay.java" region="relay" />
+
+The relay waits for each acknowledgement before marking the row, and stops at the first failure, so a later event of
+the same order cannot overtake an earlier one. The marks commit together at the end of the batch, so if the relay
+crashes part-way through, the rows it had already sent in that batch are sent again. It also reads every row that is
+still unpublished, not "rows after the last id I saw", for a reason the tests show below.
+
+<JavaExample file="kafka/patterns/OutboxRelayTest.java" region="relay-test" test />
+
+<JavaExample file="kafka/patterns/OutboxRelayTest.java" region="duplicate-test" test />
+
+The test makes the mark fail by adding a check constraint, as if the relay had crashed right after the send. The row
+is sent again on the next run, with the same event id: two deliveries of one event.
+
+<JavaExample file="kafka/patterns/OutboxRelayTest.java" region="late-commit-test" test />
+
+Outbox ids are handed out when a row is inserted, not when its transaction commits. A slow transaction can take id 1
+and commit after a fast one with id 2. Reading by `published_at IS NULL` still finds it.
+
+<JavaExample file="kafka/patterns/OutboxRelayTest.java" region="one-relay-test" test />
+
+`pg_try_advisory_xact_lock` takes a lock that only means something to the application. It returns `false` at once if
+another transaction holds it, and the lock is released when the transaction ends. Without it, a second copy of the
+service would read the same unpublished row and send it a second time, or, with `FOR UPDATE SKIP LOCKED`, take the
+next rows and publish an order's later event while the first copy is still trying the earlier one. One relay at a
+time costs throughput. If one relay is too slow, split the outbox by key across relays, so each key still has one
+relay.
+
+### The idempotent consumer
+
+<JavaExample file="kafka/patterns/IdempotentPointsLedger.java" region="award" />
+
+<JavaExample file="kafka/patterns/IdempotentPointsLedgerTest.java" region="award-test" test />
+
+`ON CONFLICT DO NOTHING` inserts the event id or, if it is already there, does nothing and reports zero rows. When
+two deliveries run at once, the second insert waits for the first transaction, then finds the id and does nothing.
+The PostgreSQL docs describe this waiting for tables with unique indexes. In the test, eight threads delivered the
+same event at once, and exactly one awarded points.
+
+### The listener, retries and the dead-letter topic
+
+<JavaExample file="kafka/patterns/PointsListener.java" region="listener" />
+
+<JavaExample file="kafka/patterns/KafkaErrorHandling.java" region="error-handler" />
+
+<JavaExample file="kafka/patterns/KafkaErrorHandlingTest.java" region="retry-test" test />
+
+`FixedBackOff(1_000, 2)` means two retries one second apart, so three attempts in all. Then the
+`DeadLetterPublishingRecoverer` sends the event to `<topic>-dlt`, to the same partition number, so the dead-letter
+topic needs at least as many partitions as the original. Headers record the original topic, partition and offset and
+the exception. The next event in the partition, `ord-2`, is processed after that.
+
+<JavaExample file="kafka/patterns/KafkaErrorHandlingTest.java" region="not-retryable-test" test />
+
+A negative total will be negative on every attempt. `addNotRetryableExceptions` sends such failures to the
+dead-letter topic on the first attempt, which saves two seconds of pointless retries, during which the consumer
+thread reads nothing else.
+
+### Poison pills
+
+<JavaExample file="kafka/patterns/KafkaErrorHandling.java" region="consumer-factory" />
+
+<JavaExample file="kafka/patterns/KafkaErrorHandlingTest.java" region="poison-test" test />
+
+The `ErrorHandlingDeserializer` catches the JSON failure and hands the record to the error handler with a
+`DeserializationException`. Spring Kafka treats that exception as not retryable by default, so the event goes
+straight to the dead-letter topic, with its original bytes. Without this deserializer, see the next section.
+
+### Everything together
+
+<JavaExample file="kafka/patterns/OutboxEndToEndTest.java" region="end-to-end" test />
+
+The relay crashes once, so Kafka holds two records, at offsets 0 and 1, of one event. The listener receives both and
+awards points once. Note that the offsets differ: deduplicating by topic, partition and offset would not have caught
+this duplicate. The id must come from the producer of the event.
+
+## What goes wrong
+
+### Writing to both systems directly
+
+<JavaExample file="kafka/patterns/PatternsPitfallsTest.java" region="dual-write" test />
+
+Both orders of writing fail. No amount of retrying fixes this, because the two failures leave no record of what
+should have happened. The outbox gives the relay such a record.
+
+### Reading the outbox by the last id seen
+
+<JavaExample file="kafka/patterns/PatternsPitfallsTest.java" region="last-id" test />
+
+A relay that remembers "I have published up to id 2" never publishes id 1, which committed later. That event is lost
+without any error.
+
+### Checking for a duplicate before inserting
+
+<JavaExample file="kafka/patterns/PatternsPitfallsTest.java" region="check-then-insert" test />
+
+Both deliveries check before either has committed, so both see nothing and both award points. Only a unique key in
+the database closes that gap.
+
+### The default error handler skips events after ten tries
+
+<JavaExample file="kafka/patterns/KafkaRetryPitfallsTest.java" region="defaults" test />
+
+With no recoverer configured, Spring Kafka's `DefaultErrorHandler` tries a failing event ten times with no delay,
+logs it and commits past it. In the CI run the only trace was one ERROR line:
+`Backoff FixedBackOffExecution[interval=0, currentAttempts=10, maxAttempts=9] exhausted for order-events-…-0@0`. A
+database that was down for a second has cost a customer their points. The event is still in the topic until
+retention removes it, but the group has moved past it, and nothing except that log line says it was skipped. Getting
+it processed means finding it from the log and publishing it again by hand. Configure a recoverer, such as the
+dead-letter publisher, and a back-off that outlasts a short outage.
+
+### A poison pill without the safety deserializer
+
+<JavaExample file="kafka/patterns/KafkaRetryPitfallsTest.java" region="no-safety-deserializer" test />
+
+Here the JSON failure happens inside `poll()`, before Spring Kafka has a record to hand to anyone. The consumer cannot
+move past it, so it fails on the same offset again and again, and the good event behind it waits forever. In one CI
+run the container logged `Consumer exception` 18 times in 25 milliseconds before the test stopped it, with Spring
+Kafka's own advice in the stack trace: "This error handler cannot process 'SerializationException's directly;
+please consider configuring an 'ErrorHandlingDeserializer' in the value and/or key deserializer". In production that is a stuck partition, a
+growing lag and a flood of logs.
+
+### Retries hold up the consumer thread
+
+The `DefaultErrorHandler` retries in place: by default it suspends the consumer thread through the back-off. That
+thread reads nothing else meanwhile, so every partition it owns waits, not just the failing one. With the container
+factory's default concurrency of 1, that is every partition of the topic. With a back-off of minutes, the thread can
+sleep longer than `max.poll.interval.ms` and lose its partitions; the Spring Kafka docs offer a
+`ContainerPausingBackOffHandler` for long delays. Keep in-place retries short, for brief outages.
+
+`@RetryableTopic` does it differently: it sends a failed event to a retry topic, to be tried again after a delay, and
+the main partition carries on. The cost is order. The docs say it plainly: "By using this strategy you lose Kafka's
+ordering guarantees for that topic." They also say it does not work with batch listeners or container transactions.
+Use it where events are independent, such as sending emails, and not where an order's events must apply in
+sequence.
+
+### A dead letter breaks the order of its key
+
+Once an event goes to the dead-letter topic, the consumer carries on with the next event in the partition, which
+may be a later event for the same order. If `OrderPlaced` is dead-lettered and `OrderCancelled` follows, the
+cancellation is processed first, and the replayed `OrderPlaced` arrives after it. So either the handler copes with
+events out of order, for example by recording a cancellation for an order it has not seen and applying it when the
+placement arrives, or the consumer stops instead of skipping. Spring Kafka has a
+`CommonContainerStoppingErrorHandler` for that; the price is that one bad event halts the whole topic until someone
+acts.
+
+### Smaller traps
+
+- **A dead-letter topic nobody reads.** Events there are failures that a person must look at. In my view a
+  dead-letter topic needs an alert on its size and a written way to replay it, or it is a slower way of losing
+  events.
+- **An outbox that only grows.** Published rows are not needed after a while. Delete them on a schedule, in small
+  batches.
+- **A transaction held open by the relay.** This relay keeps its transaction, and the advisory lock, open while it
+  waits for Kafka, and one send can take up to `delivery.timeout.ms`, 2 minutes by default. Keep the batch small, or
+  give the relay's producer a shorter `delivery.timeout.ms`; the producer docs say it should be at least
+  `request.timeout.ms` plus `linger.ms`.
+- **Two events of one order committing out of id order.** The relay publishes in id order, which is insert order,
+  not commit order. For one order this is only safe if the second change cannot insert its outbox row until the
+  first has committed. One way is for every change to lock the order's row first, for example by updating it, and
+  only then insert into the outbox (see <LessonLink id="data-transactions" />). If the outbox insert comes before
+  the lock, the ids can still end up in the wrong order. This is reasoning, not something this lesson's tests
+  check.
+
+## Interview questions
+
+<details class="qa">
+<summary>Why not just publish to Kafka after saving the order?</summary>
+
+Because the database and Kafka cannot commit together. If I send after the commit and the send fails, or the service
+dies first, the order exists and nothing announces it; if I send before the commit and the transaction rolls back, I
+have announced an order that does not exist. I showed both with tests. I use a transactional outbox: the event is
+saved as a row in the same transaction as the order, and a relay publishes unpublished rows and marks them. That turns
+"maybe lost" into "maybe duplicated", which consumers can handle.
+
+</details>
+
+<details class="qa">
+<summary>How do you make a Kafka consumer idempotent?</summary>
+
+Give every event an id when it is created, carry it in a header, and in the consumer insert that id into a table with
+a unique key in the same database transaction as the business change. If the insert finds the id already there, the
+handler does nothing. A check-first `SELECT` is not enough, because two deliveries can both check before either
+commits; only the unique key decides. And the id must come from the event, not from the topic, partition and offset:
+a re-sent event gets a new offset.
+
+</details>
+
+<details class="qa">
+<summary>What is a poison pill, and how do you stop one from blocking a partition?</summary>
+
+An event that fails on every attempt, such as invalid JSON or a value the code can never accept. If it fails in the
+listener, I classify the exception as not retryable so it goes straight to a dead-letter topic. If it fails during
+deserialization, it happens inside `poll()`, the consumer cannot move past it, and the partition stops; with Spring
+Kafka I wrap the real deserializer in an `ErrorHandlingDeserializer`, so the failure reaches the error handler as a
+record that can be dead-lettered with its original bytes.
+
+</details>
+
+<details class="qa">
+<summary>Blocking or non-blocking retries: how do you choose?</summary>
+
+Blocking retries keep the event in place, so order is kept while they run, but the consumer thread waits, and so
+does every partition it reads; I keep them short, for outages of a few seconds. Non-blocking retries, such as Spring
+Kafka's `@RetryableTopic`, move the event to a retry topic and let the partition continue, which suits long delays
+but gives up ordering. Even with blocking retries, once an event goes to the dead-letter topic its later events are
+processed before it is replayed. So for an order's state changes I use short blocking retries, then a dead-letter
+topic, and a handler that copes with a missing earlier event; if that is not possible, I stop the consumer instead
+of skipping. For independent events such as emails I can use retry topics.
+
+</details>
+
+<details class="qa">
+<summary>Can't Kafka transactions give you exactly-once instead of all this?</summary>
+
+Kafka transactions cover reading from Kafka and writing back to Kafka: the output and the consumer's offsets commit
+together. My problem has a database on both sides. The order service writes PostgreSQL and Kafka, and the loyalty
+service reads Kafka and writes PostgreSQL. Kafka's own design docs say that for an external system you coordinate
+the offset with the output, for example by storing it in the same place. The outbox and the idempotent consumer do
+that job with tools each side already has.
+
+</details>
+
+## Exercise
+
+**Publish a second event type through the outbox.** Add `OrderCancelled` to the examples and make the loyalty
+service take the points back.
+
+You are done when:
+
+1. Cancelling an order updates its row and writes an `OrderCancelled` outbox row in one transaction, and a test
+   shows that a failed cancellation leaves no outbox row.
+2. A relay test shows `OrderPlaced` published before `OrderCancelled` for the same order, with the order id as the key
+   of both.
+3. The ledger subtracts the points once, however many times `OrderCancelled` is delivered, and a test delivers it
+   twice.
+4. A test shows what happens when `OrderCancelled` arrives before `OrderPlaced` has been processed, for example
+   because `OrderPlaced` went to the dead-letter topic. Decide what the ledger should do, and write the decision in a
+   comment.
+
+## Quiz
+
+<Quiz id="kafka-patterns" />
+
+## Sources
+
+<Sources />

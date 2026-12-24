@@ -1,0 +1,59 @@
+{
+  "questions": [
+    {
+      "question": "The order service commits the order to PostgreSQL, then calls producer.send() and waits. The broker is unreachable and the send fails. What is the state afterwards?",
+      "options": [
+        "Neither the order nor the event exists, because the send failure rolls back the order",
+        "The order exists and no event will ever announce it",
+        "The event is queued in the producer and sent when the broker returns, however long that takes",
+        "Kafka stores the event in a dead-letter topic"
+      ],
+      "answer": 1,
+      "explanation": "The database transaction has already committed, and the failed send leaves no record that an event is owed. An outbox row, written in the same transaction as the order, is that record."
+    },
+    {
+      "question": "Why does the relay select rows WHERE published_at IS NULL rather than remembering the highest outbox id it has published?",
+      "options": [
+        "It is faster, because the partial index covers it",
+        "Outbox ids can be reused after rows are deleted",
+        "A row can be marked published by another relay",
+        "Ids are given out at insert time, so a row with a lower id can commit after a higher one and would be skipped"
+      ],
+      "answer": 3,
+      "explanation": "A slow transaction can take id 1 and commit after a fast one took id 2. A relay that had already passed id 2 never goes back for it, and the event is lost without an error, as the lesson's test shows."
+    },
+    {
+      "question": "A consumer deduplicates by checking SELECT 1 FROM handled_events WHERE event_id = ? and inserting the id if it is not found, in the same transaction as the change. The table has no unique key. Two deliveries of one event run at the same time. What can happen?",
+      "options": [
+        "Both see no row, both insert, and the change is applied twice",
+        "The second SELECT waits until the first transaction commits",
+        "The second insert fails with a unique violation",
+        "PostgreSQL detects the duplicate and rolls back one transaction"
+      ],
+      "answer": 0,
+      "explanation": "A SELECT does not wait for another transaction's uncommitted insert, and without a unique key nothing stops the second insert. A primary key on the event id, with ON CONFLICT DO NOTHING, makes the database decide."
+    },
+    {
+      "question": "A Spring Kafka listener's value deserializer is a plain JacksonJsonDeserializer. Someone publishes a value that is not JSON. What happens to the events behind it in that partition?",
+      "options": [
+        "They are processed; the bad value goes to <topic>-dlt after ten tries",
+        "They are processed; the bad value is logged and skipped",
+        "They wait: the consumer fails inside poll() on the same offset again and again",
+        "They are moved to a retry topic until the bad value is removed"
+      ],
+      "answer": 2,
+      "explanation": "The failure happens before there is a record to give the error handler, so the consumer never moves past it. Wrapping the deserializer in an ErrorHandlingDeserializer turns it into a failed record that can be dead-lettered with its original bytes."
+    },
+    {
+      "question": "The loyalty service adds points on OrderPlaced and removes them on OrderCancelled, using this lesson's error handler: short retries, then the dead-letter topic. OrderPlaced for ord-7 fails every retry. Both events have key ord-7. What happens next?",
+      "options": [
+        "OrderCancelled waits in the partition until the dead letter is replayed",
+        "OrderCancelled is processed before OrderPlaced is replayed, so the handler must cope with a cancellation for points it never added",
+        "Spring Kafka moves OrderCancelled to the dead-letter topic too, to keep the order's events together",
+        "The replayed OrderPlaced is processed first, because it has the lower offset"
+      ],
+      "answer": 1,
+      "explanation": "After an event is dead-lettered, the consumer moves on to the next event in the partition, which here is the cancellation. Retries keep order only while they run. Either the handler copes with events out of order, or the consumer stops instead of skipping, for example with CommonContainerStoppingErrorHandler."
+    }
+  ]
+}
