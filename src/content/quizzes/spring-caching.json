@@ -20,7 +20,7 @@
         "0, because the first request blocks the others until the TTL ends"
       ],
       "answer": 2,
-      "explanation": "sync = true only asks the cache to load once; whether it can is up to the cache. The in-memory ConcurrentMapCache did it, the default lock-free Redis writer did not, and the locking writer did, across two copies too, at the cost of a lock for the whole cache."
+      "explanation": "sync = true only asks the cache to load once; whether it can is up to the cache. The in-memory ConcurrentMapCache did it, the default lock-free Redis writer did not, and the locking writer did, across two copies too, at the cost of making every operation on that cache wait during a load."
     },
     {
       "question": "A @Transactional method changes a price and calls a method with @CacheEvict, then does more work before it commits. What can go wrong with a cache that is not transaction-aware?",

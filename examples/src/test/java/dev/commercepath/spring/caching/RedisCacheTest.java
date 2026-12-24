@@ -1,11 +1,17 @@
 package dev.commercepath.spring.caching;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +42,7 @@ class RedisCacheTest {
 
     final CountingSource source = new CountingSource();
     final List<AnnotationConfigApplicationContext> contexts = new ArrayList<>();
+    final ExecutorService pool = Executors.newFixedThreadPool(2);
     LettuceConnectionFactory rawConnection;
     StringRedisTemplate raw;
 
@@ -57,6 +64,7 @@ class RedisCacheTest {
 
     @AfterEach
     void stop() {
+        pool.shutdownNow();
         contexts.forEach(AnnotationConfigApplicationContext::close);
         rawConnection.destroy();
     }
@@ -109,14 +117,18 @@ class RedisCacheTest {
     // endregion redis-old-entry
 
     // region redis-stampede
-    /** The catalogue's manager, but with a writer that takes a lock in Redis. */
+    /**
+     * The catalogue's manager, but with a writer that takes a lock in Redis. The lock gets a timeout: without one,
+     * a copy that dies while loading leaves the whole cache locked.
+     */
     @Configuration(proxyBeanMethods = false)
     @EnableCaching
     static class LockingCache {
 
         @Bean
         RedisCacheManager cacheManager(RedisConnectionFactory redis) {
-            RedisCacheWriter writer = RedisCacheWriter.create(redis, settings -> settings.immediateWrites().enableLocking());
+            RedisCacheWriter writer = RedisCacheWriter.create(redis, settings -> settings.immediateWrites()
+                    .enableLocking(lock -> lock.lockTimeout(RedisCacheWriter.TtlFunction.just(Duration.ofSeconds(5)))));
             return RedisCacheManager.builder(writer).withCacheConfiguration("products", CacheConfig.products()).build();
         }
     }
@@ -152,4 +164,75 @@ class RedisCacheTest {
         assertThat(loadsForSixteenCallers(LockingCache.class, 2)).isEqualTo(1);
     }
     // endregion redis-stampede
+
+    // region redis-lock
+    /** The locking writer with its default settings, as the Spring Data Redis documentation shows it. */
+    @Configuration(proxyBeanMethods = false)
+    @EnableCaching
+    static class DefaultLockingCache {
+
+        @Bean
+        RedisCacheManager cacheManager(RedisConnectionFactory redis) {
+            RedisCacheWriter writer = RedisCacheWriter.create(redis, settings -> settings.immediateWrites().enableLocking());
+            return RedisCacheManager.builder(writer).withCacheConfiguration("products", CacheConfig.products()).build();
+        }
+    }
+
+    /** Starts loading RUN-9 on another thread and returns once the load holds the lock and is paused. */
+    Future<Product> startASlowLoad(ProductCatalogue catalogue, CountDownLatch release) throws InterruptedException {
+        CountDownLatch loading = new CountDownLatch(1);
+        source.afterEachRead(() -> {
+            loading.countDown();
+            CountingSource.await(release, 15);
+        });
+        Future<Product> load = pool.submit(() -> catalogue.product("RUN-9"));
+        assertThat(loading.await(5, TimeUnit.SECONDS)).isTrue();
+        source.afterEachRead(() -> {});
+        return load;
+    }
+
+    @Test
+    void withTheLockingWriterEvenAHitForAnotherProductWaitsForTheLoad() throws Exception {
+        ProductCatalogue catalogue = instance(LockingCache.class);
+        catalogue.product("SOX-1");                                    // cached before the slow load starts
+        CountDownLatch release = new CountDownLatch(1);
+        Future<Product> load = startASlowLoad(catalogue, release);
+
+        Future<Product> hit = pool.submit(() -> catalogue.product("SOX-1"));
+        assertThatThrownBy(() -> hit.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+
+        release.countDown();
+        assertThat(hit.get(5, TimeUnit.SECONDS).sku()).isEqualTo("SOX-1");
+        assertThat(load.get(5, TimeUnit.SECONDS).sku()).isEqualTo("RUN-9");
+        assertThat(source.loads()).isEqualTo(2);                       // SOX-1 once, RUN-9 once: the hit was a hit
+    }
+
+    @Test
+    void byDefaultTheLockNeverExpires() throws Exception {
+        ProductCatalogue catalogue = instance(DefaultLockingCache.class);
+        CountDownLatch release = new CountDownLatch(1);
+        Future<Product> load = startASlowLoad(catalogue, release);
+
+        assertThat(raw.hasKey("products~lock")).isTrue();
+        assertThat(raw.getExpire("products~lock", TimeUnit.SECONDS)).isEqualTo(-1L);   // -1: no expiry set
+
+        release.countDown();
+        load.get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void withATimeoutAStuckLoadBlocksTheCacheOnlyUntilTheLockExpires() throws Exception {
+        ProductCatalogue catalogue = instance(LockingCache.class);
+        catalogue.product("SOX-1");
+        CountDownLatch release = new CountDownLatch(1);
+        Future<Product> load = startASlowLoad(catalogue, release);   // plays a copy that hangs while loading
+
+        Future<Product> hit = pool.submit(() -> catalogue.product("SOX-1"));
+        assertThat(hit.get(10, TimeUnit.SECONDS).sku()).isEqualTo("SOX-1");
+        assertThat(load.isDone()).isFalse();                         // the stuck load still has not finished
+
+        release.countDown();
+        load.get(5, TimeUnit.SECONDS);
+    }
+    // endregion redis-lock
 }

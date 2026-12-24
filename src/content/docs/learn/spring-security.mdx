@@ -33,8 +33,11 @@ sources:
   - title: "RFC 9068: JWT Profile for OAuth 2.0 Access Tokens"
     url: https://www.rfc-editor.org/rfc/rfc9068
     checked: 2026-12-24
+  - title: "RFC 9728: OAuth 2.0 Protected Resource Metadata"
+    url: https://www.rfc-editor.org/rfc/rfc9728
+    checked: 2026-12-24
   - title: "OWASP API Security Top 10 2023: API1 Broken Object Level Authorization"
-    url: https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/
+    url: https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/
     checked: 2026-12-24
 ---
 
@@ -115,8 +118,9 @@ code. In short: 401 means "I don't know who you are", 403 means "I know, and the
    order and the first match wins.
 3. **Method security**, `@PreAuthorize` on a method, for rules too specific for URLs.
 
-None of these knows which order belongs to which customer. That check, called **object-level authorization**, is
-your code's job, and OWASP lists its absence first in its API Security Top 10, as "API1:2023 Broken Object Level
+A scope check cannot tell which order belongs to which customer; that needs the order itself. The check, called
+**object-level authorization**, can live in the query, in the code, or in a method-security expression that looks at
+the returned object. OWASP lists its absence first in its API Security Top 10, as "API1:2023 Broken Object Level
 Authorization".
 
 ## Working example
@@ -136,8 +140,11 @@ remembered to list still needs a token. And there is no session: each request ca
 
 <JavaExample file="spring/security/SecurityConfig.java" region="decoder" />
 
-- **`jwsAlgorithm(SignatureAlgorithm.RS256)`** is an allow-list of one. RFC 8725 requires libraries to "enable the
-  caller to specify a supported set of algorithms" and to use no others. Never take the algorithm from the token.
+- **`jwsAlgorithm(SignatureAlgorithm.RS256)`** is an allow-list of one. RS256 is already the default: the
+  documentation says "By default, NimbusJwtDecoder, and hence Resource Server, will only trust and verify tokens using
+  RS256". Naming it records the choice, and if your issuer signs with another algorithm, you replace it here rather
+  than adding to it. RFC 8725 requires libraries to "enable the caller to specify a supported set of algorithms" and
+  to use no others. Never let the token choose.
 - **The issuer validator** rejects tokens from any other authorization server, even a validly signed one.
 - **The audience validator** rejects tokens issued for another API. Without it, a token the same authorization server
   issued for the payments API would work on the order API too.
@@ -209,8 +216,11 @@ an advice that runs before the catch-all and throws the exception again, so that
 ### Checking the scope but not the owner
 
 The scope `orders:read` says this client may read orders, not which ones. Without the ownership check above, any
-customer could read any order by changing the id in the URL. It is the most common API flaw in OWASP's list, and no
-annotation fixes it. Write a test like `aCustomerCannotReadAnotherCustomersOrder` for every endpoint that takes an id.
+customer could read any order by changing the id in the URL. OWASP puts it first in its list, and a scope check
+cannot fix it, because the check needs the record. Do it in the query, as a lookup by id and customer, in the code,
+as here, or with method security: the Spring Security documentation shows
+`@PostAuthorize("returnObject.owner == authentication.name")`, which refuses to return an object the caller does not
+own. Write a test like `aCustomerCannotReadAnotherCustomersOrder` for every endpoint that takes an id.
 
 ### A token with no expiry
 
@@ -312,8 +322,9 @@ audience for the one service it calls.
 
 Because a scope says what kind of action a client may take, not which records. If the code loads the order by the id
 in the URL and returns it, any customer with `orders:read` can read any order by trying ids. That is broken object
-level authorization, first in OWASP's API Top 10. The fix is in the code: take the customer from the token's `sub` and
-load the order by id and customer, returning 404 otherwise. I test it with two customers' real tokens.
+level authorization, first in OWASP's API Top 10. The fix needs the record: take the customer from the token's `sub`
+and load the order by id and customer, returning 404 otherwise, or check the owner of the returned object with
+`@PostAuthorize`. I test it with two customers' real tokens.
 
 </details>
 

@@ -23,15 +23,15 @@
       "explanation": "Scopes say what kind of action is allowed, not which records. The ownership check is code, using sub from the signed token. The same 404 for both cases avoids confirming which order ids exist."
     },
     {
-      "question": "Why does the decoder in SecurityConfig name RS256 with jwsAlgorithm instead of trusting the alg in the token's header?",
+      "question": "An attacker signs a token with HMAC, using the order API's public key, which anyone can download, as the secret, and sets alg to HS256. Why does this lesson's decoder refuse it?",
       "options": [
-        "So a token signed with HMAC using the public key as the secret is refused",
-        "Because RS256 is faster to verify than other algorithms",
-        "Because the JWK set does not say which algorithm a key uses",
-        "So expired tokens are refused"
+        "It accepts only RS256, its default and the one SecurityConfig names, whatever the token's header says",
+        "HMAC tokens are always refused because they are not JWTs",
+        "The JWK set does not contain the key id in the header",
+        "The token has no exp claim"
       ],
       "answer": 0,
-      "explanation": "In an algorithm confusion attack, the attacker chooses HMAC and signs with the public key, which anyone can download. RFC 8725 requires an allow-list of algorithms chosen by the application, and the test shows the forged token gets 401."
+      "explanation": "This is algorithm confusion. A decoder that let the header choose the algorithm would check the HMAC with the public key and accept it. RFC 8725 requires an allow-list chosen by the application, and the test shows the forged token gets 401."
     },
     {
       "question": "@PreAuthorize refuses a call, and the application's @RestControllerAdvice has a handler for every Exception. What does the client get, as this lesson's test shows?",

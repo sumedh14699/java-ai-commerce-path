@@ -119,8 +119,9 @@ Each line answers a failure:
 
 - **`immediateWrites()`.** By default, the Spring Data Redis documentation says, writes and evictions with Lettuce are
   sent without waiting, so "a subsequent lookup may still see the previous entry, even when performed on the same
-  thread". With this setting, `changePrice` returns only after Redis has removed the entry. The cost is that the
-  calling thread waits for Redis.
+  thread". With this setting, an eviction is finished in Redis before the call that made it returns. Outside a
+  transaction, that means before `changePrice` returns; inside one, `transactionAware()` still delays it until the
+  commit. The cost is that the calling thread waits for Redis.
 - **`disableCreateOnMissingCache()`.** Without it, `@Cacheable("prodcuts")` quietly creates a second cache with the
   default settings, whose values are stored with Java serialization. With it, the misspelt name fails on the first
   call.
@@ -152,9 +153,17 @@ And on a real Redis, started by Testcontainers in CI, the entry is where the set
 
 <JavaExample file="spring/caching/CacheConfigTest.java" region="errors-test" test />
 
-The test points the cache at a port where nothing listens. The page still works, from the database. Before you rely
-on this, check that the database can take the full load, and give the Redis client short timeouts: a Redis that hangs
-instead of refusing makes every request wait for the timeout first.
+The tests point the cache at a port where nothing listens. Reads still work, from the database. So does a price
+change outside a transaction: the failed eviction is logged and swallowed. But if Redis was unreachable only for a
+moment, the old entry is still there when it comes back, and it is served until its TTL ends.
+
+Inside a transaction it is different. The eviction runs after the commit, called by the transaction manager rather
+than the caching proxy, so the error handler never sees the failure. The caller gets an exception for a price change
+that the database has already committed, and may tell the user it failed. Catch it where the transaction is started,
+or decide that a failed eviction should fail loudly; either way, decide.
+
+Before you rely on the fallback, check that the database can take the full load, and give the Redis client short
+timeouts: a Redis that hangs instead of refusing makes every request wait for the timeout first.
 
 ### Counting a stampede
 
@@ -172,12 +181,20 @@ On Redis, with the default writer, it does not:
 All three counts were measured in CI on Redis 8.12: sixteen loads with the default writer even with `sync = true`,
 and one load with the locking writer, on one running copy and across two. The locking writer takes a lock key in
 Redis, so it works across copies. The price is in the documentation: "Locking applies on the cache level, not per
-cache entry". While one product loads, writes for every other product in that cache wait too.
+cache entry". The next tests show what that means in practice.
 
-That leaves three choices, and the right one depends on the cost of a load. If loading a product is one indexed
-query, sixteen loads are harmless, and the default writer is fine. If one load is expensive, use the locking writer
-for that cache alone, or a per-key lock of your own. The jittered TTL helps in every case, because it stops many keys
-from expiring in the same second.
+<JavaExample file="spring/caching/RedisCacheTest.java" region="redis-lock" test />
+
+While one product loads, every operation on that cache waits, even a read of another product that is already
+cached. And with the default settings the lock key has no expiry. If a running copy dies while it holds the lock,
+every read of that cache waits until someone deletes the key. Give the lock a timeout longer than your slowest load,
+as `LockingCache` does with `lockTimeout`; then a stuck load blocks the cache only until the lock expires.
+
+So choose by the cost of a load. If loading a product is one indexed query, sixteen loads are harmless, and the
+default writer is fine. The locking writer suits a cache with one or a few expensive entries, such as a best-seller
+list, where a lock on the whole cache costs little more than a lock on one key. In my view, a large cache of expensive
+entries is worth a per-key lock of your own, or refreshing entries before they expire, but measure it as these tests
+do. The jittered TTL helps in every case, because it stops many keys from expiring in the same second.
 
 ## What goes wrong
 
@@ -233,7 +250,9 @@ cache.
 
 The fix is the version in the key. When `Product` changes shape, change `v1:` to `v2:`. The new release never reads
 the old entries, which expire by their TTL. During a rolling deploy, when old and new copies run side by side, each
-release reads and writes only its own keys.
+release reads and writes only its own keys. It also evicts only its own keys: a price change handled by a new copy
+leaves the old release's entry stale for the old copies until its TTL ends. Keep that window short, or the TTL short
+while both releases run.
 
 ### Redis down with the default error handler
 
@@ -284,18 +303,20 @@ A hot key is missing, and many requests miss at once and all load from the datab
 with a random jitter so that keys written together do not expire together, and I make sure only one caller loads a
 key. In Spring that is `@Cacheable(sync = true)`, but it only works if the cache supports it: an in-memory map does,
 while Spring Data Redis's default lock-free writer let all sixteen callers load in my test. Its locking writer allowed
-one load, across instances too, but it locks the whole cache, not one key. So I choose by the cost of a load.
+one load, across instances too, but it locks the whole cache, so even hits for other keys wait, and its lock never
+expires unless I set a timeout. So I choose by the cost of a load.
 
 </details>
 
 <details class="qa">
 <summary>How can a cache end up with a stale value even though you evict on every write?</summary>
 
-Two ways that I can show with a test. If the eviction runs before the transaction commits, a reader can load the old
-row in the gap and cache it again; a transaction-aware cache fixes that by evicting after the commit. And a slow
-reader that loaded the old row before the change can store it after the eviction. Nothing in the cache abstraction
-prevents the second, so the TTL is what bounds it. Where staleness is not acceptable, such as the price at checkout,
-I read from the database.
+Three ways that I can show with a test. If the eviction runs before the transaction commits, a reader can load the
+old row in the gap and cache it again; a transaction-aware cache fixes that by evicting after the commit. A slow
+reader that loaded the old row before the change can store it after the eviction, and nothing in the cache
+abstraction prevents that. And if Redis cannot be reached when the eviction runs, a logging error handler swallows
+the failure, and the old entry is still there when Redis comes back. The TTL is what bounds all three. Where
+staleness is not acceptable, such as the price at checkout, I read from the database.
 
 </details>
 
@@ -304,9 +325,11 @@ I read from the database.
 
 With Spring's default error handler the exception reaches the caller, so the page fails although the database is
 fine. I usually register a `LoggingCacheErrorHandler`, so a failed cache read is logged and the method runs against
-the database. Then two things matter: the database must survive the full load without the cache, and the Redis client
-needs short timeouts, because a Redis that hangs makes every request wait first. I would also alert on the error rate,
-since a silent fallback can hide an outage until the database struggles.
+the database. Then the database must survive the full load without the cache, and the Redis client needs short
+timeouts, because a Redis that hangs makes every request wait first. Writes need thought too: a failed eviction is
+swallowed, leaving an old entry for when Redis returns, and with a transaction-aware cache the eviction runs after
+the commit, outside the error handler, so the caller gets an exception for a change that is already saved. I would
+also alert on the error rate, since a silent fallback can hide an outage until the database struggles.
 
 </details>
 
