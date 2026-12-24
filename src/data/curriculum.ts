@@ -509,7 +509,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'Simple warehouse allocation, and where greedy fails',
   },
   {
-    id: 'dsa-intervals', track: 'dsa', phase: 5, week: 17, hours: 3, status: PLANNED,
+    id: 'dsa-intervals', track: 'dsa', phase: 5, week: 17, hours: 3, status: P,
     title: 'Intervals',
     summary: 'Sort by start, then merge, insert or count overlaps.',
     prerequisites: ['dsa-greedy'],
