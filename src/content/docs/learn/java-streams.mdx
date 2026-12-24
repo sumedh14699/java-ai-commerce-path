@@ -1,0 +1,314 @@
+---
+title: Streams and collectors
+description: How a stream pipeline runs, the collectors that build maps and reports, the traps in toMap, toList and parallel streams, and when a plain loop is the better choice.
+lastVerified: 2026-12-24
+sources:
+  - title: java.util.stream package summary (Java SE 21 API)
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/stream/package-summary.html
+    checked: 2026-12-24
+  - title: Stream (Java SE 21 API)
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/stream/Stream.html
+    checked: 2026-12-24
+  - title: Collectors (Java SE 21 API)
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/stream/Collectors.html
+    checked: 2026-12-24
+  - title: LongStream (Java SE 21 API)
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/stream/LongStream.html
+    checked: 2026-12-24
+  - title: Collection.parallelStream (Java SE 21 API)
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Collection.html
+    checked: 2026-12-24
+  - title: ForkJoinPool (Java SE 21 API)
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ForkJoinPool.html
+    checked: 2026-12-24
+  - title: ForkJoinTask.java source, OpenJDK jdk21u
+    url: https://github.com/openjdk/jdk21u/blob/master/src/java.base/share/classes/java/util/concurrent/ForkJoinTask.java
+    checked: 2026-12-24
+  - title: AbstractTask.java source (parallel stream tasks), OpenJDK jdk21u
+    url: https://github.com/openjdk/jdk21u/blob/master/src/java.base/share/classes/java/util/stream/AbstractTask.java
+    checked: 2026-12-24
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+Most service code turns one collection into another: paid orders into revenue, order lines into best sellers, status
+events into the latest status per order. Streams say *what* to compute in a few named steps, and collectors build
+the maps that reports need. They also have sharp edges that show up in production: a repeated key makes `toMap`
+throw, and a parallel stream can tie up threads that the rest of the service relies on. Interviewers ask when you
+would *not* use a stream, to see whether you know what one does.
+
+## Core idea
+
+### A pipeline: a source, some steps, one result
+
+A stream is not a collection. The Java documentation puts it plainly: "A stream is not a data structure that stores
+elements", and "An operation on a stream produces a result, but does not modify its source." A *pipeline* has three
+parts:
+
+1. **A source**: a collection, an array, `Stream.of(...)`, `IntStream.range(...)` or the lines of a file.
+2. **Intermediate operations**: `filter`, `map`, `flatMap`, `sorted`, `distinct`, `limit`. Each returns a new stream
+   and does no work yet. They are *lazy*.
+3. **One terminal operation**: `toList`, `collect`, `reduce`, `count`, `findFirst`, `anyMatch`, `forEach`. It runs the
+   pipeline and produces the result. After it, the stream is used up.
+
+### Elements flow one at a time
+
+A pipeline does not run `map` over every element and then `filter` over every result. Each element goes through all
+the steps before the next one starts, and a *short-circuiting* operation such as `findFirst`, `anyMatch` or `limit`
+stops as soon as it has its answer. For `Stream.of("run-9", "cap-1", "sock-7", "bag-2")`, then
+`.map(toUpperCase)`, `.filter(startsWith "S")` and `.findFirst()`:
+
+| Time | Element | `map` | `filter` | `findFirst` |
+|---|---|---|---|---|
+| 1 | `run-9` | `RUN-9` | dropped | waits |
+| 2 | `cap-1` | `CAP-1` | dropped | waits |
+| 3 | `sock-7` | `SOCK-7` | kept | returns `SOCK-7` and stops |
+| 4 | `bag-2` | never read | | |
+
+The test below records each call and checks exactly that order. Nothing at all runs until `findFirst` is called.
+
+<JavaExample file="java/streams/StreamPitfallsTest.java" region="lazy" test />
+
+A *stateful* operation such as `sorted` or `distinct` breaks the one-at-a-time flow. `sorted` cannot pass on the
+smallest element until it has seen them all, so it reads the whole input first. Put `filter` before `sorted` when
+you can, so there is less to sort.
+
+<JavaExample file="java/streams/StreamPitfallsTest.java" region="sorted-barrier" test />
+
+### Collectors build the result
+
+`collect` takes a *collector*: a recipe for putting elements into a result container. The `Collectors` class has one
+for most jobs.
+
+| You want | Use |
+|---|---|
+| A list | `stream.toList()` (Java 16), or `Collectors.toList()` |
+| A map with one value per key | `toMap(key, value)`; add a merge function if keys can repeat |
+| Groups of elements | `groupingBy(key)`, with a *downstream* collector such as `counting()`, `summingLong(...)`, `mapping(...)` or `reducing(...)` |
+| Two groups, by a yes or no test | `partitioningBy(test)` |
+| Text | `joining(", ")` |
+| Two results in one pass | `teeing(first, second, combine)` (Java 12) |
+| A sorted map or an `EnumMap` | pass a map factory: `groupingBy(key, TreeMap::new, downstream)` |
+
+For numbers, `mapToLong` and `mapToInt` give a `LongStream` or `IntStream`. They hold `long` or `int` values
+instead of boxed `Long` or `Integer` objects, and they add `sum`, `average` and `summaryStatistics`.
+
+### When a loop is better
+
+A stream is a good fit when each element is handled on its own: filter it, transform it, group it. A plain loop is
+better when:
+
+- **State passes from one element to the next**, such as a running total. A stream would need a variable outside the
+  lambda, and the documentation warns that "results may be nondeterministic or incorrect if the behavioral
+  parameters to the stream operations are *stateful*".
+- **That state decides when to stop**, as in "take orders until the courier's limit is reached".
+- **The body throws checked exceptions.** The functional interfaces that streams take, such as `Function`, cannot
+  throw them, so each lambda needs a try and catch.
+- **The loop is simply clearer**, for example when it updates several results together or works with indexes.
+
+Choose by how clearly the code reads. If speed matters, measure on your own data rather than assuming either form
+is faster.
+
+### Parallel streams
+
+`parallel()`, or `parallelStream()` on a collection, splits the work across threads. The documentation describes
+`parallelStream()` as returning "a possibly parallel Stream". In the JDK, the work runs as fork/join tasks, and a
+fork/join task that is not started inside a pool runs in the common pool. The `ForkJoinPool` documentation says
+"The common pool is used by any ForkJoinTask that is not explicitly submitted to a specified pool." So one
+`ForkJoinPool.commonPool()` is shared by every parallel stream in the JVM, and by other code that uses it.
+
+That makes three rules:
+
+1. Use parallel streams for CPU-heavy work on a large amount of data in memory, and only after measuring that it
+   helps.
+2. Do not call a database or a remote service from a parallel stream in a server. A blocked call holds a
+   common-pool thread, and every other parallel stream in the service waits for it.
+3. Never add to a shared `ArrayList` or `HashMap` from inside a parallel stream. They are not thread-safe, so
+   elements can be lost or an exception thrown. Let a collector build the result instead.
+
+## Working example
+
+Reports over a day of orders for a shoe shop. The code is in the
+[examples project](https://github.com/sumedh14699/java-ai-commerce-path/tree/main/examples), and each file has tests.
+Amounts are whole paise in a `long` (₹1 is 100 paise). The records follow the
+<LessonLink id="java-modern-syntax" /> lesson.
+
+**The data.** An order has a status, a date and lines. Only paid and shipped orders count as sales.
+
+<JavaExample file="java/streams/Order.java" region="model" />
+
+**Revenue.** `filter`, then `mapToLong`, then a reduction. `reduce(0L, Math::addExact)` throws if the total
+overflows. `sum()` would not: it "is equivalent to: return reduce(0, Long::sum)", and `Long.sum` wraps round.
+
+<JavaExample file="java/streams/SalesReport.java" region="revenue" />
+
+**Counting and grouping.** The map factory decides the result's type and order. An `EnumMap` lists statuses in
+declaration order; a `TreeMap` keeps the days sorted. `reducing` with `Math::addExact` is the overflow-safe way to
+add up inside a group.
+
+<JavaExample file="java/streams/SalesReport.java" region="by-status" />
+
+**Two results in one pass.** `teeing` sends each order to both collectors, then builds a `Summary` from the two
+answers.
+
+<JavaExample file="java/streams/SalesReport.java" region="summary" />
+
+**Best sellers.** `flatMap` turns each order into its lines, `groupingBy` adds up units per SKU, and a second stream
+over the map's entries sorts and keeps the top `n`. The SKU breaks ties, so the answer never depends on the order in
+which a `HashMap` happens to iterate.
+
+<JavaExample file="java/streams/SalesReport.java" region="top-skus" />
+
+The same job with loops, for comparison. The tests run both on 200 random days and check that they agree. Neither is
+wrong; the stream names the steps, and the loop shows the data structures.
+
+<JavaExample file="java/streams/SalesReport.java" region="top-skus-loop" />
+
+**The latest status of each order.** Status events arrive out of order, and there are several per order. `toMap`
+with a merge function keeps one value per key, and the map factory keeps the order IDs sorted.
+
+<JavaExample file="java/streams/SalesReport.java" region="latest-status" />
+
+**A job for a loop.** The courier takes orders, in the order given, until a daily value limit. Each decision depends
+on the total so far, and the loop stops at the first order that does not fit. Both are plain in a loop.
+
+<JavaExample file="java/streams/SalesReport.java" region="within-cap" />
+
+## What goes wrong
+
+Each case is a test in `StreamPitfallsTest`, run on Java 21.
+
+**Using a stream twice.** A stream is used up by its terminal operation. The next operation on it throws
+`IllegalStateException`. Keep the source, and call `.stream()` again.
+
+<JavaExample file="java/streams/StreamPitfallsTest.java" region="consumed" test />
+
+**`toMap` with a repeated key or a null value.** The documentation says that if the keys contain duplicates "an
+IllegalStateException is thrown when the collection operation is performed". A product feed with the same SKU twice
+then fails the whole report. Pass a merge function that states which value wins. A null value throws
+`NullPointerException`.
+
+<JavaExample file="java/streams/StreamPitfallsTest.java" region="to-map" test />
+
+**Three kinds of list.** `stream.toList()` returns a list where "calls to any mutator method will always cause
+UnsupportedOperationException to be thrown", and it accepts nulls. `Collectors.toList()` gives no guarantees about
+the list; today it can be changed, but code should not rely on that. `Collectors.toUnmodifiableList()` throws on a
+null element.
+
+<JavaExample file="java/streams/StreamPitfallsTest.java" region="to-list" test />
+
+**Expecting `groupingBy` to keep an order.** The documentation says "There are no guarantees on the type, mutability,
+serializability, or thread-safety of the Map or List objects returned". When order matters, pass a `TreeMap` or
+`LinkedHashMap` factory.
+
+<JavaExample file="java/streams/StreamPitfallsTest.java" region="grouping-order" test />
+
+**Putting work in `peek`.** `peek` "exists mainly to support debugging". When a stream can work out the answer
+without visiting the elements, as `count()` can for a list, the documentation allows it to skip them, and then
+`peek` never runs. Never put logic you need in `peek`.
+
+<JavaExample file="java/streams/StreamPitfallsTest.java" region="peek" test />
+
+**A sum that wraps round.** On overflow, `LongStream.sum()` quietly gives a wrong, negative answer. Use
+`reduce(0L, Math::addExact)` for money.
+
+<JavaExample file="java/streams/StreamPitfallsTest.java" region="sum-overflow" test />
+
+**Forgetting where parallel work runs.** Every element of this parallel stream ran on the calling thread or on a
+common-pool worker. That pool is shared, which is why blocking calls do not belong there.
+
+<JavaExample file="java/streams/StreamPitfallsTest.java" region="parallel-pool" test />
+
+**Building a list by hand in parallel.** Adding to an `ArrayList` from `forEach` on a parallel stream can lose
+elements or throw. The result is different on each run, so it cannot be shown with a reliable test. The safe version
+lets the stream collect: it keeps encounter order, even in parallel.
+
+<JavaExample file="java/streams/StreamPitfallsTest.java" region="parallel-safe" test />
+
+## Interview questions
+
+<details class="qa">
+<summary>What is the difference between intermediate and terminal operations, and what does "lazy" mean in practice?</summary>
+
+Intermediate operations such as `filter`, `map` and `sorted` return a new stream and do no work when called. A
+terminal operation such as `collect`, `count` or `findFirst` runs the pipeline. Lazy means two things: nothing runs
+until the terminal operation, and then elements pass through all the steps one at a time, so a short-circuiting
+terminal operation like `findFirst` can stop early and never read the rest. Stateful steps such as `sorted` must see
+every element first.
+
+</details>
+
+<details class="qa">
+<summary>How do `stream.toList()`, `Collectors.toList()` and `Collectors.toUnmodifiableList()` differ?</summary>
+
+`stream.toList()`, from Java 16, returns an unmodifiable list and allows null elements. `Collectors.toList()` makes no
+promise about the list's type or mutability; today it returns a list you can change, but code that changes it
+relies on something the API does not guarantee. `Collectors.toUnmodifiableList()` returns an unmodifiable list and throws
+`NullPointerException` on a null element. Use `toList()` unless you need a list you can change, and then say so with
+`toCollection(ArrayList::new)`.
+
+</details>
+
+<details class="qa">
+<summary>What happens when `toMap` meets the same key twice? And what map does `groupingBy` return?</summary>
+
+The two-argument `toMap` throws `IllegalStateException` when the collect runs. Pass a merge function as the third
+argument to decide which value wins, and a map factory as the fourth when you need a particular map type. A null
+value makes it throw `NullPointerException`. `groupingBy` promises nothing about the map type or its order, so pass
+`TreeMap::new`, `LinkedHashMap::new` or an `EnumMap` supplier when order matters.
+
+</details>
+
+<details class="qa">
+<summary>When would you write a loop instead of a stream?</summary>
+
+When state carries from one element to the next, such as a running total, and especially when that state decides
+when to stop. When the body throws checked exceptions. When the loop updates several results together or needs
+indexes. And whenever the loop is simply easier to read and debug. Streams fit element-by-element transformations,
+grouping and aggregation. I would not choose either for speed without measuring.
+
+</details>
+
+<details class="qa">
+<summary>Would you use parallel streams in a Spring Boot service?</summary>
+
+Rarely. In the JDK, parallel streams run on the common fork/join pool, shared by the whole JVM. A request that calls
+a database or another service from a parallel stream blocks common-pool threads, and every other parallel stream
+then waits. Splitting the work and merging the results also costs something, so a parallel stream can be slower than a
+sequential one, especially on small inputs. I would use one only for
+CPU-heavy work on a large amount of data in memory, after measuring, and use an executor I control for I/O.
+
+</details>
+
+## Exercise
+
+**Revenue by category.** Write `CategoryReport.revenueByCategory(List<Order> orders, Map<String, String> categoryOfSku)`
+in your own copy of the examples project, using the `Order` record above. It returns a `SortedMap<String, Long>` from
+category name to revenue in paise.
+
+You are done when your JUnit tests pass for all of these:
+
+1. No orders give an empty map.
+2. One paid order with a shoe and two pairs of socks gives two categories with the right totals.
+3. Lines of the same category from different orders are added together.
+4. A SKU that is missing from `categoryOfSku` is counted under `uncategorised`.
+5. Placed and cancelled orders are left out.
+6. The categories come out in alphabetical order.
+7. A total that would overflow a `long` throws `ArithmeticException`.
+8. 100,000 orders take well under a second.
+
+Hint: filter the orders first, then `flatMap` to their lines, then `groupingBy` with a `TreeMap` factory and an
+overflow-safe downstream collector.
+
+## Quiz
+
+<Quiz id="java-streams" />
+
+## Sources
+
+<Sources />

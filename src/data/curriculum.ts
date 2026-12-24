@@ -121,7 +121,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: [],
   },
   {
-    id: 'java-streams', track: 'main', phase: 1, week: 2, hours: 4, status: PLANNED,
+    id: 'java-streams', track: 'main', phase: 1, week: 2, hours: 4, status: P,
     title: 'Streams and collectors',
     summary: 'Streams, collectors, and when a plain loop is better.',
     prerequisites: ['java-collections'],

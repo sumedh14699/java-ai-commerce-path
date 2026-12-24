@@ -567,6 +567,8 @@ a.roadmap-lesson__title {
   margin-bottom: 0.5rem;
   font-weight: 600;
   color: var(--sl-color-white);
+  /* A long code token in a question must wrap, not widen the page. */
+  overflow-wrap: anywhere;
 }
 .quiz__code {
   margin: 0.25rem 0 0.75rem;

@@ -1,0 +1,60 @@
+{
+  "questions": [
+    {
+      "question": "What does log hold after this code runs?",
+      "code": "List<String> log = new ArrayList<>();\nStream.of(\"a\", \"b\", \"c\")\n    .map(s -> { log.add(\"map \" + s); return s; })\n    .filter(s -> { log.add(\"filter \" + s); return s.equals(\"b\"); })\n    .findFirst();",
+      "options": [
+        "map a, map b, map c, filter a, filter b, filter c",
+        "map a, filter a, map b, filter b",
+        "map a, filter a, map b, filter b, map c, filter c",
+        "Nothing, because streams are lazy"
+      ],
+      "answer": 1,
+      "explanation": "Each element passes through every step before the next one starts, and findFirst stops as soon as b passes the filter, so c is never read. Laziness means nothing runs until the terminal operation; findFirst is that terminal operation here."
+    },
+    {
+      "question": "A product feed lists the SKU RUN-9 twice. What happens when you collect it with toMap(Product::sku, Product::name)?",
+      "options": [
+        "Keeps the first name",
+        "Keeps the last name",
+        "Throws IllegalStateException",
+        "Returns a map with a list of both names"
+      ],
+      "answer": 2,
+      "explanation": "The two-argument toMap throws IllegalStateException on a repeated key. Pass a merge function, such as (first, second) -> second, to say which value wins."
+    },
+    {
+      "question": "Which call can fail on a list returned by stream.toList()?",
+      "options": [
+        "list.get(0)",
+        "list.contains(null)",
+        "list.add(\"CAP-1\")",
+        "list.stream()"
+      ],
+      "answer": 2,
+      "explanation": "Stream.toList() returns an unmodifiable list, so any method that would change it throws UnsupportedOperationException. It does accept null elements, so contains(null) is fine."
+    },
+    {
+      "question": "Why does LongStream.of(Long.MAX_VALUE, 1).sum() return a negative number?",
+      "options": [
+        "sum() uses double arithmetic",
+        "sum() is reduce(0, Long::sum), and long addition wraps round on overflow",
+        "The stream is parallel by default",
+        "It is a bug that was fixed after Java 21"
+      ],
+      "answer": 1,
+      "explanation": "The documentation says sum() is equivalent to reduce(0, Long::sum). Plain long addition overflows silently, so use reduce(0L, Math::addExact) when a wrong total must never go unnoticed, as with money."
+    },
+    {
+      "question": "A request handler calls a remote pricing service for each SKU inside skus.parallelStream().map(...). What is the main risk?",
+      "options": [
+        "The prices come back in a random order",
+        "The blocked calls hold threads of the JVM-wide common pool, so other parallel streams wait",
+        "parallelStream() is not allowed on a List",
+        "Each SKU is priced twice"
+      ],
+      "answer": 1,
+      "explanation": "In the JDK, parallel streams run on ForkJoinPool's common pool, which the whole JVM shares. Blocking I/O there starves other users of the pool. Order is kept when collecting from an ordered source, so that is not the problem."
+    }
+  ]
+}
