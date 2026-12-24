@@ -21,14 +21,15 @@ class EstimateTest {
         long pageViewsPerDay = ordersPerDay * 5;            // assumed: each order's page is opened 5 times
         long courierUpdatesPerDay = ordersPerDay * 6;       // assumed: 6 tracking updates per order
         double busiestHour = 3;                             // assumed: the busiest hour is 3 times the average
+        int bytesPerUpdate = 300;                           // assumed: one row with its index entries
 
         double reads = Estimate.peak(Estimate.perSecond(pageViewsPerDay), busiestHour);
         double writes = Estimate.peak(Estimate.perSecond(courierUpdatesPerDay), busiestHour);
 
         assertThat(reads).isCloseTo(347, within(1.0));     // so: hundreds a second, not thousands; one database
         assertThat(writes).isCloseTo(417, within(1.0));    // so: as many writes as reads; not a read-only cache problem
-        assertThat(Estimate.gigabytesPerYear(courierUpdatesPerDay, 300))
-                .isCloseTo(1_314, within(1.0));            // so: about 1.3 TB a year; partition by month, archive old ones
+        assertThat(Estimate.gigabytesPerYear(courierUpdatesPerDay, bytesPerUpdate))
+                .isCloseTo(1_314, within(1.0));            // so: at most 1.3 TB a year (every day a sale day); partition by month
         assertThat(Estimate.inFlight(reads, Duration.ofMillis(10)))
                 .isCloseTo(3.5, within(0.1));              // so: if a read holds a connection 10 ms, the pool is not the limit
     }

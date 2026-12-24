@@ -46,6 +46,7 @@ const { paths, caption } = Astro.props;
               )}
               <p class="flow-node">
                 <strong>{step.name}</strong>
+                {step.detail && <span class="visually-hidden">, </span>}
                 {step.detail && <span class="flow-detail">{step.detail}</span>}
               </p>
             </li>
