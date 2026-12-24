@@ -37,6 +37,9 @@ public final class TransactionRetry {
                     if (!RETRYABLE.contains(e.getSQLState()) || attempt >= maxAttempts) {
                         throw e;
                     }
+                } catch (RuntimeException e) {
+                    connection.rollback();   // a bug in the work: end the transaction, and do not retry
+                    throw e;
                 }
             }
         }

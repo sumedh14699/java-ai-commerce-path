@@ -4,8 +4,6 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -96,15 +94,11 @@ public final class Stock {
      */
     public static boolean reserveBasket(Connection connection, Map<String, Integer> basket) throws SQLException {
         Map<String, Integer> sorted = new TreeMap<>(basket);
-        List<String> missing = new ArrayList<>();
         for (Map.Entry<String, Integer> line : sorted.entrySet()) {
             int available = read(connection, "SELECT available FROM stock WHERE sku = ? FOR UPDATE", line.getKey());
             if (available < line.getValue()) {
-                missing.add(line.getKey());
+                return false;   // the caller rolls back, which releases the locks taken so far
             }
-        }
-        if (!missing.isEmpty()) {
-            return false;   // the caller rolls back, which releases the locks
         }
         for (Map.Entry<String, Integer> line : sorted.entrySet()) {
             update(connection, "UPDATE stock SET available = available - ? WHERE sku = ?", line.getValue(), line.getKey());

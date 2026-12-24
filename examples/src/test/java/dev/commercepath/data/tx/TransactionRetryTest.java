@@ -3,6 +3,7 @@ package dev.commercepath.data.tx;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -84,5 +85,19 @@ class TransactionRetryTest {
         })).extracting(e -> ((SQLException) e).getSQLState()).isEqualTo("40001");
 
         assertThat(attempts).hasValue(3);
+    }
+
+    @Test
+    void aBugInTheWorkRollsBackAndIsNotRetried() throws SQLException {
+        AtomicInteger attempts = new AtomicInteger();
+
+        assertThatThrownBy(() -> TransactionRetry.inTransaction(dataSource, Connection.TRANSACTION_SERIALIZABLE, 3, c -> {
+            attempts.incrementAndGet();
+            throw new IllegalStateException("bug");
+        })).isInstanceOf(IllegalStateException.class);
+
+        assertThat(attempts).hasValue(1);
+        verify(connection).rollback();
+        verify(connection, never()).commit();
     }
 }

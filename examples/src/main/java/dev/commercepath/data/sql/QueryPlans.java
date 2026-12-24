@@ -15,7 +15,7 @@ public final class QueryPlans {
     private QueryPlans() {}
 
     // region explain
-    /** The plan PostgreSQL would use, without cost estimates, so the text is the same on every run. */
+    /** The plan PostgreSQL would use, without the cost estimates. The plan can change as the data grows. */
     public static String explain(Connection connection, String sql) throws SQLException {
         return lines(connection, "EXPLAIN (COSTS OFF) " + sql);
     }

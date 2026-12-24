@@ -19,8 +19,10 @@ public final class CampaignBudget {
 
     // region redeem
     /**
-     * Checks what has been spent, then records one more discount if it fits. Both steps read and write
-     * different rows, so no row lock protects the rule: only the isolation level can.
+     * Checks what has been spent, then records one more discount if it fits. The check reads rows that this
+     * method never updates, so it takes no lock on them, and two of these at once can both pass. Serializable
+     * isolation prevents that; so does locking one row per campaign, or keeping a running total that one
+     * atomic UPDATE checks and changes.
      */
     public static boolean redeem(Connection connection, String campaign, long discountPaise, long budgetPaise)
             throws SQLException {

@@ -50,6 +50,14 @@ class StockTest {
 
     // region lost-update
     @Test
+    void readThenWriteIsCorrectWhenItRunsAlone() throws SQLException {
+        try (Connection connection = dataSource.getConnection()) {
+            assertThat(Stock.reserveReadThenWrite(connection, "RUN-9", 1)).isTrue();
+            assertThat(Stock.reserveReadThenWrite(connection, "RUN-9", 1)).isFalse();   // none left
+        }
+    }
+
+    @Test
     void readThenWriteSellsTheLastPairTwice() throws SQLException {
         try (Connection asha = begin(); Connection ravi = begin()) {
             int ashaSaw = Stock.available(asha, "RUN-9");

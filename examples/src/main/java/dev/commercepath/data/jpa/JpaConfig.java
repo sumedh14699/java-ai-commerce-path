@@ -13,8 +13,9 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 
 // region config
 /**
- * What Spring Boot's JPA starter sets up for you, written out: Hibernate as the JPA provider, a transaction
- * manager, and Spring Data repositories. The application supplies the DataSource.
+ * Hibernate as the JPA provider, a JPA transaction manager and Spring Data repositories, set up by hand. Spring
+ * Boot's JPA starter creates the same kinds of bean from properties. The three Hibernate settings are this
+ * example's own choices, not Boot defaults. The application supplies the DataSource.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableJpaRepositories(basePackageClasses = OrderRepository.class)

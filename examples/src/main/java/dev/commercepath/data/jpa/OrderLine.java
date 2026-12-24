@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
+// region mapping
 @Entity
 @Table(name = "order_lines")
 public class OrderLine {
@@ -16,13 +17,14 @@ public class OrderLine {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)   // JPA's default for @ManyToOne is EAGER
     private ShopOrder order;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)   // loaded from the database the first time it is used
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)   // a proxy, loaded the first time it is used
     private Product product;
 
     private int quantity;
+    // endregion mapping
 
     protected OrderLine() {}
 
