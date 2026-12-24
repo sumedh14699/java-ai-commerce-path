@@ -465,9 +465,7 @@ td[data-state='removed'] {
   left: 0;
   z-index: 1;
   background: var(--sl-color-bg);
-  box-shadow:
-    -0.2rem 0 0 var(--sl-color-bg),
-    0.2rem 0 0 var(--sl-color-bg);
+  box-shadow: 0 0 0 0.2rem var(--sl-color-bg);
 }
 .viz-table tbody th[data-sticky] {
   white-space: nowrap;
