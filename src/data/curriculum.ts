@@ -127,7 +127,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['java-collections'],
   },
   {
-    id: 'java-concurrency', track: 'main', phase: 1, week: 2, hours: 6, status: PLANNED,
+    id: 'java-concurrency', track: 'main', phase: 1, week: 2, hours: 6, status: P,
     title: 'Concurrency',
     summary: 'Executors, CompletableFuture, locks and virtual threads.',
     prerequisites: ['java-collections'],

@@ -1,0 +1,297 @@
+---
+title: Concurrency
+description: Executors, CompletableFuture, atomics, locks and virtual threads, through a product page that calls three services and a stock count that must never go below zero.
+lastVerified: 2026-12-24
+sources:
+  - title: Executors (Java SE 21 API)
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/Executors.html
+    checked: 2026-12-24
+  - title: ExecutorService (Java SE 21 API)
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ExecutorService.html
+    checked: 2026-12-24
+  - title: ThreadPoolExecutor (Java SE 21 API)
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ThreadPoolExecutor.html
+    checked: 2026-12-24
+  - title: CompletableFuture (Java SE 21 API)
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/CompletableFuture.html
+    checked: 2026-12-24
+  - title: ConcurrentHashMap (Java SE 21 API)
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ConcurrentHashMap.html
+    checked: 2026-12-24
+  - title: ReentrantLock (Java SE 21 API)
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/locks/ReentrantLock.html
+    checked: 2026-12-24
+  - title: "JEP 444: Virtual Threads"
+    url: https://openjdk.org/jeps/444
+    checked: 2026-12-24
+  - title: "JEP 491: Synchronize Virtual Threads without Pinning"
+    url: https://openjdk.org/jeps/491
+    checked: 2026-12-24
+  - title: "JEP 453: Structured Concurrency (Preview)"
+    url: https://openjdk.org/jeps/453
+    checked: 2026-12-24
+  - title: "JEP 506: Scoped Values"
+    url: https://openjdk.org/jeps/506
+    checked: 2026-12-24
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+A product page needs a price, a stock count and reviews from three services. Calling them one after another adds
+their delays together; calling them at the same time costs only the slowest. Meanwhile, thousands of shoppers reserve
+stock at once, and a count that two threads change together can sell the last pair of shoes twice. These bugs pass
+every test on a laptop and appear under load. Interviews ask about `CompletableFuture`, locks and virtual threads to
+see whether you can reason about them.
+
+## Core idea
+
+### Threads, pools and executors
+
+A *platform thread* is a thread of the operating system. It is costly to create and to keep, so services reuse a few
+of them in a *thread pool*. An *executor* separates handing over work from running it: you `submit` a task, and the
+executor decides which thread runs it and when.
+
+`ThreadPoolExecutor` is the usual pool. It has a number of core threads, a queue for tasks that wait, a maximum
+number of threads, and a *rejection policy* for when the queue is full. The shortcut `Executors.newFixedThreadPool(n)`
+creates "a thread pool that reuses a fixed number of threads operating off a shared unbounded queue". Unbounded means
+that under load the queue simply grows, using memory, while every request waits longer.
+
+An `ExecutorService` can be used in a try-with-resources block. Its `close()` stops new work and "waits until all
+tasks have completed execution and the executor has terminated".
+
+### Futures that compose
+
+A `Future` is a result that will exist later; `get()` blocks until it does. A `CompletableFuture` lets you say what to
+do with the result without blocking:
+
+| You want | Use |
+|---|---|
+| Run a task on an executor | `supplyAsync(task, executor)` |
+| Change the result | `thenApply(f)` |
+| Start another async step that needs the result | `thenCompose(f)` |
+| Combine two results | `a.thenCombine(b, (x, y) -> ...)` |
+| Wait for many | `allOf(futures...)` |
+| Recover from a failure | `exceptionally(error -> fallback)` or `handle(...)` |
+| Give up after a while | `orTimeout(...)`, or `completeOnTimeout(fallback, ...)` |
+
+Without an executor argument, the async methods "are performed using the ForkJoinPool.commonPool()", the same pool
+that parallel streams use (see <LessonLink id="java-streams" />). Pass your own executor for anything that blocks.
+
+### Shared state: races, atomics and locks
+
+A *race condition* is a result that depends on how threads happen to interleave. Two shapes cause most of them:
+
+- **Check, then act**: `if (available >= 1) available -= 1;`. Two threads can both pass the check before either
+  writes.
+- **Read, change, write**: `count++` is three steps, and two threads can read the same old value.
+
+There are three main tools, from narrowest to widest:
+
+1. **An atomic variable**, such as `AtomicInteger`. `compareAndSet(expected, next)` changes the value only if it
+   still equals what this thread read. It needs no lock, and it protects one variable.
+2. **A concurrent collection**, such as `ConcurrentHashMap`. For `compute` and `merge`, "The entire method invocation
+   is performed atomically", so each key can be updated safely by many threads.
+3. **A lock**: `synchronized`, or `ReentrantLock`. Use one when several values must change together. `ReentrantLock`
+   adds `tryLock` with a timeout, and `lockInterruptibly`, so that a waiting thread can be interrupted.
+
+These tools also make one thread's writes *visible* to another. Without them, a thread may keep seeing an old value.
+A `volatile` field gives visibility for a single value, but not atomic updates.
+
+A *deadlock* is two threads that each hold a lock the other needs, so both wait for ever. The cure is a single global
+order: every thread that needs several locks takes them in that order.
+
+### Virtual threads
+
+A *virtual thread*, standard since Java 21, is a thread managed by the JVM instead of the operating system. It runs
+on a *carrier*, a platform thread, and when it blocks on I/O, the JVM takes it off its carrier so that another virtual
+thread can use it. So a service can have one thread per request, or per call, even when thousands are waiting on the
+network at once.
+
+Three points from JEP 444, which defines them:
+
+- "Virtual threads are not faster threads": they do not run code any faster. They help when many tasks spend their
+  time waiting.
+- "Virtual threads are cheap and plentiful, and thus should never be pooled: A new virtual thread should be created
+  for every application task." To limit how many calls reach a slow service at once, use a `Semaphore`, not a small
+  pool.
+- In Java 21, a virtual thread is *pinned* to its carrier "When it executes code inside a synchronized block or
+  method". A pinned thread that blocks keeps its carrier busy. JEP 444 advises replacing `synchronized` with
+  `ReentrantLock` where a block runs often and guards long I/O. JEP 491, in Java 24, removed nearly all of this
+  pinning.
+
+| Feature | In Java 21 | Later |
+|---|---|---|
+| Virtual threads | standard | |
+| `synchronized` without pinning | not yet | Java 24 |
+| Structured concurrency | a preview | still a preview in Java 25 |
+| Scoped values | a preview | standard in Java 25 |
+
+The examples here use only standard Java 21 features.
+
+## Working example
+
+The code is in the
+[examples project](https://github.com/sumedh14699/java-ai-commerce-path/tree/main/examples), and each file has tests.
+Amounts are whole paise.
+
+**Three calls at once.** Each call starts on the executor that was passed in. Price and stock are required, so if
+either fails, the page fails. Reviews are optional: `completeOnTimeout` gives up after the budget, and
+`exceptionally` turns a failure into an empty list. The test proves the calls overlap: each fake service waits at a
+barrier that opens only when all three have started.
+
+<JavaExample file="java/concurrency/ProductPage.java" region="load" />
+
+**A stock count without a lock.** The loop reads the count, checks it, and writes the new value only if nobody
+changed it in between. If someone did, it reads again.
+
+<JavaExample file="java/concurrency/Stock.java" region="reserve" />
+
+**Testing it under contention.** A latch holds eight threads at the start line, then releases them together. 400
+attempts on 100 units must sell exactly 100. A test like this cannot prove that there is no race, but
+releasing all the threads at once makes one much more likely to show.
+
+<JavaExample file="java/concurrency/StockTest.java" region="never-oversells" test />
+
+**A whole cart, or nothing.** Several counts must change together, so this needs locks. Each SKU has its own lock,
+so carts with different products never wait for each other, and the locks are always taken in alphabetical order, so
+two carts cannot deadlock. The test runs eight shoppers with random two-item carts and checks that every unit is
+accounted for.
+
+<JavaExample file="java/concurrency/CartReservations.java" region="reserve-cart" />
+
+**Many blocking calls on virtual threads.** One virtual thread per call, then `get()` on each future, which rethrows
+a call that failed. The test runs 10,000 calls that each block for 20 ms and checks that every one ran on a virtual
+thread.
+
+<JavaExample file="java/concurrency/StockLookup.java" region="virtual" />
+
+## What goes wrong
+
+Each case is a test in `ConcurrencyPitfallsTest`. Latches and barriers force the bad interleaving every time.
+
+**Check, then act.** Both threads check before either writes, so both sell the last pair. The barrier stands in for
+anything that pauses a thread at the wrong moment. `Stock.reserve` closes the gap with `compareAndSet`.
+
+<JavaExample file="java/concurrency/ConcurrencyPitfallsTest.java" region="race" test />
+
+**Locks taken in opposite orders.** One cart locks shoes then socks; another locks socks then shoes. Each holds one
+lock and waits for the other. With `lock()` they would wait for ever. Here `tryLock` gives up after 100 ms, which
+shows the cycle. Fix the order instead.
+
+<JavaExample file="java/concurrency/ConcurrencyPitfallsTest.java" region="deadlock" test />
+
+**A queue with no limit.** A bounded queue rejects work when it is full, which you can see, count and handle. The
+queue behind `newFixedThreadPool` has no limit, so overload shows up as memory use and slow requests instead.
+
+<JavaExample file="java/concurrency/ConcurrencyPitfallsTest.java" region="bounded-queue" test />
+
+**Wrapped exceptions.** `join()` wraps a failure in `CompletionException` and `get()` wraps it in
+`ExecutionException`. Check the cause, not the outer type.
+
+<JavaExample file="java/concurrency/ConcurrencyPitfallsTest.java" region="wrapped-exceptions" test />
+
+**No timeout.** A future that nothing completes waits for ever, and so does the request thread that joins it. Give
+every remote call a time budget.
+
+<JavaExample file="java/concurrency/ConcurrencyPitfallsTest.java" region="timeouts" test />
+
+**A failure nobody reads.** A task passed to `submit` keeps its exception inside the `Future`. If nobody calls
+`get()`, the failure is never seen.
+
+<JavaExample file="java/concurrency/ConcurrencyPitfallsTest.java" region="lost-failure" test />
+
+**Blocking calls on the common pool.** `supplyAsync` without an executor runs on the common pool, which parallel
+streams share. A slow call there holds a thread that other work needs.
+
+**Thread-local caches with virtual threads.** Code that keeps an expensive object, such as a connection, in a
+`ThreadLocal` so that tasks on the same pooled thread can reuse it gets no reuse with virtual threads, because each
+task has a new thread. JEP 444 says to "Change such code to use alternative caching strategies".
+
+## Interview questions
+
+<details class="qa">
+<summary>How would you call three services at the same time and combine the results, with a time limit?</summary>
+
+Start each call with `CompletableFuture.supplyAsync(call, executor)` on an executor meant for blocking work, not the
+common pool. Combine them with `thenCombine` or `allOf`. Give each call a budget with `orTimeout`, or
+`completeOnTimeout` with a fallback for optional data, and handle failures with `exceptionally` or `handle`. Decide
+for each part whether it is required: here a missing price fails the page, and missing reviews do not. With virtual
+threads, the same thing can be written as plain blocking code on a virtual-thread executor.
+
+</details>
+
+<details class="qa">
+<summary>When would you use `AtomicInteger`, `synchronized` or `ReentrantLock`?</summary>
+
+`AtomicInteger`, or another atomic, when the shared state is one value: its compare-and-set updates need no lock.
+A lock when several values must change together. `synchronized` is shorter and releases itself when the block ends.
+`ReentrantLock` adds `tryLock` with a timeout, interruptible waiting and an optional fair order. In Java 21 it also
+avoids pinning virtual threads, which `synchronized` causes when it blocks. For a map, `ConcurrentHashMap.compute`
+or `merge` updates one key atomically.
+
+</details>
+
+<details class="qa">
+<summary>What is a deadlock, and how do you prevent one?</summary>
+
+Two or more threads each hold a lock and wait for a lock another of them holds, so none can continue. Prevent it by
+taking locks in one global order, such as sorted by SKU, by holding as few locks as possible for as short a time as
+possible, or by avoiding locks with atomics and concurrent collections. `tryLock` with a timeout turns a deadlock
+into a failure you can see and retry. A thread dump shows which thread holds and waits for which lock.
+
+</details>
+
+<details class="qa">
+<summary>What are virtual threads, and when do they help?</summary>
+
+Threads managed by the JVM, standard since Java 21. A virtual thread that blocks on I/O is taken off its carrier
+platform thread, so many thousands can wait at once on a few platform threads. They help when many tasks spend most
+of their time waiting, as request handlers do. They do not make CPU work faster. Create one per task instead of
+pooling them, and limit access to a scarce resource with a `Semaphore`. In Java 21, blocking inside `synchronized`
+pins the virtual thread to its carrier, so prefer `ReentrantLock` there; Java 24 removed most of this pinning.
+
+</details>
+
+<details class="qa">
+<summary>Why is `Executors.newFixedThreadPool` risky in a server, and what would you use?</summary>
+
+Its queue has no limit. When work arrives faster than the threads finish it, tasks pile up, memory grows and every
+request waits longer, with no clear error. I would create a `ThreadPoolExecutor` with a bounded queue and a rejection
+policy, such as `AbortPolicy` to fail fast or `CallerRunsPolicy` to slow the caller down, and watch the queue size.
+For blocking I/O on Java 21, a virtual-thread executor with a `Semaphore` around the scarce resource is often
+simpler.
+
+</details>
+
+## Exercise
+
+**Refresh prices, a few at a time.** The pricing service allows only a limited number of calls at once. Write
+`PriceRefresher.refresh(List<String> skus, PriceSource source, int maxInFlight)` in your own copy of the examples
+project. It returns a `Result(Map<String, Long> prices, Map<String, String> failures)`. Run each call on a virtual
+thread, and use a `Semaphore` to limit how many run at once.
+
+You are done when your JUnit tests pass for all of these:
+
+1. An empty list gives an empty result.
+2. One SKU gives its price.
+3. A SKU whose call throws appears in `failures` with the message, and the other SKUs still get prices.
+4. A SKU listed twice is fetched once.
+5. A test counts calls in progress with an `AtomicInteger`, and keeps the highest count. It never goes above
+   `maxInFlight`, and with enough SKUs it reaches it.
+6. 1,000 SKUs that each take 10 ms, with `maxInFlight` of 50, finish in well under 2 seconds.
+7. `maxInFlight` below 1 throws `IllegalArgumentException`.
+
+Hint: acquire the permit inside the task, and release it in a `finally` block.
+
+## Quiz
+
+<Quiz id="java-concurrency" />
+
+## Sources
+
+<Sources />

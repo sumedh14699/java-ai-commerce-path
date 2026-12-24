@@ -1,0 +1,60 @@
+{
+  "questions": [
+    {
+      "question": "Two threads run reserve(1) at the same moment on a count of 1. What can happen?",
+      "code": "boolean reserve(int quantity) {\n    if (available >= quantity) {\n        available -= quantity;\n        return true;\n    }\n    return false;\n}",
+      "options": [
+        "Exactly one succeeds, because the method is short",
+        "Both can succeed, because each can pass the check before either writes",
+        "Neither succeeds",
+        "The JVM throws ConcurrentModificationException"
+      ],
+      "answer": 1,
+      "explanation": "Check, then act is not atomic. Both threads can read 1, pass the check, and subtract, selling one unit twice. Use compareAndSet on an AtomicInteger, ConcurrentHashMap.compute, or a lock around the check and the write."
+    },
+    {
+      "question": "Cart A locks SHOES then SOCKS. Cart B locks SOCKS then SHOES. Both use lock(). What is the risk, and the usual fix?",
+      "options": [
+        "A race condition; make the fields volatile",
+        "A deadlock; take the locks in one global order, such as sorted by SKU",
+        "Starvation; use a fair lock",
+        "None; ReentrantLock detects deadlocks"
+      ],
+      "answer": 1,
+      "explanation": "Each cart can hold one lock while it waits for the other, so both wait for ever. If every thread takes locks in the same order, that cycle cannot form."
+    },
+    {
+      "question": "What does Executors.newFixedThreadPool(10) do when tasks arrive faster than ten threads can finish them?",
+      "options": [
+        "Rejects the extra tasks with RejectedExecutionException",
+        "Starts more threads",
+        "Queues them in a queue with no size limit",
+        "Runs them on the caller's thread"
+      ],
+      "answer": 2,
+      "explanation": "Its threads work off a shared unbounded queue, so the backlog grows without limit. A ThreadPoolExecutor with a bounded queue and a rejection policy makes overload visible instead."
+    },
+    {
+      "question": "A CompletableFuture fails with IllegalStateException inside supplyAsync. What does join() throw?",
+      "options": [
+        "IllegalStateException",
+        "CompletionException, with the IllegalStateException as its cause",
+        "ExecutionException, with the IllegalStateException as its cause",
+        "Nothing; it returns null"
+      ],
+      "answer": 1,
+      "explanation": "join() throws an unchecked CompletionException that wraps the real failure. get() throws a checked ExecutionException instead. Check the cause in either case."
+    },
+    {
+      "question": "Which statement about virtual threads in Java 21 is true?",
+      "options": [
+        "They run CPU-heavy code faster than platform threads",
+        "They should be kept in a pool and reused",
+        "Blocking inside a synchronized block pins the virtual thread to its carrier thread",
+        "They cannot use ThreadLocal"
+      ],
+      "answer": 2,
+      "explanation": "In Java 21, a virtual thread that blocks inside synchronized stays on its carrier, keeping that platform thread busy; Java 24 removed most of this pinning. Virtual threads are not faster, should be created per task, and do support thread-local variables."
+    }
+  ]
+}
