@@ -55,19 +55,24 @@ class HotMethodsTest {
         List<String> ordered = skus("ORD-", 500);   // none of these are in the catalogue
         Path file = dir.resolve("profile.jfr");
 
+        String me = Thread.currentThread().getName();
+        List<Sample> mine;
         try (Recording recording = new Recording()) {
             recording.enable("jdk.ExecutionSample").withPeriod(Duration.ofMillis(10));
             recording.start();
-            long end = System.nanoTime() + Duration.ofSeconds(1).toNanos();
-            while (System.nanoTime() < end) {
-                MissingSkus.slow(catalogue, ordered);
-            }
+            // A busy machine can deliver far fewer samples than one per 10 ms, so run in one-second rounds until
+            // there are enough to judge, for at most ten seconds.
+            long giveUp = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+            do {
+                long end = System.nanoTime() + Duration.ofSeconds(1).toNanos();
+                while (System.nanoTime() < end) {
+                    MissingSkus.slow(catalogue, ordered);
+                }
+                recording.dump(file);   // everything recorded so far
+                mine = HotMethods.read(file).stream().filter(s -> s.thread().equals(me)).toList();
+            } while (mine.size() < 50 && System.nanoTime() < giveUp);
             recording.stop();
-            recording.dump(file);
         }
-
-        String me = Thread.currentThread().getName();
-        List<Sample> mine = HotMethods.read(file).stream().filter(s -> s.thread().equals(me)).toList();
         assertThat(mine).hasSizeGreaterThan(10);
 
         long inSlow = mine.stream()
