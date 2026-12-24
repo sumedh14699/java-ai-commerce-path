@@ -25,3 +25,13 @@ export function withBase(path: string, base: string = readBase()): string {
 export function lessonHref(lesson: Pick<Lesson, 'id' | 'track'>, base?: string): string {
   return withBase(lessonPath(lesson), base);
 }
+
+/** How the practice list names a pattern: a link once its lesson is published, and "(planned)" text before that. */
+export function patternLink(
+  lesson: Pick<Lesson, 'id' | 'track' | 'title' | 'status'>,
+  base?: string,
+): { title: string; href: string | null } {
+  return lesson.status === 'published'
+    ? { title: lesson.title, href: lessonHref(lesson, base) }
+    : { title: `${lesson.title} (planned)`, href: null };
+}

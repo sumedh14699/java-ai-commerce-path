@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dedent, extractRegion, listRegions, stripMarkers } from '../../src/lib/code-regions.ts';
-import { lessonHref, withBase } from '../../src/lib/paths.ts';
+import { lessonHref, patternLink, withBase } from '../../src/lib/paths.ts';
 
 describe('withBase', () => {
   const base = '/java-ai-commerce-path/';
@@ -25,6 +25,18 @@ describe('withBase', () => {
   it('builds lesson links', () => {
     expect(lessonHref({ id: 'dsa-stack', track: 'dsa' }, base)).toBe('/java-ai-commerce-path/dsa/dsa-stack/');
     expect(lessonHref({ id: 'data-sql', track: 'main' }, base)).toBe('/java-ai-commerce-path/learn/data-sql/');
+  });
+
+  it('links a published pattern and marks a planned one, so no practice link can 404', () => {
+    expect(patternLink({ id: 'dsa-stack', track: 'dsa', title: 'Stack', status: 'published' }, base)).toEqual({
+      title: 'Stack',
+      href: '/java-ai-commerce-path/dsa/dsa-stack/',
+    });
+    // Every DSA lesson is published now, so this case uses a made-up lesson.
+    expect(patternLink({ id: 'dsa-made-up', track: 'dsa', title: 'Made up', status: 'planned' }, base)).toEqual({
+      title: 'Made up (planned)',
+      href: null,
+    });
   });
 });
 

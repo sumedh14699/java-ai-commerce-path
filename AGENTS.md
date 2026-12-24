@@ -261,7 +261,7 @@ Finish and verify each phase before starting the next.
 - [x] **A. Foundation:** scaffold, theme, curriculum data, roadmap page, CI, live deployment
 - [x] **B. First complete slice:** `java-collections` and `dsa-sliding-window` in full, including visualizer, tested Java, quiz and progress
 - [x] **C. Learning system:** home page, revision, practice list, search, export and import
-- [ ] **D. DSA track:** remaining patterns, in curriculum order
+- [x] **D. DSA track:** remaining patterns, in curriculum order
 - [ ] **E. Phases 1 to 3 content**, then the fast path
 - [ ] **F. Phases 4 and 5 content**
 - [ ] **G. Capstone and interview pages**

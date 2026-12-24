@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import { problems, problemsForPattern } from '../../src/data/problems.ts';
-import { lessons } from '../../src/data/curriculum.ts';
 import { clearProgress, seedProgress } from './helpers.ts';
 
 /** The learning system: the practice list with filters, the revision queue and the home page's due list. */
@@ -52,14 +51,9 @@ test('practice page filters by pattern, difficulty and status', async ({ page })
   await list.getByLabel('Status').selectOption('todo');
   await expect(list.locator('.problem')).toHaveCount(ladder.length - 1);
 
-  // A pattern with a published lesson links to it; a planned one says so.
+  // A pattern with a published lesson links to it. Planned patterns are covered by the patternLink unit test.
   await list.getByLabel('Status').selectOption('all');
   await expect(list.locator('.problem__pattern a').first()).toHaveAttribute('href', /\/dsa\/dsa-sliding-window\/$/);
-  const planned = lessons.find((l) => l.track === 'dsa' && l.status !== 'published' && problems.some((p) => p.pattern === l.id));
-  if (planned) {
-    await list.getByLabel('Pattern').selectOption(planned.id);
-    await expect(list.locator('.problem__pattern').first()).toContainText('(planned)');
-  }
 });
 
 test('revise page reviews due items and schedules the next review', async ({ page }) => {
