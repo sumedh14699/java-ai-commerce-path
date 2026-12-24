@@ -36,9 +36,11 @@ public final class FlashSale {
 
     // region buy
     public Result buy(String sku, String customerId) {
-        if (!gate.tryEnter(sku)) {
+        StockGate.Pass pass = gate.tryEnter(sku, customerId);
+        if (pass == StockGate.Pass.SOLD_OUT) {
             return Result.SOLD_OUT;                                   // most buyers stop here
         }
+        boolean tookUnit = pass == StockGate.Pass.IN;                 // AGAIN: a retry, which takes no second unit
         Result result;
         try {
             result = Objects.requireNonNull(tx.execute(status -> {
@@ -57,11 +59,13 @@ public final class FlashSale {
                 return Result.BOUGHT;
             }));
         } catch (RuntimeException failure) {
-            gate.giveBack(sku);                                       // nothing was sold, so the unit goes back
+            if (tookUnit) {
+                gate.giveBack(sku, customerId);                       // nothing was sold, so the unit goes back
+            }
             throw failure;
         }
-        if (result == Result.ALREADY_BOUGHT) {
-            gate.giveBack(sku);
+        if (tookUnit && result == Result.ALREADY_BOUGHT) {
+            gate.giveBack(sku, customerId);
         }
         return result;
     }

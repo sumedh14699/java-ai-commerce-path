@@ -3,7 +3,9 @@ package dev.commercepath.design.cases;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.ServerSocket;
+import java.time.Duration;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
+import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -35,6 +37,12 @@ final class CasesRedis {
             throw new UncheckedIOException(e);
         }
         return started(new LettuceConnectionFactory(new RedisStandaloneConfiguration("localhost", port)));
+    }
+
+    /** A connection to a local port that gives up on each command after the timeout. */
+    static LettuceConnectionFactory at(int port, Duration commandTimeout) {
+        return started(new LettuceConnectionFactory(new RedisStandaloneConfiguration("localhost", port),
+                LettuceClientConfiguration.builder().commandTimeout(commandTimeout).build()));
     }
 
     static void flush(StringRedisTemplate template) {

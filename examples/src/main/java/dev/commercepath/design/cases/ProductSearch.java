@@ -48,7 +48,7 @@ public final class ProductSearch {
         return hits.isEmpty() ? similarTitles(userInput, maxPricePaise, limit) : hits;
     }
 
-    /** No word matched, so perhaps a typo: compare the input with each stretch of each title, letter by letter. */
+    /** The words found nothing within the filters, so perhaps a typo: compare with each stretch of each title. */
     List<Hit> similarTitles(String userInput, long maxPricePaise, int limit) {
         return jdbc.query("""
                 SELECT sku, title, price_paise

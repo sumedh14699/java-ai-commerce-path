@@ -66,21 +66,32 @@ class FlashSaleTest {
 
     // region retry-test
     @Test
-    void pressingBuyTwiceTakesOneUnitAndGivesTheOtherBack() {
-        gate.open("TV-55", 2);
+    void aRetryAfterTheLastUnitIsToldItBoughtNotThatItIsSoldOut() {
+        gate.open("TV-55", 1);
 
         assertThat(sale.buy("TV-55", "customer-1")).isEqualTo(Result.BOUGHT);
         assertThat(sale.buy("TV-55", "customer-1")).isEqualTo(Result.ALREADY_BOUGHT);   // a retry after a timeout
-        assertThat(sale.buy("TV-55", "customer-2")).isEqualTo(Result.BOUGHT);          // the unit went back to the gate
+        assertThat(sale.buy("TV-55", "customer-2")).isEqualTo(Result.SOLD_OUT);
+        assertThat(available()).isEqualTo(19);                                          // one unit sold, once
     }
 
     @Test
     void aPurchaseThatFailsGivesItsUnitBack() {
         gate.open("TV-55", 1);
 
-        assertThatThrownBy(() -> sale.buy("TV-55", null)).isInstanceOf(DataAccessException.class);   // fails in the database
+        assertThatThrownBy(() -> sale.buy("TV-55", "customer-\u0000"))   // PostgreSQL text cannot hold a zero byte
+                .isInstanceOf(DataAccessException.class);
 
         assertThat(sale.buy("TV-55", "customer-2")).isEqualTo(Result.BOUGHT);
+    }
+
+    @Test
+    void aBuyerWhoseFirstAttemptDiedBeforeTheDatabaseGetsTheUnitOnRetry() {
+        gate.open("TV-55", 1);
+        assertThat(gate.tryEnter("TV-55", "customer-1")).isEqualTo(StockGate.Pass.IN);   // then the instance crashed
+
+        assertThat(sale.buy("TV-55", "customer-2")).isEqualTo(Result.SOLD_OUT);   // the gate thinks the unit is gone
+        assertThat(sale.buy("TV-55", "customer-1")).isEqualTo(Result.BOUGHT);     // the database still had it
     }
     // endregion retry-test
 }
