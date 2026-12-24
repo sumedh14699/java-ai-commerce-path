@@ -153,7 +153,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['java-modern-syntax'],
   },
   {
-    id: 'spring-rest', track: 'main', phase: 2, week: 4, hours: 5, status: PLANNED,
+    id: 'spring-rest', track: 'main', phase: 2, week: 4, hours: 5, status: P,
     title: 'REST APIs with Spring',
     summary: 'API design, validation, errors, versioning and idempotency.',
     prerequisites: ['spring-core'],
