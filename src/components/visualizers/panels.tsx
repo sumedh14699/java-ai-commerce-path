@@ -249,7 +249,7 @@ function NodesView({ panel }: { panel: NodesPanel }) {
             {n.label}
           </text>
           {n.note && (
-            <text x={n.x} y={n.y - NODE_R - 6} class="viz-node__note">
+            <text x={n.x} y={n.noteBelow ? n.y + NODE_R + 14 : n.y - NODE_R - 6} class="viz-node__note">
               {n.note}
             </text>
           )}

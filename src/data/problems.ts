@@ -126,7 +126,7 @@ export const problems: readonly Problem[] = [
   // Backtracking
   lc('binary-watch', 'Binary Watch', 'easy', 'dsa-backtracking', 'Choose which LEDs are on; prune hours above 11 and minutes above 59.'),
   lc('sum-of-all-subset-xor-totals', 'Sum of All Subset XOR Totals', 'easy', 'dsa-backtracking', 'For each element, branch on "take it" or "skip it".'),
-  lc('subsets', 'Subsets', 'medium', 'dsa-backtracking', 'Record the current path at every node of the decision tree, not only at leaves.'),
+  lc('subsets', 'Subsets', 'medium', 'dsa-backtracking', 'Take or skip each value and record at the leaves; or loop over the rest and record at every node.'),
   lc('combination-sum', 'Combination Sum', 'medium', 'dsa-backtracking', 'Allow reuse by not advancing the index; stop when the sum passes the target.'),
   lc('permutations', 'Permutations', 'medium', 'dsa-backtracking', 'Mark a value used, recurse, then unmark it: that undo is the backtrack.'),
   lc('n-queens', 'N-Queens', 'hard', 'dsa-backtracking', 'One queen per row; track used columns and both diagonals in sets.'),

@@ -77,6 +77,8 @@ export interface GraphNode {
   state?: CellState;
   /** Small text next to the node, such as a distance. */
   note?: string;
+  /** Put the note under the node instead of above it, for nodes that edges reach from above. */
+  noteBelow?: boolean;
 }
 
 export interface GraphEdge {

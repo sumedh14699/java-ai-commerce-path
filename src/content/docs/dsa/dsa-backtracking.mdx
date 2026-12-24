@@ -1,0 +1,165 @@
+---
+title: Backtracking
+description: Explore a tree of choices depth-first, undo each choice on the way back, and prune branches that cannot work. Subsets, permutations, combination sum, N-Queens and product bundles within a budget.
+---
+
+import Visualizer from '../../../components/visualizers/Visualizer.tsx';
+import JavaExample from '../../../components/JavaExample.astro';
+import PracticeLadder from '../../../components/PracticeLadder.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+
+**Backtracking** builds answers one choice at a time. Each partial answer is a node in a tree of choices. The search
+walks that tree depth-first. It makes a choice, explores everything that follows from it, then **undoes** the choice
+and tries the next one. Undoing is the "back" in backtracking: one shared path is changed and changed back, instead of
+copying it at every step.
+
+The tree is usually exponential. A set of n values has 2ⁿ subsets and n! orderings. Backtracking does not change
+that when the question asks for all of them. What it adds is **pruning**: as soon as a partial answer cannot lead to
+a valid one, skip everything below it.
+
+## How to recognise it
+
+- The question says **all**, **every** or **list**: all subsets, all permutations, all combinations, all ways to
+  split a string.
+- The answer is built from choices under rules: place queens, fill a Sudoku, find a word in a grid.
+- "Choose some items whose sum is exactly the target", or "within the limit".
+- The input is small, often 20 items or fewer, because the answer itself can be exponential.
+- If the question only wants a **count** or the **best** value, and the same sub-question keeps coming up, dynamic
+  programming is usually faster. See <LessonLink id="dsa-dp-1d" />.
+
+## Visualizer
+
+Each mode draws the tree of choices as the search explores it: subsets by taking or skipping each value, every
+ordering of a few values, and product bundles within a budget, where branches that cannot fit are pruned. The path
+panel shows the shared list being changed and changed back. On the drawing, the left and right arrow keys step, and
+Home and End jump.
+
+<Visualizer client:visible algorithm="backtracking" />
+
+What to watch:
+
+- In subsets, the left branch at each level takes the value and the right branch skips it. Every leaf is one subset.
+- When a branch is finished, the search steps back to the node above it, and the path loses its last choice. That
+  step is the undo. The path never changes by more than one choice per step.
+- In bundles, each node shows the total so far, with the option's name above it. A dashed outline marks a pruned
+  branch: even the cheapest way to finish would break the budget. The options in each slot are sorted by price, so
+  every later option in that slot is skipped too.
+
+## Brute force first
+
+List every subset by counting from 0 to 2ⁿ − 1, and read each number's bits as "in" or "out":
+
+<JavaExample file="dsa/backtracking/Backtracking.java" region="brute-force" />
+
+That is fine when every subset is wanted, since there are 2ⁿ of them anyway. It is wasteful when most subsets are
+not wanted. To find bundles within a budget, it would build every combination, then filter. The work is always the
+product of the slot sizes: 8 slots of 6 options is 1,679,616 bundles, even if only a few fit.
+
+**The better idea.** Build each answer one choice at a time, and stop a branch as soon as it cannot work. For a
+budget, compute the cheapest possible finish for the slots not chosen yet. If the total so far, plus this option,
+plus that cheapest finish is over budget, then no bundle below this choice fits. Because the options are sorted by
+price, no later option in the slot fits either, so the loop can `break`.
+
+**Why it works.** A pruned node has only invalid bundles below it, because the cheapest finish is a true lower bound
+on every finish. So pruning never drops a valid answer. In the worst case, such as a budget so large that everything
+fits, nothing can be pruned and the cost is the same as brute force. With a tight budget, most of the tree is never
+visited. The test with 8 slots of 6 options checks the answer against all 1,679,616 combinations,
+and requires the search to try fewer than a tenth of the partial bundles.
+
+## Java template
+
+**Subsets: take or skip.** The same list is shared by every call. It is changed before exploring and changed back
+after:
+
+<JavaExample file="dsa/backtracking/Backtracking.java" region="subsets" />
+
+**Permutations: choose any unused value.** Two things change, the path and the `used` flags, so both are undone:
+
+<JavaExample file="dsa/backtracking/Backtracking.java" region="permutations" />
+
+**Combination sum: reuse, and prune on a sorted list.** Passing `i` rather than `i + 1` lets a candidate be used
+again. Starting from `start` stops the same combination from appearing in another order:
+
+<JavaExample file="dsa/backtracking/Backtracking.java" region="combination-sum" />
+
+**N-Queens: prune with sets.** Place one queen per row. A column, a diagonal and an anti-diagonal each have a number
+that is the same on every square they cover, so three boolean arrays answer "is this square attacked?" in O(1):
+
+<JavaExample file="dsa/backtracking/Backtracking.java" region="queens" />
+
+The tests cover no values, one value, repeated values, 300 random combination sums checked against a plain count of
+every mix, the known N-Queens counts for n from 0 to 10, all 40,320 orderings of 8 values, and all 65,536 subsets of
+16 values checked against the bitmask version.
+
+## Complexity
+
+| Problem | Time | Space |
+|---|---|---|
+| Subsets | O(2ⁿ · n): 2ⁿ leaves, and copying each takes up to n | O(n) for the path and the calls, plus the output |
+| Permutations | O(n! · n) | O(n), plus the output |
+| Combination sum | Exponential; pruning skips every candidate above what is left | O(target / smallest candidate) deep |
+| N-Queens | Far below the nⁿ ways to put one queen in each row, because of pruning | O(n) |
+| Bundles | At most the product of the slot sizes; pruning usually cuts most of it | O(number of slots), plus the output |
+
+When every answer must be listed, nothing can beat the size of the output. 2ⁿ subsets take at least 2ⁿ steps to
+write down.
+
+## Practice ladder
+
+<PracticeLadder pattern="dsa-backtracking" />
+
+## Common mistakes
+
+- **Recording the path without copying it.** The same list keeps changing, so by the end every recorded answer is
+  the same list, often empty. Record `List.copyOf(path)`.
+- **Forgetting an undo.** A choice that is not undone leaks into the sibling branches. Undo everything you changed,
+  in reverse order: the path and any `used` flags or sets.
+- **Duplicates from repeated input.** With `[3, 3, 5]`, both 3s start the same combinations. Sort, then skip a value
+  equal to the one before it at the same level: `i > start && a[i] == a[i - 1]`.
+- **`break` where only `continue` is safe.** Breaking out of the loop is only correct when the options are sorted so
+  that every later one fails too. Otherwise, skip just this one.
+- **`i` versus `i + 1`.** Passing `i` allows reuse, and `i + 1` does not. Read the problem for which one it wants.
+- **Running it on input that is too big.** 25 values have over 33 million subsets. Check the size first, and cap the
+  number of results.
+- **Backtracking when only a count or a best value is needed.** If sub-questions repeat, dynamic programming answers
+  each one once.
+
+## Engineering use
+
+**Product bundles within a budget.** A configurator lets a shopper build a bundle: one phone, one case and one
+charger, for under ₹13,000. Each slot multiplies the number of combinations, so the search must prune:
+
+<JavaExample file="dsa/backtracking/BundleFinder.java" region="model" />
+
+<JavaExample file="dsa/backtracking/BundleFinder.java" region="search" />
+
+<JavaExample file="dsa/backtracking/BundleFinderTest.java" region="usage" test />
+
+Design notes:
+
+- **Prune with a true lower bound.** `cheapestRest` is the least the remaining slots can cost. Real bundles often
+  have bundle discounts or "buy two, get one" rules. Then the sum of list prices is no longer a lower bound, and
+  pruning with it would drop bundles that do fit. The bound must use the lowest price each item could end up at.
+- **Prices come from the pricing service.** The search adds up prices it was given. It must not make them up or
+  trust them from a client. <LessonLink id="commerce-pricing" /> covers price lists and promotions.
+- **Cap the results, and know what the cap returns.** The `limit` stops the whole search as soon as it is reached, at
+  every level. It returns the first bundles found in search order, not the cheapest ones: the usage test finds ₹12,797
+  before ₹12,297. Trying the cheapest option first in each slot only makes early bundles cheap in that slot. To show
+  the N cheapest bundles, search without a limit and keep the best N in a heap (see <LessonLink id="dsa-heap" />), or
+  rank them afterwards.
+- **Make the order stable.** Equal prices are ordered by SKU, so the same request always gives the same bundles, which
+  matters for caching and for tests.
+- **Know when not to do this.** Shops with a fixed set of bundles should define them ahead of time. Searching live is
+  for configurators with a few slots and a few options each.
+
+## Self-check
+
+Explain it aloud in 60 seconds, without notes:
+
+1. The three steps at every node: choose, explore, undo, and why the undo is needed.
+2. Why a recorded path must be copied.
+3. How sorting turns a skipped option into a `break` for the whole loop.
+4. Why pruning with the cheapest finish never drops a bundle that fits.
+5. When dynamic programming would be a better fit than backtracking.
+
+Then pick "Tight budget: 70" and say which options get pruned, and in what order, before you press Play.

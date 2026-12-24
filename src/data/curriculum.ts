@@ -461,7 +461,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'Best sellers',
   },
   {
-    id: 'dsa-backtracking', track: 'dsa', phase: 3, week: 10, hours: 5, status: PLANNED,
+    id: 'dsa-backtracking', track: 'dsa', phase: 3, week: 10, hours: 5, status: P,
     title: 'Backtracking',
     summary: 'Explore choices depth-first, and undo them when they fail.',
     prerequisites: ['dsa-trees'],
@@ -469,7 +469,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'Product bundle combinations',
   },
   {
-    id: 'dsa-graphs', track: 'dsa', phase: 3, week: 11, hours: 5, status: PLANNED,
+    id: 'dsa-graphs', track: 'dsa', phase: 3, week: 11, hours: 5, status: P,
     title: 'Graphs: BFS, DFS and topological sort',
     summary: 'Explore connections level by level, or follow one path to the end.',
     prerequisites: ['dsa-trees'],

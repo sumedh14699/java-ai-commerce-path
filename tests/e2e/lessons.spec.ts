@@ -109,6 +109,9 @@ test('quiz scores answers and remembers the best score', async ({ page }) => {
   await page.goto('learn/java-collections/');
   const quiz = page.getByTestId('quiz');
   await quiz.scrollIntoViewIfNeeded();
+  // The quiz is server-rendered, so its radios exist before it hydrates. A radio checked before
+  // then never reaches the island's state, so wait until the island is live.
+  await expect(page.locator('astro-island', { has: quiz })).not.toHaveAttribute('ssr');
   const fieldsets = quiz.locator('fieldset');
   await expect(fieldsets).toHaveCount(questions.length);
 
