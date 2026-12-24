@@ -1,0 +1,60 @@
+{
+  "questions": [
+    {
+      "question": "A Java 21 service runs on Linux in a container with a 2 GB memory limit, and no heap flags are set. What is its maximum heap, roughly?",
+      "options": [
+        "About 2 GB: the JVM uses the whole limit",
+        "About 1.5 GB: the JVM leaves a quarter for other memory",
+        "About 512 MB: by default the maximum heap is 25% of the memory available",
+        "It ignores the container and uses 25% of the host machine's memory"
+      ],
+      "answer": 2,
+      "explanation": "-XX:MaxRAMPercentage defaults to 25 percent, and with container support (on by default on Linux) the JVM measures memory from the container's limit. Set MaxRAMPercentage or -Xmx yourself, and leave room for memory outside the heap."
+    },
+    {
+      "question": "Requests are slow because each one waits 2 seconds for a database query. A JFR CPU profile (jdk.ExecutionSample) of the service shows little. Why?",
+      "options": [
+        "JFR cannot profile services that use a database",
+        "CPU samples record threads running Java code; a thread blocked on the database is waiting, so it is barely sampled",
+        "The sampling interval is too long to catch a 2-second call",
+        "The JIT compiler has hidden the database code"
+      ],
+      "answer": 1,
+      "explanation": "Ask first whether the service is busy or waiting. For waiting, use events with durations, such as JFR's socket and thread-park events or a custom event with a threshold, and look at thread dumps to see what threads are blocked on."
+    },
+    {
+      "question": "A category tree is walked with recursion. Someone saves 'shoes' with parent 'footwear', and 'footwear' with parent 'shoes'. What happens on the next walk?",
+      "code": "int depth(Map<String, String> parentOf, String category) {\n    String parent = parentOf.get(category);\n    return parent == null ? 0 : 1 + depth(parentOf, parent);\n}",
+      "options": [
+        "OutOfMemoryError: Java heap space",
+        "It returns 2",
+        "StackOverflowError, because each call adds a frame to the thread's stack and the loop never ends",
+        "The JVM detects the loop and returns 0"
+      ],
+      "answer": 2,
+      "explanation": "Frames live on the thread's stack, which has a fixed size. A loop in the data recurses until the stack is full. Walk up with a loop and a set of seen IDs, so the loop fails with a clear message."
+    },
+    {
+      "question": "A service fails with java.lang.OutOfMemoryError: Metaspace. Will doubling -Xmx fix it?",
+      "options": [
+        "Yes: Metaspace is part of the Java heap",
+        "No: Metaspace holds class metadata in native memory outside the heap, so look at how many classes are loaded, and at class loaders that are never released",
+        "Yes, if G1 is the collector",
+        "No: it means a single array was too large"
+      ],
+      "answer": 1,
+      "explanation": "HotSpot keeps class metadata in Metaspace, which -Xmx does not cover. The detail message after OutOfMemoryError tells you which area ran out; each one needs a different fix."
+    },
+    {
+      "question": "Why are HotSpot's collectors generational?",
+      "options": [
+        "Because old objects are always garbage",
+        "Because most objects die young, so collecting the young generation often is cheap: its cost depends on the few objects still alive",
+        "Because it lets the JVM avoid garbage collection completely",
+        "Because each thread needs a generation of its own"
+      ],
+      "answer": 1,
+      "explanation": "The GC tuning guide says most objects survive only a short time. A minor collection's cost is roughly proportional to the live objects in the young generation, so a young generation full of dead objects is collected quickly. Survivors move to the old generation, which is collected less often."
+    }
+  ]
+}

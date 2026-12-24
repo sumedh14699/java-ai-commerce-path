@@ -1,0 +1,90 @@
+package dev.commercepath.java.jvm;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.commercepath.java.jvm.HotMethods.Count;
+import dev.commercepath.java.jvm.HotMethods.Sample;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import jdk.jfr.Recording;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class HotMethodsTest {
+
+    private static final List<Sample> SAMPLES = List.of(
+            new Sample("main", List.of("String.equals", "ArrayList.indexOf", "Checkout.missing", "Checkout.run")),
+            new Sample("main", List.of("String.equals", "ArrayList.indexOf", "Checkout.missing", "Checkout.run")),
+            new Sample("main", List.of("ArrayList.indexOf", "Checkout.missing", "Checkout.run")),
+            new Sample("main", List.of("Checkout.total", "Checkout.run")),
+            new Sample("main", List.of("Tree.walk", "Tree.walk", "Tree.walk")));
+
+    @Test
+    void selfTimeCountsOnlyTheRunningMethod() {
+        assertThat(HotMethods.self(SAMPLES, 3)).containsExactly(
+                new Count("String.equals", 2),
+                new Count("ArrayList.indexOf", 1),
+                new Count("Checkout.total", 1));
+    }
+
+    @Test
+    void totalTimeGivesCallersTheirCalleesTime() {
+        assertThat(HotMethods.total(SAMPLES, 3)).containsExactly(
+                new Count("Checkout.run", 4),
+                new Count("ArrayList.indexOf", 3),
+                new Count("Checkout.missing", 3));
+    }
+
+    @Test
+    void recursionCountsOncePerSample() {
+        assertThat(HotMethods.total(SAMPLES, 10)).contains(new Count("Tree.walk", 1));
+    }
+
+    @Test
+    void noSamplesGiveNoCounts() {
+        assertThat(HotMethods.self(List.of(), 5)).isEmpty();
+        assertThat(HotMethods.total(List.of(new Sample("main", List.of())), 5)).isEmpty();
+    }
+
+    // region profile
+    @Test
+    void aProfileOfTheSlowVersionPointsAtTheListScan(@TempDir Path dir) throws Exception {
+        List<String> catalogue = skus("CAT-", 20_000);
+        List<String> ordered = skus("ORD-", 500);   // none of these are in the catalogue
+        Path file = dir.resolve("profile.jfr");
+
+        try (Recording recording = new Recording()) {
+            recording.enable("jdk.ExecutionSample").withPeriod(Duration.ofMillis(10));
+            recording.start();
+            long end = System.nanoTime() + Duration.ofSeconds(1).toNanos();
+            while (System.nanoTime() < end) {
+                MissingSkus.slow(catalogue, ordered);
+            }
+            recording.stop();
+            recording.dump(file);
+        }
+
+        String me = Thread.currentThread().getName();
+        List<Sample> mine = HotMethods.read(file).stream().filter(s -> s.thread().equals(me)).toList();
+        assertThat(mine).hasSizeGreaterThan(10);
+
+        long inSlow = mine.stream()
+                .filter(s -> s.frames().contains("dev.commercepath.java.jvm.MissingSkus.slow"))
+                .count();
+        assertThat(inSlow).isGreaterThanOrEqualTo(mine.size() * 8L / 10);   // nearly all the time is under slow()
+
+        String hottest = HotMethods.self(mine, 1).get(0).method();
+        assertThat(hottest).startsWith("java.");   // the list scan inside the JDK, not our loop
+    }
+    // endregion profile
+
+    private static List<String> skus(String prefix, int count) {
+        List<String> skus = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            skus.add(prefix + i);
+        }
+        return skus;
+    }
+}

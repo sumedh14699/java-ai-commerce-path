@@ -921,8 +921,16 @@ a.roadmap-lesson__title {
   border-bottom: 1px solid var(--sl-color-gray-6);
 }
 
-/* Short codes such as RUN-9 in a narrow table: keep each on one line instead of
-   breaking at the hyphen. The table scrolls inside its own box if it must. */
-.code-nowrap code {
+/* Inline code moves to the next line as a whole instead of breaking after a hyphen, so a flag such
+   as -XX:MaxGCPauseMillis or a SKU such as RUN-9 is never split. Code wider than the line still
+   wraps inside its own box, so the page never scrolls sideways. */
+.sl-markdown-content :not(pre) > code:not(:where(.not-content *)) {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* In a table, code stays on one line. The table scrolls inside its own box if it must. */
+.sl-markdown-content :is(td, th) code:not(:where(.not-content *)) {
   white-space: nowrap;
 }

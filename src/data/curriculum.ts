@@ -133,7 +133,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['java-collections'],
   },
   {
-    id: 'java-jvm', track: 'main', phase: 1, week: 3, hours: 5, status: PLANNED,
+    id: 'java-jvm', track: 'main', phase: 1, week: 3, hours: 5, status: P,
     title: 'The JVM',
     summary: 'Memory, garbage collection, and profiling a slow service.',
     prerequisites: ['java-concurrency'],
