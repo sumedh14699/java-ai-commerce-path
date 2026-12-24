@@ -147,7 +147,7 @@ const mainLessons: readonly Lesson[] = [
 
   // Phase 2: Spring and data
   {
-    id: 'spring-core', track: 'main', phase: 2, week: 4, hours: 5, status: PLANNED,
+    id: 'spring-core', track: 'main', phase: 2, week: 4, hours: 5, status: P,
     title: 'Spring core',
     summary: 'Dependency injection, bean lifecycle, proxies and auto-configuration.',
     prerequisites: ['java-modern-syntax'],

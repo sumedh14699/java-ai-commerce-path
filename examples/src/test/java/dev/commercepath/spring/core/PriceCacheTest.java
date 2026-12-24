@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Configuration;
 
 class PriceCacheTest {
 
+    // region order
     @Configuration(proxyBeanMethods = false)
     static class CacheConfig {
         @Bean(initMethod = "init", destroyMethod = "close")
@@ -17,7 +18,6 @@ class PriceCacheTest {
         }
     }
 
-    // region order
     @Test
     void lifecycleHooksRunInTheDocumentedOrder() {
         PriceCache cache;

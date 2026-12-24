@@ -33,6 +33,22 @@ public class OrderService {
     }
     // endregion self-call
 
+    // region rollback
+    /** Records the order, then fails, to show which exceptions roll the transaction back. */
+    @Transactional
+    public void placeThenFail(String orderId, Exception failure) throws Exception {
+        placed.add(orderId);
+        throw failure;
+    }
+
+    /** The same, but any exception rolls back, checked or not. */
+    @Transactional(rollbackFor = Exception.class)
+    public void placeThenFailSafely(String orderId, Exception failure) throws Exception {
+        placed.add(orderId);
+        throw failure;
+    }
+    // endregion rollback
+
     // region final
     /** final: a class-based proxy cannot override it, so it runs on the proxy object itself. */
     public final int placedCount() {

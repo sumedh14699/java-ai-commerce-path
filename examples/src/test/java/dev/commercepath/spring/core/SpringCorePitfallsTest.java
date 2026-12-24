@@ -3,6 +3,7 @@ package dev.commercepath.spring.core;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -33,6 +34,28 @@ class SpringCorePitfallsTest {
         }
     }
     // endregion self-call
+
+    // region checked
+    @Test
+    void aCheckedExceptionCommitsUnlessYouSayOtherwise() {
+        try (var context = new AnnotationConfigApplicationContext(OrderServiceTest.TxConfig.class)) {
+            OrderService orders = context.getBean(OrderService.class);
+            RecordingTransactionManager tx = context.getBean(RecordingTransactionManager.class);
+
+            assertThatThrownBy(() -> orders.placeThenFail("o-1", new IllegalStateException("payment declined")))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> orders.placeThenFail("o-2", new IOException("gateway timed out")))
+                    .isInstanceOf(IOException.class);
+            assertThatThrownBy(() -> orders.placeThenFailSafely("o-3", new IOException("gateway timed out")))
+                    .isInstanceOf(IOException.class);
+
+            assertThat(tx.events()).containsExactly(
+                    "begin placeThenFail", "rollback",         // RuntimeException: rolled back
+                    "begin placeThenFail", "commit",           // checked exception: committed
+                    "begin placeThenFailSafely", "rollback");  // rollbackFor = Exception.class
+        }
+    }
+    // endregion checked
 
     // region final
     @Test
@@ -143,7 +166,9 @@ class SpringCorePitfallsTest {
                 .hasRootCauseInstanceOf(NoUniqueBeanDefinitionException.class)
                 .rootCause().hasMessageContaining("retailPrices").hasMessageContaining("wholesalePrices");
     }
+    // endregion two-candidates
 
+    // region primary
     @Configuration(proxyBeanMethods = false)
     static class RetailIsPrimary {
         @Bean
@@ -183,7 +208,7 @@ class SpringCorePitfallsTest {
                     .isEqualTo(3_200_00L);
         }
     }
-    // endregion two-candidates
+    // endregion primary
 
     // region lite
     @Configuration   // proxyBeanMethods defaults to true

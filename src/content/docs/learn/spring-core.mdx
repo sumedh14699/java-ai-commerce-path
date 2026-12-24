@@ -1,0 +1,404 @@
+---
+title: Spring core
+description: How Spring creates and connects your objects, the order its lifecycle callbacks run in, why @Transactional works through a proxy and when it quietly does nothing, and how Spring Boot auto-configuration decides what to create.
+lastVerified: 2026-12-24
+sources:
+  - title: "Spring Framework 7.1: Dependency Injection"
+    url: https://docs.spring.io/spring-framework/reference/core/beans/dependencies/factory-collaborators.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: Using @Autowired"
+    url: https://docs.spring.io/spring-framework/reference/core/beans/annotation-config/autowired.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: Fine-tuning Annotation-based Autowiring with Qualifiers"
+    url: https://docs.spring.io/spring-framework/reference/core/beans/annotation-config/autowired-qualifiers.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: Bean Scopes"
+    url: https://docs.spring.io/spring-framework/reference/core/beans/factory-scopes.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: Customizing the Nature of a Bean"
+    url: https://docs.spring.io/spring-framework/reference/core/beans/factory-nature.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: Container Extension Points"
+    url: https://docs.spring.io/spring-framework/reference/core/beans/factory-extension.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: Using the @Configuration annotation"
+    url: https://docs.spring.io/spring-framework/reference/core/beans/java/configuration-annotation.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: Proxying Mechanisms"
+    url: https://docs.spring.io/spring-framework/reference/core/aop/proxying.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: Using @Transactional"
+    url: https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: Rolling Back a Declarative Transaction"
+    url: https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/rolling-back.html
+    checked: 2026-12-24
+  - title: "Spring Boot: Auto-configuration"
+    url: https://docs.spring.io/spring-boot/reference/using/auto-configuration.html
+    checked: 2026-12-24
+  - title: "Spring Boot: Creating Your Own Auto-configuration"
+    url: https://docs.spring.io/spring-boot/reference/features/developing-auto-configuration.html
+    checked: 2026-12-24
+  - title: "Spring Boot: Common Application Properties"
+    url: https://docs.spring.io/spring-boot/appendix/application-properties/index.html
+    checked: 2026-12-24
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+In a Spring Boot service, Spring creates most of your objects and decides what each one is given. When a
+`@Transactional` method saves half an order, or the application will not start, the cause is usually in how the
+container works, not in the line you are looking at. Interviews ask how dependency injection works, the order of a
+bean's lifecycle, why `@Transactional` sometimes has no effect, and how auto-configuration decides what to create.
+
+## Core idea
+
+### The container and dependency injection
+
+A *bean* is an object that Spring creates and manages. The *application context*, also called the container, reads
+your configuration, creates the beans and gives each one the other beans it needs. That last step is *dependency
+injection*: a class states what it needs, usually as constructor parameters, and the container supplies it. The class
+never creates or looks up its own collaborators, so a test can hand it simple ones instead.
+
+The Spring documentation is direct about which style to use: "The Spring team generally advocates constructor
+injection, as it lets you implement application components as immutable objects and ensures that required
+dependencies are not null." With one constructor, you do not even need `@Autowired` on it. Field injection hides the
+dependencies, cannot use `final`, and needs Spring or reflection to build the object in a test.
+
+The container matches each parameter to a bean **by type**. When more than one bean has that type:
+
+- a `@Qualifier` on the parameter narrows the choice;
+- a `@Primary` (or `@Fallback`) mark on one of the beans settles it;
+- with none of these, Spring compares the parameter name with the bean names. Since Spring 6.1 this needs the
+  `-parameters` compiler flag, which the Spring Boot Maven parent turns on.
+
+If that still leaves more than one, the application fails to start with `NoUniqueBeanDefinitionException`.
+
+### Scopes
+
+A bean's *scope* says how many instances there are. The default, **singleton**, is one instance per container,
+shared by every request and every thread. Spring does not make it thread-safe, so a singleton should keep no
+per-request data in its fields. A **prototype** bean is created fresh each time it is requested. Web applications
+also have `request` and `session` scopes.
+
+### Lifecycle
+
+For each bean, the container calls the constructor, injects any remaining dependencies, and then runs the
+initialisation callbacks. When the context closes, it runs the destruction callbacks for its singletons. If a bean
+uses all three styles of each, the documented order at startup is:
+
+1. the method marked `@PostConstruct`;
+2. `afterPropertiesSet()`, from the `InitializingBean` interface;
+3. the method named by `initMethod` on the `@Bean`.
+
+Destruction follows the same pattern: `@PreDestroy`, then `destroy()` from `DisposableBean`, then the method named by
+`destroyMethod`.
+
+The documentation recommends against `InitializingBean` "because it unnecessarily couples the code to Spring", and
+suggests `@PostConstruct` or an init method named on the `@Bean` instead. Spring does not call destruction callbacks
+on prototype beans: once it hands one over, cleaning up is your job.
+
+After a bean is initialised, *bean post-processors* may replace it with a wrapper, and that wrapper is what other
+beans receive. The documentation notes that "AOP auto-proxying is implemented as a `BeanPostProcessor` itself".
+
+### Proxies
+
+A *proxy* is an object that stands in front of your bean, has the same type, and does extra work before and after
+passing each call on. `@Transactional`, `@Cacheable` and `@Async` all work this way. Spring builds one of two kinds:
+
+- a **JDK dynamic proxy**, which implements the bean's interfaces. The framework uses it when the bean implements at
+  least one interface, and it then works only when callers use the interface type.
+- a **CGLIB proxy**, which is "a runtime-generated subclass of the target type". Spring Boot's
+  `spring.aop.proxy-target-class` property defaults to `true`, so a Boot application gets these subclass proxies even
+  for beans that do implement an interface.
+
+```text
+caller
+  │
+  ▼
+proxy (subclass of OrderService)
+  1. begin a transaction
+  2. call the real place()
+  3. commit, or roll back
+     on a RuntimeException
+
+inside the real object:
+  this.place(id) goes straight
+  to the method: no proxy,
+  no transaction
+```
+
+Everything that goes wrong with proxies follows from this picture. A subclass cannot override a `final` or `private`
+method, so the proxy cannot wrap it. And a call from one method of the bean to another goes through `this`, which is
+the real object, not the proxy.
+
+### Configuration classes are proxies too
+
+A `@Configuration` class is where you write `@Bean` methods by hand. The documentation says "All `@Configuration`
+classes are subclassed at startup-time with CGLIB", so when one `@Bean` method calls another, the subclass returns
+the existing bean instead of running the method again. With `@Configuration(proxyBeanMethods = false)`, Spring skips
+that subclass and its limits, such as the rule that a configuration class must not be `final`. A call from one
+`@Bean` method to another is then a plain Java call, so take other beans as method parameters instead. Spring Boot's own `@AutoConfiguration` annotation sets
+`proxyBeanMethods = false`.
+
+### Auto-configuration
+
+A Spring Boot *starter*, such as `spring-boot-starter-webmvc`, is a dependency that brings in a set of libraries.
+Boot's *auto-configuration* then creates beans for them, but only when its conditions hold. The common conditions
+are:
+
+- `@ConditionalOnClass`: a library is on the classpath;
+- `@ConditionalOnMissingBean`: the application has not defined its own bean of that type;
+- `@ConditionalOnProperty`: a property has a given value.
+
+Boot finds auto-configuration classes through a file in each jar,
+`META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`, which lists them one class name
+per line. In the documentation's words, "Auto-configuration is non-invasive": "if you add your own `DataSource`
+bean, the default embedded database support backs away." To see what was applied and why, start the application with
+`--debug`, which logs a conditions report. To turn one off, use the `exclude` attribute of `@SpringBootApplication`
+or the `spring.autoconfigure.exclude` property.
+
+## Working example
+
+The code is in the
+[examples project](https://github.com/sumedh14699/java-ai-commerce-path/tree/main/examples), and each file has tests.
+Amounts are whole paise.
+
+**A class that knows nothing about Spring.** `CartPricer` needs a price list and a discount rule. Both are small
+interfaces, both arrive through the constructor, and both are stored in `final` fields.
+
+<JavaExample file="spring/core/CartPricer.java" region="constructor" />
+
+So its unit test needs no container at all: a map and a lambda will do.
+
+<JavaExample file="spring/core/CartPricerTest.java" region="plain" test />
+
+**Telling Spring how to build it.** A configuration class declares three beans. Spring sees that `cartPricer` needs a
+`PriceList` and a `Discounts`, finds the one bean of each type, and passes them in.
+
+<JavaExample file="spring/core/PricingConfig.java" region="config" />
+
+The test starts a real container from that class and asks it for the pricer. Asking twice gives the same object,
+because the bean is a singleton.
+
+<JavaExample file="spring/core/PricingConfigTest.java" region="context" test />
+
+**The lifecycle, in order.** `PriceCache` uses every callback Spring offers and writes down when each one runs. Its
+`@PostConstruct` method warms the cache: by then the constructor has run and dependencies are set, but no other bean
+has been given this one yet.
+
+<JavaExample file="spring/core/PriceCache.java" region="lifecycle" />
+
+The test names the init and destroy methods on the `@Bean`, closes the context, and checks the order.
+
+<JavaExample file="spring/core/PriceCacheTest.java" region="order" test />
+
+**A transaction you can see.** `OrderService` marks two methods `@Transactional`. The class itself never starts a
+transaction; the proxy does.
+
+<JavaExample file="spring/core/OrderService.java" region="transactional" />
+
+To see what the proxy does without a database, the tests use a small transaction manager that only writes down when
+an outermost transaction begins and how it ends. A call made inside an open transaction joins it, which is the
+default behaviour of `@Transactional`, so the recorder writes nothing for it.
+
+<JavaExample file="spring/core/RecordingTransactionManager.java" region="recorder" test />
+
+`@EnableTransactionManagement` tells Spring to wrap beans that have `@Transactional` methods in a proxy.
+
+<JavaExample file="spring/core/OrderServiceTest.java" region="setup" test />
+
+The bean the context returns is a CGLIB subclass, and calling `place` through it begins and commits one transaction:
+
+<JavaExample file="spring/core/OrderServiceTest.java" region="proxy" test />
+
+`placeBatch` calls `place` three times on `this`. Those calls skip the proxy, but they are already inside the batch's
+transaction, so all three orders commit or roll back together. That is usually what you want for a batch.
+
+<JavaExample file="spring/core/OrderServiceTest.java" region="batch" test />
+
+**Writing an auto-configuration.** A library that offers price rounding can make it appear in any Spring Boot
+application that adds the library, with a default step that the application can change with a property, and that
+backs away if the application defines its own bean.
+
+<JavaExample file="spring/core/PriceRoundingAutoConfiguration.java" region="auto-config" />
+
+The jar registers it in
+`src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`, a plain text
+file with one class name per line. Here it has a single line:
+
+```text
+dev.commercepath.spring.core.PriceRoundingAutoConfiguration
+```
+
+Spring Boot's documentation recommends testing auto-configuration with `ApplicationContextRunner`, which starts a
+small context for each case:
+
+<JavaExample file="spring/core/PriceRoundingAutoConfigurationTest.java" region="runner" test />
+
+One more test checks that the imports file really lists the class, since a typo there fails silently: the bean just
+never appears.
+
+<JavaExample file="spring/core/PriceRoundingAutoConfigurationTest.java" region="imports" test />
+
+## What goes wrong
+
+Each case below with code is a test in `SpringCorePitfallsTest`.
+
+**Calling a `@Transactional` method on `this`.** `placeEach` is not transactional, and it calls `place`, which is.
+The documentation is clear that "self-invocation (in effect, a method within the target object calling another
+method of the target object) does not lead to an actual transaction at runtime even if the invoked method is marked
+with `@Transactional`."
+
+<JavaExample file="spring/core/OrderService.java" region="self-call" />
+
+The orders are saved and no transaction ever starts. Nothing fails; with a real database, each save commits on its
+own, so a failure halfway leaves half the orders saved.
+
+<JavaExample file="spring/core/SpringCorePitfallsTest.java" region="self-call" test />
+
+The usual fixes are to move the transactional method into another bean, so the call goes through that bean's proxy,
+or to use `TransactionTemplate` to start the transaction in code. For the same reason, do not rely on the proxy from
+inside the bean's own `@PostConstruct` method.
+
+**A checked exception commits the transaction.** By default, Spring rolls back only "when the thrown exception is an
+instance or subclass of `RuntimeException`", and on an `Error`. A checked exception, such as an `IOException` from a
+payment gateway, ends the method and still commits what it saved. Set `rollbackFor` when that is wrong.
+
+<JavaExample file="spring/core/OrderService.java" region="rollback" />
+
+<JavaExample file="spring/core/SpringCorePitfallsTest.java" region="checked" test />
+
+**A `final` method on a proxied class.** The subclass proxy cannot override it, so the call runs on the proxy object
+itself. Spring creates that object without running the constructor, so its fields are `null`:
+
+<JavaExample file="spring/core/OrderService.java" region="final" />
+
+<JavaExample file="spring/core/SpringCorePitfallsTest.java" region="final" test />
+
+Spring does warn at startup, in a log line that is easy to miss: "Public final method [public final int
+dev.commercepath.spring.core.OrderService.placedCount()] cannot get proxied via CGLIB, consider removing the final
+marker or using interface-based JDK proxies." A `private` method cannot be overridden either, so `@Transactional` on
+it is ignored.
+
+**A prototype inside a singleton.** A singleton is built once, so a prototype passed to its constructor is created
+once and then shared by every caller. If the singleton needs a new one each time, ask an `ObjectProvider` for it
+when you need it.
+
+<JavaExample file="spring/core/SpringCorePitfallsTest.java" region="prototype" test />
+
+**Two constructors that need each other.** The container cannot build either one first, so it stops with
+`BeanCurrentlyInCreationException`. Spring Boot also refuses cycles through fields and setters by default: its
+`spring.main.allow-circular-references` property defaults to `false`. Do not turn it on to make the error go away. A
+cycle usually means one class does two jobs; move the shared part into a third class that both depend on.
+
+<JavaExample file="spring/core/SpringCorePitfallsTest.java" region="cycle" test />
+
+**Two beans of one type, and no way to choose.** Adding a second `PriceList`, for wholesale customers, breaks every
+class that asks for one, and the application no longer starts:
+
+<JavaExample file="spring/core/SpringCorePitfallsTest.java" region="two-candidates" test />
+
+`@Primary` names the default, and `@Qualifier` picks another at one injection point. Relying on parameter names
+instead is fragile: renaming a parameter can change which bean is injected.
+
+<JavaExample file="spring/core/SpringCorePitfallsTest.java" region="primary" test />
+
+**A direct `@Bean` call without the configuration proxy.** With `proxyBeanMethods = false`, calling `priceList()`
+from another `@Bean` method runs it again and creates a second object, which is not the bean the rest of the
+application received. If that object holds a connection pool or a cache, there are now two.
+
+<JavaExample file="spring/core/SpringCorePitfallsTest.java" region="lite" test />
+
+**State in a singleton.** A field such as `private Cart currentCart` on a singleton service is shared by every request
+at once, so one customer can see another's cart. Keep request data in method parameters and local variables, and
+keep only thread-safe, shared things, such as clients and caches, in a singleton's fields.
+
+## Interview questions
+
+<details class="qa">
+<summary>What is dependency injection, and why does Spring recommend constructor injection?</summary>
+
+Dependency injection means a class receives the objects it needs instead of creating or looking them up. The
+container builds the objects and passes each one its collaborators. With constructor injection, the fields can be
+`final`, the object can never exist without its required dependencies, and a unit test builds it with `new`, passing
+simple fakes. Field injection hides what a class needs, allows a half-built object, and needs reflection or a
+container in tests. A long constructor is also a useful warning that the class does too much.
+
+</details>
+
+<details class="qa">
+<summary>Walk through the lifecycle of a Spring bean.</summary>
+
+The container reads the bean definitions, then for each singleton: it calls the constructor, injects any remaining
+dependencies, runs `@PostConstruct`, then `afterPropertiesSet()` if the bean implements `InitializingBean`, then any
+init method named on the `@Bean`. Bean post-processors run around those callbacks, and one of them may replace the
+bean with a proxy, which is what other beans then receive. When the context closes, it runs `@PreDestroy`, then
+`destroy()`, then the named destroy method. Prototype beans get the initialisation callbacks but not the destruction
+ones.
+
+</details>
+
+<details class="qa">
+<summary>Your @Transactional method does not seem to run in a transaction. What do you check?</summary>
+
+First, whether the call goes through the proxy: a call from another method of the same class goes through `this` and
+starts no transaction. Second, whether the method can be proxied: a `final` or `private` method cannot be overridden
+by the subclass proxy, and a JDK proxy only wraps methods of the interface. Third, whether the object is a Spring bean
+at all, and not something created with `new`. Fourth, for "it did not roll back", whether the exception was checked,
+because by default only a `RuntimeException` or an `Error` rolls back. A recording transaction manager or Spring's
+transaction debug logs show what really happened.
+
+</details>
+
+<details class="qa">
+<summary>How does Spring Boot auto-configuration work, and how do you find out why a bean was or was not created?</summary>
+
+Each jar can list auto-configuration classes in
+`META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`. Boot loads them after the
+application's own configuration, and each one creates beans only when its conditions hold: a class is on the
+classpath, the application has not defined its own bean, or a property is set. Defining your own bean makes the
+default back away. Starting the application with `--debug` prints the conditions report, which lists each
+auto-configuration that matched or did not, and the condition that decided it. `exclude` on `@SpringBootApplication`
+turns one off.
+
+</details>
+
+<details class="qa">
+<summary>Are Spring singleton beans thread-safe?</summary>
+
+No. Singleton means one instance per container, not safe for many threads. Every request thread uses the same
+object, so it is safe only if it keeps no changing state in its fields, or if that state is itself thread-safe, such
+as a `ConcurrentHashMap` or an HTTP client designed for sharing. Request data belongs in method parameters and local
+variables. If you really need one object per use, a prototype bean fetched through an `ObjectProvider` gives you one,
+but most services are better written stateless.
+
+</details>
+
+## Exercise
+
+**Give each order its own transaction.** In your own copy of the examples project, change `OrderService.placeEach`
+so that each order is placed in its own transaction, without making `placeEach` itself `@Transactional`. You can move
+`place` into a new bean, or use a `TransactionTemplate`.
+
+You are done when:
+
+1. A test using `RecordingTransactionManager` places two orders through `placeEach` and records two separate
+   begin and commit pairs.
+2. A second test makes `place` throw a `RuntimeException` for the second order, for example by rejecting a blank
+   ID, and records a commit for the first order and a rollback for the second.
+3. `placedCount` is no longer `final`, and a test calls it through the proxy and gets the right count.
+4. You can explain in two sentences why your version works and why calling `this.place` did not.
+
+## Quiz
+
+<Quiz id="spring-core" />
+
+## Sources
+
+<Sources />
