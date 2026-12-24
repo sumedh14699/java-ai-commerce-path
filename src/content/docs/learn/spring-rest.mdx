@@ -1,0 +1,417 @@
+---
+title: REST APIs with Spring
+description: Resources and status codes, validation at the edge, errors as RFC 9457 problem details, orders that are safe to retry with an Idempotency-Key, and API versions with Spring Framework 7, each tested with MockMvcTester.
+lastVerified: 2026-12-24
+sources:
+  - title: "RFC 9110: HTTP Semantics"
+    url: https://www.rfc-editor.org/rfc/rfc9110
+    checked: 2026-12-24
+  - title: "RFC 9457: Problem Details for HTTP APIs"
+    url: https://www.rfc-editor.org/rfc/rfc9457
+    checked: 2026-12-24
+  - title: "The Idempotency-Key HTTP Header Field (IETF Internet-Draft, version 09)"
+    url: https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/
+    checked: 2026-12-24
+  - title: "RFC 9745: The Deprecation HTTP Response Header Field"
+    url: https://www.rfc-editor.org/rfc/rfc9745
+    checked: 2026-12-24
+  - title: "RFC 8594: The Sunset HTTP Header Field"
+    url: https://www.rfc-editor.org/rfc/rfc8594
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: Validation (Spring MVC)"
+    url: https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-validation.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: Error Responses"
+    url: https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-ann-rest-exceptions.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: API Versioning"
+    url: https://docs.spring.io/spring-framework/reference/web/webmvc-versioning.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: MVC Config, API Version"
+    url: https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-config/api-version.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: Mapping Requests"
+    url: https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-requestmapping.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: MockMvc, AssertJ Integration"
+    url: https://docs.spring.io/spring-framework/reference/testing/mockmvc/assertj.html
+    checked: 2026-12-24
+  - title: "Spring Boot: Testing Spring Boot Applications"
+    url: https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html
+    checked: 2026-12-24
+  - title: "Spring Boot: Common Application Properties"
+    url: https://docs.spring.io/spring-boot/appendix/application-properties/index.html
+    checked: 2026-12-24
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+An API is a contract that mobile apps, partner systems and other teams write code against, and a mistake in it is
+hard to take back once they do. Commerce APIs also run over unreliable networks: a phone loses signal after sending
+"place order", the app retries, and an API that is not ready for that takes two orders or two payments. Interviews
+ask how you would design an endpoint, which status code fits, how errors should look, how to change an API without
+breaking clients, and how to make a POST safe to retry.
+
+## Core idea
+
+### Resources, methods and status codes
+
+A REST API names *resources* with URLs, such as `/orders` for all orders and `/orders/ord-17` for one, and uses HTTP
+methods for what to do with them: `GET` reads, `POST` creates, `PUT` replaces, `PATCH` changes part of a resource and
+`DELETE` removes it.
+
+Two properties of methods matter for retries. A *safe* method only reads; RFC 9110 lists `GET`, `HEAD`, `OPTIONS` and
+`TRACE`. An *idempotent* method has the same effect whether it is sent once or many times: "PUT, DELETE, and safe
+request methods are idempotent." `POST` and `PATCH` are not, so a retried `POST` can create a second order.
+
+The status code tells the client what happened before it reads the body. The ones this lesson uses:
+
+- `200 OK`: here is what you asked for.
+- `201 Created`: a new resource exists, and RFC 9110 says it "is identified by either a `Location` header field in
+  the response or, if no `Location` header field is received, by the target URI."
+- `400 Bad Request`: the request is malformed or breaks a rule the client could have checked, such as a missing
+  field.
+- `404 Not Found`: there is no such resource.
+- `409 Conflict`: the request clashes with the current state, for example a retry that arrives while the first
+  attempt is still running.
+- `422 Unprocessable Content`: the request is well formed, but the server cannot act on it, such as an order for a
+  product that does not exist.
+- `500 Internal Server Error`: a bug on the server. The client did nothing wrong.
+
+Authentication errors, `401` and `403`, are in the <LessonLink id="spring-security" /> lesson.
+
+### Validate at the edge
+
+Check a request when it arrives, before any business code runs, and report every problem in one response so the
+client can fix them together. Spring MVC runs Jakarta Bean Validation for you. Put constraints such as `@NotBlank`
+and `@Min` on the fields of a request record, and `@Valid` on the controller parameter. A failure raises
+`MethodArgumentNotValidException`.
+
+There is a second path. If a constraint is placed directly on a method parameter, such as a header, Spring validates
+the whole method instead and raises `HandlerMethodValidationException`. The documentation says "Applications should
+handle both", because which one you get depends on the method signature.
+
+### Errors as problem details
+
+RFC 9457 defines one JSON shape for errors, sent with the content type `application/problem+json`. Its members are:
+
+- `type`: a URI that names the kind of problem. Clients "MUST use the 'type' URI ... as the problem type's primary
+  identifier", so they switch on it rather than on the wording. Without it, the type is `about:blank`.
+- `title`: a short summary of that kind of problem.
+- `status`: the HTTP status code.
+- `detail`: this occurrence, in words that "ought to focus on helping the client correct the problem, rather than
+  giving debugging information."
+- `instance`: a URI for this occurrence. Since Spring Framework 7.1, Spring no longer fills it with the request path.
+
+You can add your own members, such as a list of field errors. Spring represents the body as `ProblemDetail`, and the
+base class `ResponseEntityExceptionHandler` already turns Spring MVC's own exceptions into problem details. Extend it
+in a `@RestControllerAdvice` to add yours. Spring Boot can register one for you with
+`spring.mvc.problemdetails.enabled=true`.
+
+### Idempotency keys
+
+When a `POST` times out, the client cannot tell whether the order was placed. An *idempotency key* lets it retry
+safely: the client generates a unique value, sends it in an `Idempotency-Key` header, and sends the same value again
+on every retry of that request. The server remembers each key and the result it produced.
+
+The header is defined in an IETF Internet-Draft, not yet an RFC. Version 09 is from November 2026, and like every
+Internet-Draft it "may be updated, replaced, or obsoleted by other documents at any time", so check its status before
+you rely on its details. It says:
+
+- the value is a quoted string, and "It is RECOMMENDED that a UUID ... or a similar random identifier be used";
+- a missing key on an endpoint that requires one gets `400`;
+- a retry after the first request finished gets a response "consistent with the request being completed";
+- a retry while the first request is still running gets `409`;
+- the same key with a different request body gets `422`. Spotting that needs a *fingerprint*: a record of the first
+  request, compared with each retry.
+
+The draft's security section adds two rules: validate the key against a published format, and combine it with
+something the server knows about the client, so one client cannot reach another's stored result.
+
+### Versions
+
+Sooner or later a response has to change in a way old clients cannot handle. Adding an optional field is usually
+safe. Removing a field, renaming it or changing its type is a *breaking change*, and needs a new version while old
+clients keep the old one. There is no standard way to send the version. The common choices are a path segment
+(`/v2/products`), a header (`API-Version: 2.0`), a query parameter, or a media type parameter.
+
+Spring Framework 7 supports all four. You choose one in the MVC config, then add a `version` to each mapping:
+
+- `"1.2"` matches only that version;
+- `"1.2+"` matches that version and later supported ones, unless a more specific method exists;
+- no version matches any version.
+
+A version that is not supported gets `400`. By default a version is required, and a missing one is also `400`, unless
+you set a default. To retire a version, Spring can send the `Deprecation` header from RFC 9745 and the `Sunset`
+header from RFC 8594, which tell clients when a version was deprecated and when it will stop working.
+
+In my opinion, a path version is the easiest for people to see and debug. A header version keeps URLs stable, but if
+a cache in front of the API stores responses by URL, the version must also be part of the cache key, for example
+with a `Vary: API-Version` response header.
+
+## Working example
+
+The code is in the
+[examples project](https://github.com/sumedh14699/java-ai-commerce-path/tree/main/examples), and each file has tests.
+Amounts are whole paise.
+
+**The request, with its rules.** Each line needs a SKU in the catalogue's format and a quantity from 1 to 10. The
+quantity is an `Integer`, not an `int`, for a reason shown in "What goes wrong".
+
+<JavaExample file="spring/rest/OrderRequest.java" region="request" />
+
+**The controller.** It reads the key and the body, asks the service to place the order, and answers `201 Created`
+with a `Location` header. `UriComponentsBuilder` builds that URL from the current request's scheme, host and port.
+
+<JavaExample file="spring/rest/OrderController.java" region="controller" />
+
+**Testing the web layer.** `@WebMvcTest` starts only the web layer: the named controller, `@ControllerAdvice`
+classes, `WebMvcConfigurer` classes and the MVC infrastructure, with no server and no other services. `@Import` adds
+the two real classes this controller needs. `MockMvcTester` sends requests through Spring MVC and checks the
+responses with AssertJ.
+
+<JavaExample file="spring/rest/OrderControllerTest.java" region="setup" test />
+
+The test follows the `Location` header, which checks that it really points at the new order.
+
+<JavaExample file="spring/rest/OrderControllerTest.java" region="created" test />
+
+**Problem details for the application's errors.** Each exception from the service becomes one problem type. The
+service knows nothing about HTTP; this class decides the status codes.
+
+<JavaExample file="spring/rest/ApiErrors.java" region="domain" />
+
+<JavaExample file="spring/rest/ApiErrors.java" region="problem" />
+
+For an invalid body, the advice collects every field error into an `errors` member. A second override does the same
+for `HandlerMethodValidationException`, so both paths produce one shape.
+
+<JavaExample file="spring/rest/ApiErrors.java" region="validation" />
+
+One request with three mistakes gets all three back, sorted by field:
+
+<JavaExample file="spring/rest/ApiErrorsTest.java" region="invalid" test />
+
+A missing key is caught by Spring before the controller runs, as a `MissingRequestHeaderException`. The advice
+overrides the base class's handler for it, so the client is told what to send, as the draft suggests.
+
+<JavaExample file="spring/rest/ApiErrors.java" region="missing-key" />
+
+<JavaExample file="spring/rest/ApiErrorsTest.java" region="missing-key" test />
+
+**The idempotency key.** This API publishes one format, a UUID, and rejects anything else. That keeps out short keys
+that another client could guess, and odd values meant to break the key lookup.
+
+<JavaExample file="spring/rest/IdempotencyKey.java" region="parse" />
+
+The service keeps one `Attempt` per key: the first request, which is the fingerprint, and a future that completes
+with the order.
+
+<JavaExample file="spring/rest/IdempotentOrders.java" region="attempts" />
+
+`putIfAbsent` on a `ConcurrentHashMap` is atomic, so of many requests with the same key, exactly one is first. Every
+other request compares its body with the first one and answers at once, without waiting: with the finished order, a
+`409`, or a `422`. If placing the order fails, the attempt is removed, so the client can correct the request and send
+it again.
+
+<JavaExample file="spring/rest/IdempotentOrders.java" region="place" />
+
+The unit tests cover each case. A retry returns the first order, and a different body with the same key is refused:
+
+<JavaExample file="spring/rest/IdempotentOrdersTest.java" region="replay" test />
+
+To catch a retry while the first request is still running, the test holds the first request inside the price lookup
+with a latch, sends the retry, then lets the first one finish:
+
+<JavaExample file="spring/rest/IdempotentOrdersTest.java" region="in-progress" test />
+
+Eight threads sending the same key at once still place one order:
+
+<JavaExample file="spring/rest/IdempotentOrdersTest.java" region="concurrent" test />
+
+Through the controller, a retry gets the same status, the same `Location` and the same body. A different body with
+the same key gets the draft's `422`.
+
+<JavaExample file="spring/rest/OrderControllerTest.java" region="retry" test />
+
+**Two versions of a product.** Version 1.0 sent the price as whole paise. Version 2.0 sends an amount and a currency,
+which is a breaking change, so it is a new version. Both methods share one URL.
+
+<JavaExample file="spring/rest/ProductController.java" region="versions" />
+
+The version comes from an `API-Version` header. Clients written before versioning existed send no header, so the
+default keeps them on 1.0, and 1.0 responses carry the deprecation and sunset dates.
+
+<JavaExample file="spring/rest/WebConfig.java" region="versioning" />
+
+The product tests replace the catalogue with a Mockito mock. `@MockitoBean`, from Spring Framework, puts the mock into
+the test's application context in place of the real bean.
+
+<JavaExample file="spring/rest/ProductControllerTest.java" region="mock" test />
+
+<JavaExample file="spring/rest/ProductControllerTest.java" region="shapes" test />
+
+No header gets 1.0, and an unknown version gets a `400` problem detail:
+
+<JavaExample file="spring/rest/WebConfigTest.java" region="default" test />
+
+The `Deprecation` value is a structured-field date: `@` followed by seconds since 1970. `Sunset` uses the usual HTTP
+date format.
+
+<JavaExample file="spring/rest/WebConfigTest.java" region="deprecation" test />
+
+**One test over real HTTP.** `MockMvcTester` never opens a socket. A few tests should start the whole application on a
+random port and use a real HTTP client, which also checks that the application starts with all its beans.
+
+<JavaExample file="spring/rest/ShopApplicationTest.java" region="http" test />
+
+## What goes wrong
+
+Each case below with code is a test in `RestPitfallsTest` or `ApiErrorsTest`.
+
+**A retried `POST` with no key.** Without an idempotency key, the server cannot tell a retry from a second order, and
+every timeout can become a duplicate. Require the key on every endpoint that creates something or moves money.
+
+**Trusting the client to say who it is.** This example scopes each key by the `customerId` in the request body,
+because it has no login. Any client can put any `customerId` there, so a real service takes the customer from the
+authenticated user instead, as in the <LessonLink id="spring-security" /> lesson. The same goes for reading: here,
+`GET /orders/{id}` returns any order to anyone, and the IDs are sequential, so they are easy to guess. A real API
+checks that the order belongs to the caller on every read.
+
+**Keys kept only in memory.** The map in this example is lost on restart, is not shared between two instances of the
+service, and grows forever. A real service stores keys where every instance can see them, such as a database table
+with a unique constraint on the key, as in the <LessonLink id="java-testing" /> lesson, or Redis with an expiry time.
+The draft asks the server to publish how long keys are kept.
+
+**An unknown field is ignored.** In this project's Jackson version, 3.1, a new `JsonMapper` ignores properties it does
+not recognise. A client that misspells a field gets a success, without the change it meant to make:
+
+<JavaExample file="spring/rest/RestPitfallsTest.java" region="unknown-field" test />
+
+When the misspelt field is required, validation catches the missing value and names the field, which is the reason
+`quantity` is an `Integer` with `@NotNull`.
+
+**A missing primitive fails before validation.** The same Jackson version refuses to put `null` into an `int`, so a
+missing value fails while the body is being read, before validation runs. The client gets a bare "Failed to read
+request", with no field named.
+
+<JavaExample file="spring/rest/RestPitfallsTest.java" region="primitive" test />
+
+**A constraint on a parameter changes the exception.** Adding `@Size` to a header parameter switches the whole method
+to method validation, and errors arrive as `HandlerMethodValidationException`. If the advice handles only
+`MethodArgumentNotValidException`, the error format changes without anyone noticing. `ApiErrors` handles both, and
+this test checks that both give the same shape:
+
+<JavaExample file="spring/rest/ApiErrorsTest.java" region="method-validation" test />
+
+**Internal details in error responses.** An exception message can contain host names, user names or SQL. RFC 9457
+warns about "leaking information that can be exploited to compromise the system". Log the exception, and send the
+client a fixed message.
+
+<JavaExample file="spring/rest/ApiErrors.java" region="unexpected" />
+
+<JavaExample file="spring/rest/ApiErrorsTest.java" region="unexpected" test />
+
+**An optional version with no default.** If you make the version optional and set no default, the documentation says
+"the most recent version is used". The day you add 2.0, every client that never sent a version gets the new format.
+
+<JavaExample file="spring/rest/RestPitfallsTest.java" region="optional-version" test />
+
+**Money as a floating-point number.** A JSON number such as `3999.1` is usually read into a `double` by JavaScript
+and many other clients, and binary floating point cannot hold most decimal fractions exactly. Send whole paise, or a
+decimal string with a currency, as version 2.0 does.
+
+**`200 OK` with an error in the body.** Clients, load balancers and monitoring all treat a 2xx status as success, so
+an error hidden in a successful response is counted as a success and never retried. Send the status code that
+matches what happened.
+
+**A nested `@Configuration` class in a test.** The Spring Boot documentation warns that a nested `@Configuration`
+class "would be used instead of your application's primary configuration". In a `@WebMvcTest`, that quietly removes
+your controllers, and every request gets `404`. Use `@TestConfiguration` to add to the configuration instead.
+
+## Interview questions
+
+<details class="qa">
+<summary>How do you make a POST endpoint safe for clients to retry?</summary>
+
+The client sends an idempotency key, a UUID it generates once per logical request and sends again on every retry.
+The server stores the key with a fingerprint of the request and the result, atomically, so only one request per key
+can be first: a unique constraint in a database, or `putIfAbsent` in a shared store. A retry after completion gets the
+stored response. A retry while the first is still running gets `409`. The same key with a different body gets `422`.
+The key is scoped to the client, kept for a published period, and the side effects that matter, such as stock
+reservations or payments, must be keyed as well, not only the order row.
+
+</details>
+
+<details class="qa">
+<summary>When do you return 400, 409 and 422?</summary>
+
+`400` means the request itself is wrong in a way the client could have checked: malformed JSON, a missing required
+field, a value outside its allowed range, or a missing header. `422` means the request is well formed but cannot be
+carried out, such as an order for a product that does not exist, or an idempotency key reused with a different body.
+`409` means the request conflicts with the resource's current state, such as a retry arriving while the first attempt
+is still running, or an update based on an old version of the resource. Whatever the status, the body should be a
+problem detail whose `type` the client can switch on.
+
+</details>
+
+<details class="qa">
+<summary>How would you version a public API, and what counts as a breaking change?</summary>
+
+A breaking change is anything an existing client may depend on: removing or renaming a field, changing its type or
+meaning, making an optional field required, or changing error codes. Adding an optional field or a new endpoint is
+usually not breaking, provided clients ignore fields they do not know. I would choose one scheme for the whole API,
+path or header. Spring Framework 7 supports both directly. Old clients get a sensible default rather than the newest
+version, and a version being retired announces it with the `Deprecation` and `Sunset` headers and a link to the
+migration guide. Then I would watch traffic by version before switching the old one off.
+
+</details>
+
+<details class="qa">
+<summary>How do you return errors from a Spring Boot API?</summary>
+
+As RFC 9457 problem details, with `application/problem+json`. A `@RestControllerAdvice` that extends
+`ResponseEntityExceptionHandler` already covers Spring MVC's own exceptions. I add an `@ExceptionHandler` for each
+application exception, with a stable `type` URI per kind of problem, and keep the services free of HTTP. For
+validation, I override both `handleMethodArgumentNotValid` and `handleHandlerMethodValidationException`, so the
+field list looks the same either way. Unexpected exceptions are logged with their stack trace, and the client gets
+a fixed `500` message that reveals nothing about the system.
+
+</details>
+
+<details class="qa">
+<summary>How do you test a Spring MVC controller?</summary>
+
+Most tests use `@WebMvcTest` for one controller. It starts the MVC infrastructure, the advice and the web config, but
+no server and no other services, and it is fast. I replace collaborators with `@MockitoBean`, or import small real
+ones, and use `MockMvcTester` to send requests and assert on the status, headers and JSON body, including the error
+bodies. Business rules are tested without Spring at all. Then a few `@SpringBootTest` tests on a random port, with a
+real HTTP client, check that the whole application starts and that the main flows work over the network.
+
+</details>
+
+## Exercise
+
+**Make idempotency keys expire.** In your own copy of the examples project, give `IdempotentOrders` a `Clock`, and
+keep each key for 24 hours after its order is placed.
+
+You are done when:
+
+1. A test with a fixed clock shows that a retry 23 hours and 59 minutes later returns the first order.
+2. The same retry 24 hours later places a new order.
+3. Expired keys are removed, so the map does not grow forever, and a test checks it.
+4. The `422` problem detail for a reused key says how long keys are kept, so clients can read the policy in the
+   response.
+
+## Quiz
+
+<Quiz id="spring-rest" />
+
+## Sources
+
+<Sources />
