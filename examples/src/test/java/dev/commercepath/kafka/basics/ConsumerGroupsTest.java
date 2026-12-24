@@ -197,6 +197,7 @@ class ConsumerGroupsTest {
             producer.initTransactions();
             producer.beginTransaction();
             producer.send(new ProducerRecord<>(topic, "ord-1", "PLACED"));
+            producer.flush();   // the record is in the log; without this, the abort may drop it unsent
             producer.abortTransaction();
 
             producer.beginTransaction();

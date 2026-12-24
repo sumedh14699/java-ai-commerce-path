@@ -191,13 +191,13 @@ const mainLessons: readonly Lesson[] = [
 
   // Phase 3: Distributed systems
   {
-    id: 'kafka-basics', track: 'main', phase: 3, week: 8, hours: 5, status: PLANNED,
+    id: 'kafka-basics', track: 'main', phase: 3, week: 8, hours: 5, status: P,
     title: 'Kafka basics',
     summary: 'Partitions, consumer groups, ordering and delivery guarantees.',
     prerequisites: [],
   },
   {
-    id: 'kafka-patterns', track: 'main', phase: 3, week: 8, hours: 5, status: PLANNED,
+    id: 'kafka-patterns', track: 'main', phase: 3, week: 8, hours: 5, status: P,
     title: 'Kafka patterns',
     summary: 'Outbox, retries, dead-letter topics and idempotent consumers.',
     prerequisites: ['kafka-basics', 'data-transactions'],

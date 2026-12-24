@@ -155,7 +155,10 @@ And on a real Redis, started by Testcontainers in CI, the entry is where the set
 
 The tests point the cache at a port where nothing listens. Reads still work, from the database. So does a price
 change outside a transaction: the failed eviction is logged and swallowed. But if Redis was unreachable only for a
-moment, the old entry is still there when it comes back, and it is served until its TTL ends.
+moment, or only from one copy of the service, the old entry is still there, and every copy serves it until its TTL
+ends:
+
+<JavaExample file="spring/caching/RedisCacheTest.java" region="redis-missed-evict" test />
 
 Inside a transaction it is different. The eviction runs after the commit, called by the transaction manager rather
 than the caching proxy, so the error handler never sees the failure. The caller gets an exception for a price change
