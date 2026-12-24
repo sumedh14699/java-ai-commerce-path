@@ -308,6 +308,9 @@ a.roadmap-lesson__title {
   color: var(--sl-color-white);
 }
 .fast-path__count {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
   margin: 0.25rem 0 0;
   font-size: var(--sl-text-sm);
   color: var(--sl-color-gray-3);

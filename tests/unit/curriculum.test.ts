@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   fastPath,
+  fastPathWeekHours,
   getLesson,
   lessonEntryId,
   lessonFromEntryId,
@@ -80,6 +81,12 @@ describe('curriculum', () => {
       for (const id of week.main) expect(getLesson(id)?.track).toBe('main');
       for (const id of week.dsa) expect(getLesson(id)?.track).toBe('dsa');
     }
+  });
+
+  it('adds up the hours of each fast-path week from its lessons', () => {
+    const week = { week: 1, focus: 'test', main: ['java-collections'], dsa: ['dsa-sliding-window'] };
+    expect(fastPathWeekHours(week)).toBe(getLesson('java-collections')!.hours + getLesson('dsa-sliding-window')!.hours);
+    for (const w of fastPath) expect(fastPathWeekHours(w)).toBeGreaterThan(0);
   });
 
   it('maps lessons to URLs and content entries both ways', () => {
