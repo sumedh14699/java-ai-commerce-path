@@ -493,7 +493,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'Mainly interviews',
   },
   {
-    id: 'dsa-dp-2d', track: 'dsa', phase: 4, week: 14, hours: 6, status: PLANNED,
+    id: 'dsa-dp-2d', track: 'dsa', phase: 4, week: 14, hours: 6, status: P,
     title: '2D dynamic programming and knapsack',
     summary: 'Fill a grid of subproblems: two strings, or items against a budget.',
     prerequisites: ['dsa-dp-1d'],
