@@ -34,7 +34,9 @@ public class IdempotentOrders {
 
     // region place
     public Placed place(String idempotencyKey, OrderRequest request) {
-        // Scope the key to the customer, so one customer's key can never return another customer's order.
+        // Scope the key to the customer, so two customers' keys cannot collide. This example has no login, so the
+        // customerId from the body stands in for the signed-in customer. A real service takes it from the
+        // authenticated user instead: a client can put any customerId it likes in the body.
         String scopedKey = request.customerId() + ":" + idempotencyKey;
         Attempt mine = new Attempt(request, new CompletableFuture<>());
         Attempt first = attempts.putIfAbsent(scopedKey, mine);   // atomic: only one request can be first

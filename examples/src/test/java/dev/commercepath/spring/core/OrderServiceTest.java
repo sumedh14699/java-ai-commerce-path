@@ -46,7 +46,7 @@ class OrderServiceTest {
 
     // region batch
     @Test
-    void callsInsideATransactionalMethodJoinItsTransaction() {
+    void callsOnThisRunInsideTheBatchTransaction() {
         try (var context = new AnnotationConfigApplicationContext(TxConfig.class)) {
             OrderService orders = context.getBean(OrderService.class);
             RecordingTransactionManager tx = context.getBean(RecordingTransactionManager.class);

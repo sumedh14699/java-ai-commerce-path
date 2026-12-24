@@ -5,8 +5,8 @@ import java.util.regex.Pattern;
 // region parse
 /**
  * Reads the Idempotency-Key header. The IETF draft defines its value as a structured-field string, which is
- * written in quotes, and recommends a UUID. This API publishes that format and rejects anything else, so a
- * client cannot send a short, guessable key.
+ * written in quotes, and recommends a UUID. This API requires a UUID, with or without the quotes, and rejects
+ * anything else, so a client cannot send a short, guessable key.
  */
 public final class IdempotencyKey {
 

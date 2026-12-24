@@ -11,8 +11,8 @@ import org.springframework.beans.factory.InitializingBean;
 
 // region lifecycle
 /**
- * A cache warmed when the application starts and cleared when it stops. It uses every lifecycle hook
- * Spring offers, and records the order they run in, so a test can check it.
+ * A cache warmed when the application starts and cleared when it stops. It uses all three styles of init and
+ * destroy callback, and records the order they run in, so a test can check it.
  */
 public class PriceCache implements InitializingBean, DisposableBean {
 
@@ -43,6 +43,7 @@ public class PriceCache implements InitializingBean, DisposableBean {
 
     @PreDestroy
     void flush() {
+        prices.clear();
         events.add("@PreDestroy");
     }
 

@@ -30,6 +30,7 @@ class PriceCacheTest {
         }   // closing the context destroys its singletons
 
         assertThat(cache.events()).endsWith("@PreDestroy", "destroy", "destroyMethod");
+        assertThat(cache.cached("RUN-9")).isNull();   // cleared on the way out
     }
     // endregion order
 }

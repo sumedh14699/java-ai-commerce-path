@@ -188,7 +188,8 @@ because the bean is a singleton.
 
 <JavaExample file="spring/core/PricingConfigTest.java" region="context" test />
 
-**The lifecycle, in order.** `PriceCache` uses every callback Spring offers and writes down when each one runs. Its
+**The lifecycle, in order.** `PriceCache` uses all three styles of init and destroy callback and writes down when each
+one runs. Its
 `@PostConstruct` method warms the cache: by then the constructor has run and dependencies are set, but no other bean
 has been given this one yet.
 

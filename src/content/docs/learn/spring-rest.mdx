@@ -277,6 +277,12 @@ Each case below with code is a test in `RestPitfallsTest` or `ApiErrorsTest`.
 **A retried `POST` with no key.** Without an idempotency key, the server cannot tell a retry from a second order, and
 every timeout can become a duplicate. Require the key on every endpoint that creates something or moves money.
 
+**Trusting the client to say who it is.** This example scopes each key by the `customerId` in the request body,
+because it has no login. Any client can put any `customerId` there, so a real service takes the customer from the
+authenticated user instead, as in the <LessonLink id="spring-security" /> lesson. The same goes for reading: here,
+`GET /orders/{id}` returns any order to anyone, and the IDs are sequential, so they are easy to guess. A real API
+checks that the order belongs to the caller on every read.
+
 **Keys kept only in memory.** The map in this example is lost on restart, is not shared between two instances of the
 service, and grows forever. A real service stores keys where every instance can see them, such as a database table
 with a unique constraint on the key, as in the <LessonLink id="java-testing" /> lesson, or Redis with an expiry time.
