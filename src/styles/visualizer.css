@@ -587,14 +587,16 @@ td[data-state='removed'] {
 }
 
 /* Timeline */
+/* The right padding leaves room for the last tick's number, centred on the end of the track. */
 .viz-timeline {
   display: grid;
   gap: 0.4rem;
-  min-width: 18rem;
+  min-width: 15rem;
+  padding-right: 0.75rem;
 }
 .viz-timeline__row {
   display: grid;
-  grid-template-columns: 6rem 1fr;
+  grid-template-columns: 4.5rem 1fr;
   gap: 0.5rem;
   align-items: center;
 }

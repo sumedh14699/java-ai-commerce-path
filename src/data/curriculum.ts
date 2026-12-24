@@ -501,7 +501,7 @@ const dsaLessons: readonly Lesson[] = [
     engineeringUse: 'Choosing items within a budget',
   },
   {
-    id: 'dsa-greedy', track: 'dsa', phase: 5, week: 16, hours: 4, status: PLANNED,
+    id: 'dsa-greedy', track: 'dsa', phase: 5, week: 16, hours: 4, status: P,
     title: 'Greedy',
     summary: 'Take the best local choice, and prove it is safe before trusting it.',
     prerequisites: ['dsa-heap'],
