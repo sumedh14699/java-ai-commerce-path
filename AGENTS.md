@@ -263,7 +263,7 @@ Finish and verify each phase before starting the next.
 - [x] **C. Learning system:** home page, revision, practice list, search, export and import
 - [x] **D. DSA track:** remaining patterns, in curriculum order
 - [ ] **E. Phases 1 to 3 content**, then the fast path
-- [ ] **F. Phases 4 and 5 content**
+- [x] **F. Phases 4 and 5 content**
 - [ ] **G. Capstone and interview pages**
 - [ ] **H. Final pass:** accessibility, mobile, performance, links, facts
 
