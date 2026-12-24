@@ -19,7 +19,7 @@ import reactor.core.publisher.Flux;
  * A chat model that gives answers written by the test, in order, and keeps every prompt it was sent. It shows
  * what our code does with an answer; it says nothing about how well a real model would answer.
  */
-final class ScriptedChatModel implements ChatModel {
+public final class ScriptedChatModel implements ChatModel {
 
     private record Scripted(String text, String finishReason, int promptTokens, int completionTokens,
             int failAfterPieces) {
@@ -28,34 +28,34 @@ final class ScriptedChatModel implements ChatModel {
     private static final int QUIET = -2;
 
     private final Deque<Scripted> script = new ArrayDeque<>();
-    final List<Prompt> prompts = new ArrayList<>();
+    public final List<Prompt> prompts = new ArrayList<>();
 
-    ScriptedChatModel answers(String text) {
+    public ScriptedChatModel answers(String text) {
         return answers(text, "end_turn", 900, 60);
     }
 
-    ScriptedChatModel answers(String text, String finishReason, int promptTokens, int completionTokens) {
+    public ScriptedChatModel answers(String text, String finishReason, int promptTokens, int completionTokens) {
         script.add(new Scripted(text, finishReason, promptTokens, completionTokens, -1));
         return this;
     }
 
     /** A streamed answer whose connection breaks after the given number of pieces. */
-    ScriptedChatModel breaksAfter(String text, int pieces) {
+    public ScriptedChatModel breaksAfter(String text, int pieces) {
         script.add(new Scripted(text, "end_turn", 900, 60, pieces));
         return this;
     }
 
     /** A streamed answer that never sends anything. */
-    ScriptedChatModel goesQuiet() {
+    public ScriptedChatModel goesQuiet() {
         script.add(new Scripted("", "end_turn", 900, 0, QUIET));
         return this;
     }
 
-    String lastUserText() {
+    public String lastUserText() {
         return prompts.getLast().getUserMessage().getText();
     }
 
-    String lastSystemText() {
+    public String lastSystemText() {
         return prompts.getLast().getSystemMessage().getText();
     }
 

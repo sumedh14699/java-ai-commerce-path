@@ -1,0 +1,59 @@
+{
+  "questions": [
+    {
+      "question": "A help bot searches with SearchRequest.builder().query(question).build() and sends whatever comes back to the model. A customer asks \"Do you sell kitchen knives?\", which no help page covers. What does the search return?",
+      "options": [
+        "Nothing, because no chunk is about knives",
+        "Up to 4 chunks, however weakly they match, because the default threshold accepts every score",
+        "An exception, because a threshold is required",
+        "The single closest chunk"
+      ],
+      "answer": 1,
+      "explanation": "The defaults are a top K of 4 and a similarity threshold of 0.0, which accepts everything. The model then gets four unrelated extracts. Measure your own questions and set a threshold that sits between off-topic and real ones."
+    },
+    {
+      "question": "A search filter is built as \"audience == 'public' && page == '\" + page + \"'\", where page comes from a request parameter. What can a caller do?",
+      "options": [
+        "Nothing: the filter only compares values",
+        "Only search pages that exist",
+        "Send a value with a quote in it, close the string, and add a condition such as || audience == 'staff'",
+        "Make the search slower, but not change its results"
+      ],
+      "answer": 2,
+      "explanation": "A filter string is parsed like SQL, so a value joined into it can change its meaning. Build the expression with FilterExpressionBuilder, such as b.and(b.eq(\"audience\", \"public\"), b.eq(\"page\", page)), which keeps the value a value."
+    },
+    {
+      "question": "With Spring AI's RetrievalAugmentationAdvisor and its default settings, a question matches no chunk above the threshold. What happens?",
+      "options": [
+        "The advisor returns an empty answer without calling the model",
+        "The advisor throws an exception",
+        "The model is called with the bare question",
+        "The model is still called, with a prompt telling it to say it cannot answer"
+      ],
+      "answer": 3,
+      "explanation": "By default the advisor does not allow an empty context: it replaces the question with an instruction to decline politely, and still makes the model call. With allowEmptyContext(true) the bare question goes through instead. Checking for an empty search in your own code avoids the call entirely."
+    },
+    {
+      "question": "The help pages are indexed again every night. Each chunk is created as new Document(text, metadata), with no id. What happens to search results over time?",
+      "options": [
+        "Nothing: the store spots identical text and skips it",
+        "Every chunk is stored again with a new random id, so copies of one section fill the top results",
+        "The store throws an error for duplicate text",
+        "Old chunks expire after a day"
+      ],
+      "answer": 1,
+      "explanation": "A Document without an id gets a random one, so the same text is added again each night. Make ids from a stable reference, such as a name-based UUID of \"returns-2\". pgvector's insert then updates the existing row instead of adding one."
+    },
+    {
+      "question": "The team switches from one embedding model to another that also gives 384 numbers per text, and starts embedding new questions with it. The stored chunks are left as they are. What goes wrong?",
+      "options": [
+        "Nothing: vectors of the same size can always be compared",
+        "The database rejects the new vectors",
+        "Searches run, but the scores mean nothing, because the two models place texts differently",
+        "Only the threshold needs to change"
+      ],
+      "answer": 2,
+      "explanation": "Each model has its own space. A different size fails loudly, but the same size fails silently: you get numbers that do not measure similarity. Embed every chunk again with the new model, measure retrieval again, and set the threshold again."
+    }
+  ]
+}

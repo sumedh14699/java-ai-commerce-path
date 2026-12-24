@@ -8,14 +8,17 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Queue;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * A local stand-in for the Messages API. It records each request exactly as a real client sent it, and answers
- * with a fixed text and stop reason, so a test can check what a framework puts on the wire without a key.
+ * with a fixed text and stop reason, so a test can check what a framework puts on the wire without a key. Replies
+ * queued with {@link #thenReplying} are sent first, one per request, for conversations with several rounds.
  */
 public final class FakeAnthropicServer implements AutoCloseable {
 
@@ -33,6 +36,10 @@ public final class FakeAnthropicServer implements AutoCloseable {
     private final List<Request> requests = new CopyOnWriteArrayList<>();
     private volatile List<Map<String, Object>> replyContent = List.of(textBlock("{}"));
     private volatile String stopReason = "end_turn";
+    private final Queue<Reply> queued = new ConcurrentLinkedQueue<>();
+
+    private record Reply(List<Map<String, Object>> content, String stopReason) {
+    }
 
     private FakeAnthropicServer() {
         try {
@@ -46,13 +53,14 @@ public final class FakeAnthropicServer implements AutoCloseable {
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             requests.add(new Request(exchange.getRequestMethod(), exchange.getRequestURI().getPath(), headers,
                     body, JSON.readTree(body)));
+            Reply next = queued.poll();
             byte[] reply = JSON.writeValueAsBytes(Map.of(
                     "id", "msg_test",
                     "type", "message",
                     "role", "assistant",
                     "model", Claude.MODEL,
-                    "content", replyContent,
-                    "stop_reason", stopReason,
+                    "content", next == null ? replyContent : next.content(),
+                    "stop_reason", next == null ? stopReason : next.stopReason(),
                     "usage", Map.of("input_tokens", 900, "output_tokens", 60)));
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, reply.length);
@@ -83,8 +91,27 @@ public final class FakeAnthropicServer implements AutoCloseable {
         return this;
     }
 
-    private static Map<String, Object> textBlock(String text) {
+    /** Queues one reply, made of the given content blocks, for the next request that has no reply yet. */
+    public FakeAnthropicServer thenReplying(String stopReason, List<Map<String, Object>> blocks) {
+        queued.add(new Reply(List.copyOf(blocks), stopReason));
+        return this;
+    }
+
+    public static Map<String, Object> textBlock(String text) {
         return Map.of("type", "text", "text", text);
+    }
+
+    /** An empty thinking block, as Claude Opus 5.6 sends by default, with a signature the client must send back. */
+    public static Map<String, Object> thinkingBlock(String signature) {
+        return Map.of("type", "thinking", "thinking", "", "signature", signature);
+    }
+
+    public static Map<String, Object> toolUseBlock(String id, String name, Map<String, Object> input) {
+        return Map.of("type", "tool_use", "id", id, "name", name, "input", input);
+    }
+
+    public List<Request> requests() {
+        return List.copyOf(requests);
     }
 
     public String baseUrl() {

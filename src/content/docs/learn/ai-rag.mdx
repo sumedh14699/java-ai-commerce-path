@@ -1,0 +1,405 @@
+---
+title: Retrieval-augmented generation (RAG)
+description: A help bot for a shoe shop that answers only from the shop's own pages, built with Spring AI 2.1 and Claude Opus 5.6. It covers chunking, embeddings, vector search with a measured threshold, audience filters, citations the code checks, and PostgreSQL with pgvector. Retrieval runs for real in the tests, with a small embedding model inside the JVM. You also see what goes wrong with the defaults, filters built from text, and the built-in RAG advisor.
+lastVerified: 2026-12-24
+sources:
+  - title: "Spring AI: Retrieval Augmented Generation"
+    url: https://docs.spring.io/spring-ai/reference/rag/index.html
+    checked: 2026-12-24
+  - title: "Spring AI: Vector Store API"
+    url: https://docs.spring.io/spring-ai/reference/rag/vector-store/index.html
+    checked: 2026-12-24
+  - title: "Spring AI: Metadata Filters"
+    url: https://docs.spring.io/spring-ai/reference/rag/vector-store/filters.html
+    checked: 2026-12-24
+  - title: "Spring AI: Document Transformers"
+    url: https://docs.spring.io/spring-ai/reference/rag/etl/transformers.html
+    checked: 2026-12-24
+  - title: "Spring AI: PGvector"
+    url: https://docs.spring.io/spring-ai/reference/integrations/vector-stores/pgvector.html
+    checked: 2026-12-24
+  - title: "pgvector README"
+    url: https://github.com/pgvector/pgvector
+    checked: 2026-12-24
+  - title: "Anthropic: Embeddings"
+    url: https://platform.claude.com/docs/en/build-with-claude/embeddings
+    checked: 2026-12-24
+  - title: "LangChain4j: In-process (ONNX) embedding models"
+    url: https://docs.langchain4j.dev/integrations/embedding-models/in-process
+    checked: 2026-12-24
+---
+
+import FlowDiagram from '../../../components/diagrams/FlowDiagram.astro';
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+Ask a model "Can I return shoes I wore once?" and it answers from what it learned in training, which is not your
+shop's policy. Retrieval-augmented generation (RAG) finds the shop's own text first and asks the model to answer
+only from it. Most of what decides the quality is plain Java you can test: how the pages are cut up, what the search
+returns, and what you check in the answer.
+
+## Core idea
+
+RAG has two halves. When the help pages change, you cut them into **chunks**, turn each chunk into an **embedding**
+and store it. When a customer asks, you turn the question into an embedding too, find the closest chunks, and put
+them in the prompt.
+
+| Term | Meaning |
+|---|---|
+| Embedding | A list of numbers that stands for a text's meaning. Texts that mean similar things get similar lists |
+| Chunk | A piece of a document that is embedded and retrieved on its own |
+| Vector store | A store that keeps chunks with their embeddings and finds the nearest ones to a question |
+| Cosine similarity | How closely two embeddings point the same way: 1 is the same direction, 0 is unrelated |
+| Top K | The most chunks a search returns |
+| Similarity threshold | The lowest score a chunk needs to be returned at all |
+| Metadata filter | A condition on fields stored with each chunk, such as `audience == 'public'` |
+
+<FlowDiagram
+  caption="The two halves of the shop's help bot. Indexing runs when the pages change; answering runs for every question."
+  paths={[
+    {
+      label: 'Indexing, when the help pages change',
+      steps: [
+        { name: 'Help pages', detail: 'Markdown, one file per topic' },
+        { name: 'HelpChunker', detail: 'one chunk per section, with ref and audience', via: 'Page' },
+        { name: 'EmbeddingModel', detail: '384 numbers per chunk in the tests', via: 'chunk text' },
+        { name: 'Vector store', detail: 'in memory, or PostgreSQL with pgvector', via: 'add(chunks)' },
+      ],
+    },
+    {
+      label: 'Answering, for every question',
+      steps: [
+        { name: 'Customer question' },
+        { name: 'Vector store search', detail: 'top 4, score at least 0.30, public pages only', via: 'embedded question' },
+        { name: 'HelpAnswerer', detail: 'extracts with [ref] labels, rules', via: 'chunks' },
+        { name: 'Claude', via: 'Messages API' },
+        { name: 'Checks', detail: 'finished? cited only what it was given?', via: 'answer' },
+      ],
+    },
+  ]}
+/>
+
+Claude does not make embeddings. Anthropic's embeddings page says: "Anthropic does not offer its own embedding
+model." It describes Voyage AI as one provider and notes that "Voyage AI embeddings are normalized to length 1", so
+cosine similarity and the dot product are equivalent for them. The embedding model and the chat model are separate
+choices, often from separate companies.
+
+The tests in this lesson use a small English model, all-MiniLM-L6-v2 in its quantised form, which ships as a
+LangChain4j jar. LangChain4j's docs say these models "are powered by ONNX runtime and are running in the same java
+process." That means real embeddings in CI with no key, no network and no cost. It is a much weaker model than a
+hosted one, so every score in this lesson belongs to this model and these pages only. The answers come from a
+scripted chat model, so the tests show what the code does with an answer, not how well Claude writes one.
+
+**When you do not need RAG.** This shop has seven short help pages, and Claude Opus 5.6 has a 1M-token context
+window. You could send every page with every question. In my view RAG pays off when the documents are too large to
+send each time, when each customer may see different documents, or when you need to know which passage an answer
+came from. Try the simple version first and measure.
+
+### Versions
+
+The examples use Spring AI 2.1.1 with its plain modules: `spring-ai-vector-store` for the store API and the
+in-memory store, `spring-ai-rag` for the RAG advisor, and `spring-ai-pgvector-store`. The PostgreSQL tests use the
+`pgvector/pgvector:1.0.0-pg17` image. The local embedding model is
+`langchain4j-embeddings-all-minilm-l6-v2-q` 1.25.0-beta35, in test scope only.
+
+## Working example
+
+The shop's help pages cover returns, delivery, payment, sizes, the warranty and gift cards. A seventh page holds
+refund rules for support staff and must never reach a customer. The policies are invented for the lesson. The pages
+hold rules, never prices or stock: those change by the minute and come from the shop's services, as
+<LessonLink id="ai-tools" /> shows.
+
+### Cutting pages into chunks
+
+<JavaExample file="ai/rag/HelpChunker.java" region="page" />
+
+<JavaExample file="ai/rag/HelpChunker.java" region="by-section" />
+
+<JavaExample file="ai/rag/HelpChunker.java" region="chunk" />
+
+Each chunk is one section, and it starts with the page title and the heading: "Returns and refunds > Worn or used
+shoes". A section read alone, as it will be in a prompt, still says what it is about. Each chunk carries three
+fields of metadata: a readable reference such as `returns-2` for the model to cite, the page, and the audience.
+
+The id is a UUID made from the reference, so chunking the same page again gives the same ids. That matters when
+the pages are indexed again, as a later test shows.
+
+<JavaExample file="ai/rag/HelpChunkerTest.java" region="section-test" test />
+
+### How the store scores a chunk
+
+<JavaExample file="ai/rag/Similarity.java" region="cosine" />
+
+<JavaExample file="ai/rag/SimilarityTest.java" region="store-score" test />
+
+The score Spring AI's in-memory store gives a chunk is the cosine similarity of the two embeddings, as the test
+shows. pgvector's cosine distance is one minus that, and Spring AI turns it back into a score.
+
+### Measuring retrieval before the model
+
+You can measure the search on its own, with no model call at all. Write questions in customers' words, and for each
+one a phrase that only the right section contains. Then count how often that section comes back.
+
+<JavaExample file="ai/rag/RetrievalCheck.java" region="check" />
+
+<JavaExample file="ai/rag/ShopHelpPages.java" region="questions" test />
+
+**Hits at k** counts the questions whose phrase is in the first k results. **Mean reciprocal rank** (MRR) scores 1
+for a right answer in first place, 1/2 in second, 1/3 in third, and 0 when it is missing, then averages.
+
+<JavaExample file="ai/rag/RetrievalCheckTest.java" region="compare-chunking" test />
+
+These are the numbers the test printed for the 13 questions, with the top 4 results:
+
+| Chunking | Right section first | In the top 4 | MRR | Mean characters per chunk |
+|---|---|---|---|---|
+| One chunk per section | 11 | 12 | 0.87 | 151 |
+| Fixed pieces of 30 tokens | 6 | 10 | 0.62 | 103 |
+| Whole pages | 10 | 13 | 0.88 | 419 |
+
+The 30-token pieces lose on every count, because they cut rules away from their headings. Whole pages find the
+right text as often as sections do. That is because this shop has only seven short pages, so the top 4 holds more
+than half of all the text. Each answer then carries about 2.8 times as much text, most of it about something else.
+On a larger set of pages, whole pages stop fitting and the comparison changes. The method is what carries over:
+measure your own pages, with your own embedding model.
+
+The one question sections miss is "The sole came off my shoes after two months". The warranty section says "a sole
+coming away", and this model ranks the section about worn shoes higher. A labelled check is how you find a miss like
+this. The exercise asks you to fix it.
+
+### Searching with a threshold and a filter
+
+<JavaExample file="ai/rag/HelpAnswerer.java" region="retrieve" />
+
+Two settings do most of the work. The threshold keeps out chunks that only look a little like the question. The
+filter keeps staff pages out of every search a customer can trigger, and it is built with `FilterExpressionBuilder`,
+never joined from text.
+
+The threshold is measured, not guessed. With no threshold, the test finds each question's best score:
+
+<JavaExample file="ai/rag/HelpAnswererTest.java" region="threshold-test" test />
+
+The weakest real question scored 0.353, and the strongest off-topic one, "How much do the trail runners cost?",
+scored 0.199. A threshold of 0.30 sits between them with room on both sides. A new embedding model or a big change
+to the pages needs a new measurement.
+
+A threshold cannot judge what a question is for, though:
+
+<JavaExample file="ai/rag/HelpAnswererTest.java" region="stock-test" test />
+
+"Is the Trail Runner 2 in stock in size 9?" scored 0.313 against the size guide, because it mentions a size. The
+search passes the size guide on, and the rules then tell the model to reply `NO_ANSWER`. The scripted model does
+that here; whether Claude does it reliably is a question for an evaluation set, as in <LessonLink id="ai-evals" />.
+Better still, route stock questions to the stock service before they reach the help bot.
+
+### The prompt and the checks
+
+<JavaExample file="ai/rag/HelpAnswerer.java" region="prompt" />
+
+<JavaExample file="ai/rag/HelpAnswerer.java" region="answer" />
+
+<JavaExample file="ai/rag/HelpAnswerer.java" region="answer-flow" />
+
+The flow has four steps you can test without a model:
+
+1. **Nothing retrieved means no model call.** The customer gets a fixed reply, and you pay nothing.
+2. **The user message is built as a finished message.** It is not a template, so braces in a page or a question stay
+   plain text. The extracts come first and the question last.
+3. **The stop reason is checked.** A cut-off answer is not shown.
+4. **Citations are checked.** The answer must cite at least one extract, and only extracts it was given.
+
+<JavaExample file="ai/rag/HelpAnswererTest.java" region="answer-test" test />
+
+<JavaExample file="ai/rag/HelpAnswererTest.java" region="staff-test" test />
+
+The staff test asks the question the staff page answers best. The filter keeps that page out of the prompt, so the
+model never sees it.
+
+<JavaExample file="ai/rag/HelpAnswererTest.java" region="checks-test" test />
+
+The citation check cannot prove an answer is true. It catches an answer that cites nothing, or that cites a
+reference it was never given, which is a sign it came from somewhere else.
+
+### Storing the vectors in PostgreSQL
+
+<JavaExample file="ai/rag/HelpStores.java" region="in-memory" />
+
+<JavaExample file="ai/rag/HelpStores.java" region="postgres" />
+
+The in-memory store compares the question with every chunk, which is fine for tests and small sets. pgvector keeps
+the vectors in a PostgreSQL column, next to the rest of your data. A few defaults matter:
+
+- The Spring AI PGvector page says "Schema initialization is opt-in." Most teams create the table and index with
+  their own migrations, so they can review them.
+- The vector column's size is fixed when the table is created. A model with a different size means a new table.
+- "PGvector supports at most 2000 dimensions for HNSW indexes."
+- HNSW is an approximate index. The pgvector README says it "trades some recall for speed", and "you will see
+  different results for queries after adding an approximate index."
+
+<JavaExample file="ai/rag/HelpStoresPostgresTest.java" region="postgres-test" test />
+
+These tests need Docker, so they run in CI and are skipped on a machine without it. The rest of the lesson's tests
+need neither Docker nor a key.
+
+## What goes wrong
+
+### Searching with the defaults
+
+<JavaExample file="ai/rag/RagPitfallsTest.java" region="default-threshold" test />
+
+A `SearchRequest` returns the top 4 chunks with a threshold of `0.0`, which the Vector Store API calls
+`SIMILARITY_THRESHOLD_ACCEPT_ALL`. A question about kitchen knives gets four unrelated extracts, and the model is
+asked to answer from them. Set the threshold yourself, from measurements like the ones above.
+
+### One index with no audience filter
+
+<JavaExample file="ai/rag/RagPitfallsTest.java" region="no-filter" test />
+
+Staff pages and customer pages often end up in one index. Without a filter, the best match for "Can staff approve a
+refund on worn shoes?" is the staff rule itself, with its ₹2,000 limit. Telling the model not to reveal staff notes
+is not a control. Keep such text out of the prompt with a filter, or in a separate index. See
+<LessonLink id="ai-security" /> for more.
+
+### Building a filter from text
+
+<JavaExample file="ai/rag/RagPitfallsTest.java" region="filter-injection" test />
+
+A filter string is parsed, like SQL. A value with a quote in it can close the string and add its own condition: here
+`|| audience == 'staff'`. The Metadata Filters page has an example that joins a `groupId` into the text in the same
+way. That is safe only while the value can never contain a quote. `FilterExpressionBuilder` keeps a value a value.
+
+### Letting the built-in advisor answer an empty search
+
+<JavaExample file="ai/rag/RagPitfallsTest.java" region="advisor" test />
+
+Spring AI's `RetrievalAugmentationAdvisor` does retrieval and prompting in one step. Its docs say: "By default, the
+RetrievalAugmentationAdvisor does not allow the retrieved context to be empty. When that happens, it instructs the
+model not to answer the user query." The tests show what that costs. It still calls the model, to have it say no.
+With `allowEmptyContext(true)`, the model gets the bare question and nothing that stops an invented answer. The
+default prompt also tells the model to avoid phrases such as "Based on the context...", and the extracts carry no
+references, so there is nothing to check an answer against. The advisor is a good start. `HelpAnswerer` is written by hand because the
+empty case, the citations and the checks are the parts you want to control.
+
+### New ids every time the pages are indexed
+
+<JavaExample file="ai/rag/HelpStoresTest.java" region="ids-test" test />
+
+A `Document` made without an id gets a random one. Index the pages again each night and every chunk is stored once
+more. The top results then fill up with copies of one section. pgvector's insert updates the row when the id already
+exists, so ids made from a stable reference keep one row per chunk.
+
+### Cutting in the wrong place
+
+<JavaExample file="ai/rag/HelpChunkerTest.java" region="size-test" test />
+
+A fixed-size splitter knows nothing about your headings. Here a 30-token piece starts in the middle of a rule and no
+longer says the shoes must be unworn. Overlap repeats the end of one chunk at the start of the next, so text at a
+boundary appears whole at least once. The Document Transformers page gives the cost: the shared tokens "are stored
+and embedded once per chunk they appear in". Note also that `TokenTextSplitter` counts tokens with an OpenAI
+encoding; the page says it "defaults to CL100K_BASE". Its counts are not Claude's token counts.
+
+### Changing the embedding model
+
+Vectors from two models cannot be compared. A different size fails loudly, as `SimilarityTest` shows. The same size
+from a different model fails silently: the scores are numbers, but they mean nothing. When you change the embedding
+model, embed every chunk again, measure again, and set the threshold again.
+
+### Distance filters on pgvector 1.0
+
+<JavaExample file="ai/rag/HelpStoresTest.java" region="search-sql" test />
+
+Spring AI's search puts the threshold in the `WHERE` clause as a distance filter. The pgvector README warns: "pgvector
+1.0 enables iterative index scans by default for HNSW. Unfortunately, this can cause a performance regression for
+queries with a distance filter". A table of 21 chunks will not show it. Before you rely on a threshold with a large table, run
+`EXPLAIN ANALYZE` on production-sized data, as in <LessonLink id="data-sql" />.
+
+### Line breaks in rendered templates
+
+<JavaExample file="ai/rag/RagPitfallsTest.java" region="line-breaks" test />
+
+When a Spring AI template is rendered, line breaks come out as the operating system's: `\r\n` on Windows, both in the
+template and in the values. The same prompt then has different bytes on a developer's laptop and on a Linux server,
+and a test that compares text passes on one and fails on the other. `HelpAnswerer` avoids this by building the user
+message itself.
+
+## Interview questions
+
+<details class="qa">
+<summary>Walk me through a RAG feature for a shop's help pages.</summary>
+
+When the pages change, I cut them into chunks, one per section with its page title and heading, and give each a
+stable id and metadata: a reference, the page and the audience. I embed the chunks and store them, in pgvector if
+the shop already runs PostgreSQL. For each question I embed it, search with a measured threshold and a filter that
+only allows public pages, and send the extracts with their references and rules: answer only from them, cite them,
+or reply `NO_ANSWER`. If nothing comes back I don't call the model. Then I check the stop reason and that the answer
+cites only extracts it was given.
+
+</details>
+
+<details class="qa">
+<summary>How do you choose a chunk size?</summary>
+
+I start from the document's structure, such as sections or FAQ entries, because a chunk should make sense on its
+own. Then I measure. I write labelled questions in customers' words, each with a phrase only the right chunk has,
+and compare hits at k and mean reciprocal rank for a few chunkings. Smaller chunks are precise but can lose their
+context; bigger ones find the text more often but send more to the model. I keep the one that does best on my
+questions at a cost I accept, and run the check again when the pages or the model change.
+
+</details>
+
+<details class="qa">
+<summary>How do you know retrieval is working, separately from the model?</summary>
+
+I test it on its own, with no model call. A labelled set of questions gives hits at k and mean reciprocal rank, and
+I keep those numbers in a test so a change that makes retrieval worse fails the build. I also keep off-topic
+questions to set and check the threshold. Only after that do I evaluate whole answers with the real model, because
+a good answer from bad retrieval is luck.
+
+</details>
+
+<details class="qa">
+<summary>How do you stop a RAG bot from leaking internal documents?</summary>
+
+By not putting them in the prompt. A prompt rule like "don't reveal staff notes" is not a control. I store an
+audience with every chunk and filter on it in every search a customer can trigger, with the filter built by
+`FilterExpressionBuilder` from fixed values, never joined from request text. For stronger separation I use a
+separate index. I test it with the question the internal page answers best, and check that page never reaches the
+prompt.
+
+</details>
+
+<details class="qa">
+<summary>pgvector or a separate vector database?</summary>
+
+In my view pgvector is the right start for most Java teams that already run PostgreSQL. The vectors sit next to the
+data, in the same backups and transactions, with metadata filters in SQL. I'd look at a dedicated store when the
+number of vectors or the query rate outgrows what my PostgreSQL can serve, measured on my data. With pgvector I
+watch the details: HNSW is approximate, the vector size is fixed in the table, and in pgvector 1.0 a distance
+filter can slow HNSW queries, so I check the plan.
+
+</details>
+
+## Exercise
+
+**Fix the missed warranty question.** With one chunk per section, "The sole came off my shoes after two months"
+does not find the warranty section in the top 4.
+
+You are done when:
+
+1. `RetrievalCheckTest` asserts that no question is missed in the top 4 for section chunks, and it passes.
+2. No other labelled question drops out of the top 4.
+3. The threshold test still passes with the same threshold.
+4. A comment says what you changed and why, for example writing the warranty page in the words customers use, and
+   one risk of your fix.
+
+## Quiz
+
+<Quiz id="ai-rag" />
+
+## Sources
+
+<Sources />

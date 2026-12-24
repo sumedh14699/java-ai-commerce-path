@@ -253,13 +253,13 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['ai-spring-ai'],
   },
   {
-    id: 'ai-rag', track: 'main', phase: 4, week: 13, hours: 6, status: PLANNED,
+    id: 'ai-rag', track: 'main', phase: 4, week: 13, hours: 6, status: P,
     title: 'Retrieval-augmented generation',
     summary: 'Chunking, embeddings, vector search and retrieval quality.',
     prerequisites: ['ai-spring-ai', 'data-sql'],
   },
   {
-    id: 'ai-tools', track: 'main', phase: 4, week: 14, hours: 5, status: PLANNED,
+    id: 'ai-tools', track: 'main', phase: 4, week: 14, hours: 5, status: P,
     title: 'Tool calling',
     summary: 'Tool calling, permissions, and confirming risky actions.',
     prerequisites: ['ai-spring-ai'],
