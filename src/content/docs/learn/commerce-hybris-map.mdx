@@ -73,24 +73,23 @@ catalogue synchronisation, in plain Java and PostgreSQL.
 
 ### The map
 
-SAP Commerce was called Hybris before SAP bought it, and many people still use the old name. The facts here come
-from the SAP Commerce Cloud documentation for version 2211, checked on the date at the top of this page.
+Many people still call SAP Commerce by its older name, Hybris. The facts here come from the SAP Commerce Cloud documentation for version 2211, checked on the date at the top of this page.
 
 | SAP Commerce | In general terms | Lesson |
 |---|---|---|
-| `items.xml` types | A schema, with generated entity classes | <LessonLink id="data-jpa" /> |
-| ServiceLayer services | Services over a persistence layer | <LessonLink id="spring-core" /> |
-| Interceptors | Hooks before save, load or delete | <LessonLink id="spring-core" /> |
-| FlexibleSearch | SQL written against types | <LessonLink id="data-sql" /> |
-| ImpEx `INSERT_UPDATE` | A CSV upsert by key | <LessonLink id="commerce-catalogue" hash="importing-twice-must-be-safe">Catalogue</LessonLink> |
+| `items.xml` types | A schema, with generated entity classes | <LessonLink id="data-jpa">JPA</LessonLink> |
+| ServiceLayer services | Services over a persistence layer | <LessonLink id="spring-core">Spring</LessonLink> |
+| Interceptors | Hooks on load, save and delete | <LessonLink id="spring-core">Spring</LessonLink> |
+| FlexibleSearch | SQL written against types | <LessonLink id="data-sql">SQL</LessonLink> |
+| ImpEx | A CSV upsert by key | <LessonLink id="commerce-catalogue" hash="importing-twice-must-be-safe">Catalogue</LessonLink> |
 | Staged and Online versions | Draft and published copies | This lesson |
 | Catalogue sync, CronJobs | A scheduled publish job | This lesson |
-| Price rows | A price list, best match wins | <LessonLink id="commerce-pricing" /> |
-| Promotion engine | Rules of conditions and actions | <LessonLink id="commerce-pricing" /> |
-| Stock, reserve, release | Stock counts and holds | <LessonLink id="commerce-cart-inventory" /> |
-| Business processes | An orchestrated saga | <LessonLink id="commerce-orders" /> |
+| Price rows | A price list, best match wins | <LessonLink id="commerce-pricing">Pricing</LessonLink> |
+| Promotion engine | Rules of conditions and actions | <LessonLink id="commerce-pricing">Pricing</LessonLink> |
+| Stock, reserve, release | Stock counts and holds | <LessonLink id="commerce-cart-inventory">Cart</LessonLink> |
+| Business processes | An orchestrated saga | <LessonLink id="commerce-orders">Orders</LessonLink> |
 | Solr indexing | A search index fed from the database | <LessonLink id="commerce-catalogue" hash="search-over-products-filters-over-variants">Catalogue</LessonLink> |
-| OCC | The shop's public REST API | <LessonLink id="spring-rest" /> |
+| OCC | The shop's public REST API | <LessonLink id="spring-rest">REST</LessonLink> |
 
 Each row is short on purpose. The sections below say what the documentation says, and where the general version
 works differently.
@@ -140,8 +139,9 @@ changes to online, and "works in a unidirectional manner only, from staged to on
 CronJobs as well", so they run on a schedule. A cron job in SAP Commerce splits the work three ways: "a Job defines
 what has to be done, a Trigger says when, and a CronJob specifies the setup used by Job".
 
-Two settings decide what a shopper sees: "only the catalog version marked active is visible in the frontend", and
-"Only products with an approval status of approved are visible by default in the front end".
+SAP lists several settings that decide, by default, what a shopper sees. Two matter here: "only the catalog version
+marked active is visible in the frontend", and "Only products with an approval status of approved are visible by
+default in the front end". A third, category visibility, limits which user groups may browse a category.
 
 The job does not compare every product each time. "Whether a product is considered to be new and therefore,
 synchronized or not, depends on the last point of time when the product was changed." Once a product is copied, its
@@ -319,7 +319,7 @@ rather than all at once.
 ## Exercise
 
 **Remove what staged no longer has.** In your own copy of the examples project, add a `removeMissing` setting to
-`SyncJob`, as SAP's sync rules have.
+`SyncJob`, as SAP's sync rules have. Keep a two-argument constructor as well, so the existing tests still compile.
 
 You are done when:
 
