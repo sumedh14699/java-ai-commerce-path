@@ -211,7 +211,7 @@ because the failure can arrive at commit. Spring Framework 7's `@Retryable`, ena
 does that even on the same method: its documentation says "retry advice is always applied outside @Transactional and
 @Cacheable". By default it retries any exception, up to three times, one second apart, which would also retry a
 declined payment. Restrict it, for example with `includes = PessimisticLockingFailureException.class`: Spring
-translates PostgreSQL's `40001` and `40P01` into subclasses of that exception, and `JdbcTransactionManager`, like
+translates PostgreSQL's `40001` and `40P01` into that exception or a subclass of it, and `JdbcTransactionManager`, like
 `JpaTransactionManager`, does so for failures at commit too. A production retry usually also waits a short, random
 time between attempts, so the racing requests do not collide again.
 

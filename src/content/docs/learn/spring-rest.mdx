@@ -317,6 +317,9 @@ client a fixed message.
 
 <JavaExample file="spring/rest/ApiErrorsTest.java" region="unexpected" test />
 
+A catch-all like this one also catches the exception Spring Security throws when `@PreAuthorize` refuses a call, and
+turns a 403 into a 500. The <LessonLink id="spring-security" /> lesson shows the test and the fix.
+
 **An optional version with no default.** If you make the version optional and set no default, the documentation says
 "the most recent version is used". The day you add 2.0, every client that never sent a version gets the new format.
 

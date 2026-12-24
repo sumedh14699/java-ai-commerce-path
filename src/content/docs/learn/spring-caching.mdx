@@ -1,0 +1,366 @@
+---
+title: Caching with Spring and Redis
+description: Cache-aside with Spring's cache annotations and Redis, measured with tests. Keys, TTLs and jitter, eviction and transactions, stale entries, old formats after a deploy, Redis being down, and cache stampedes counted on a real Redis, with Spring Framework 7.1 and Spring Data Redis 4.2.
+lastVerified: 2026-12-24
+sources:
+  - title: "Spring Framework 7.1: Cache Abstraction"
+    url: https://docs.spring.io/spring-framework/reference/integration/cache.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: Understanding the Cache Abstraction"
+    url: https://docs.spring.io/spring-framework/reference/integration/cache/strategies.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: Declarative Annotation-based Caching"
+    url: https://docs.spring.io/spring-framework/reference/integration/cache/annotations.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: Configuring the Cache Storage"
+    url: https://docs.spring.io/spring-framework/reference/integration/cache/store-configuration.html
+    checked: 2026-12-24
+  - title: "Spring Data Redis 4.2: Redis Cache"
+    url: https://docs.spring.io/spring-data/redis/reference/redis/redis-cache.html
+    checked: 2026-12-24
+  - title: "Spring Boot: Caching"
+    url: https://docs.spring.io/spring-boot/reference/io/caching.html
+    checked: 2026-12-24
+  - title: "Redis: EXPIRE"
+    url: https://redis.io/docs/latest/commands/expire/
+    checked: 2026-12-24
+  - title: "Redis: Key eviction"
+    url: https://redis.io/docs/latest/develop/reference/eviction/
+    checked: 2026-12-24
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+A product page reads the same product thousands of times between two price changes. A cache in front of the
+database removes most of those reads and makes the page faster, but every cached value is a copy, and a copy can be
+wrong. Interviews ask how you keep the copy fresh, what happens when the cache is down, and what a cache stampede is.
+This lesson answers each with a test.
+
+## Core idea
+
+### Cache-aside
+
+The usual pattern is called **cache-aside**: the application, not the database, manages the cache.
+
+- **Read:** look in the cache. On a hit, return the value. On a miss, load from the database, store the result with a
+  lifetime, and return it.
+- **Write:** change the database, then **evict** the key: remove it, so the next read loads the new row.
+
+Spring's `@Cacheable` does the read half and `@CacheEvict` the write half. Both work through a proxy around the bean,
+as <LessonLink id="spring-core" /> explains, so a call from one method to another inside the same class is not
+cached. The Spring documentation says so directly: "self-invocation ... does not lead to actual caching at runtime".
+
+Evict rather than update the cache on a write. If two requests change a price at nearly the same time, their writes
+to the cache can arrive in a different order from their commits, and the cache keeps the loser. An eviction cannot
+be out of order in that way: the next read loads whatever was committed.
+
+### What an entry is
+
+An entry has three parts, and each causes a failure later in this lesson.
+
+| Part | In this example | Goes wrong when |
+|---|---|---|
+| Key | `v1:products::RUN-9`: a version, the cache name, and the SKU | two methods share a cache name, or the class changes shape |
+| Value | the `Product` record as JSON | an old entry is read by new code after a deploy |
+| Lifetime (**TTL**, time to live) | 10 minutes, give or take one | it is missing: a wrong entry then stays for ever |
+
+The TTL is the most important of the three. Every way of keeping the cache fresh can miss a case, as the tests below
+show, and the TTL limits how long a wrong value can live. Redis removes an expired key by itself: its documentation
+says a key with a timeout "will automatically be deleted" once the timeout passes.
+
+### Local or shared
+
+A local cache, such as a `ConcurrentHashMap` or Caffeine inside the JVM, is the fastest, but each running copy of the
+service has its own. An eviction in one copy does not reach the others, so after a price change each copy serves its
+old price until its own entry expires. Redis is one cache shared by every copy, at the cost of a network call. In my
+view, values that change and must agree across copies, such as prices, belong in a shared cache, or in a local one
+with a TTL short enough that the business accepts the difference.
+
+### Cache stampede
+
+A **cache stampede** happens when a popular key is missing, because it expired, was evicted or was never loaded, and
+many requests miss at the same moment. Each one loads from the database, so the database gets a burst exactly when
+the cache was meant to protect it. Spring's documentation is plain about the default: "the cache abstraction does not
+lock anything, and the same value may be computed several times". `@Cacheable(sync = true)` asks the cache to let
+one caller load while the others wait, but whether that works depends on the cache, and the tests below count it.
+
+## Working example
+
+The examples use Spring Framework 7.1 and Spring Data Redis 4.2 as plain libraries, configured by hand, so every
+setting is visible. With Spring Boot, the same settings go in a `RedisCacheManagerBuilderCustomizer` bean or in
+`spring.cache.redis.*` properties.
+
+### The catalogue
+
+<JavaExample file="spring/caching/ProductCatalogue.java" region="read" />
+
+<JavaExample file="spring/caching/ProductCatalogue.java" region="write" />
+
+The tests use a fake database that counts its reads, so each test can say exactly how often the database was asked.
+
+<JavaExample file="spring/caching/CountingSource.java" region="source" test />
+
+First with Spring's in-memory cache, `ConcurrentMapCacheManager`:
+
+<JavaExample file="spring/caching/ProductCatalogueTest.java" region="read-test" test />
+
+<JavaExample file="spring/caching/ProductCatalogueTest.java" region="write-test" test />
+
+### The Redis cache manager
+
+<JavaExample file="spring/caching/CacheConfig.java" region="manager" />
+
+Each line answers a failure:
+
+- **`immediateWrites()`.** By default, the Spring Data Redis documentation says, writes and evictions with Lettuce are
+  sent without waiting, so "a subsequent lookup may still see the previous entry, even when performed on the same
+  thread". With this setting, an eviction is finished in Redis before the call that made it returns. Outside a
+  transaction, that means before `changePrice` returns; inside one, `transactionAware()` still delays it until the
+  commit. The cost is that the calling thread waits for Redis.
+- **`disableCreateOnMissingCache()`.** Without it, `@Cacheable("prodcuts")` quietly creates a second cache with the
+  default settings, whose values are stored with Java serialization. With it, the misspelt name fails on the first
+  call.
+- **`transactionAware()`.** Evictions wait for the surrounding transaction to commit. A later section shows why.
+- **`prefixCacheNameWith("v1:")`.** The version is part of every key. A later section shows what it is for.
+- **A typed JSON serializer.** `JacksonJsonRedisSerializer<>(Product.class)` stores plain JSON and reads it back as a
+  `Product`. Readable values make problems easy to inspect in `redis-cli`, and no class names are stored in them.
+- **`disableCachingNullValues()`.** Nothing is cached for a missing product; see "What goes wrong".
+
+The lifetime is ten minutes, spread by up to a tenth either way:
+
+<JavaExample file="spring/caching/JitteredTtl.java" region="jitter" />
+
+<JavaExample file="spring/caching/JitteredTtlTest.java" region="jitter-test" test />
+
+The settings can be checked without Redis:
+
+<JavaExample file="spring/caching/CacheConfigTest.java" region="config-test" test />
+
+And on a real Redis, started by Testcontainers in CI, the entry is where the settings say:
+
+<JavaExample file="spring/caching/RedisCacheTest.java" region="redis-json" test />
+
+<JavaExample file="spring/caching/RedisCacheTest.java" region="redis-evict" test />
+
+### When Redis is down
+
+<JavaExample file="spring/caching/CacheConfig.java" region="errors" />
+
+<JavaExample file="spring/caching/CacheConfigTest.java" region="errors-test" test />
+
+The tests point the cache at a port where nothing listens. Reads still work, from the database. So does a price
+change outside a transaction: the failed eviction is logged and swallowed. But if Redis was unreachable only for a
+moment, the old entry is still there when it comes back, and it is served until its TTL ends.
+
+Inside a transaction it is different. The eviction runs after the commit, called by the transaction manager rather
+than the caching proxy, so the error handler never sees the failure. The caller gets an exception for a price change
+that the database has already committed, and may tell the user it failed. Catch it where the transaction is started,
+or decide that a failed eviction should fail loudly; either way, decide.
+
+Before you rely on the fallback, check that the database can take the full load, and give the Redis client short
+timeouts: a Redis that hangs instead of refusing makes every request wait for the timeout first.
+
+### Counting a stampede
+
+Sixteen requests ask for the same cold key at the same moment. Each database read waits until sixteen reads are in
+progress, or two seconds pass, so the count shows exactly how many callers loaded.
+
+In memory, `sync = true` works: `ConcurrentMapCache` loads a missing key with `computeIfAbsent`.
+
+<JavaExample file="spring/caching/ProductCatalogueTest.java" region="sync-test" test />
+
+On Redis, with the default writer, it does not:
+
+<JavaExample file="spring/caching/RedisCacheTest.java" region="redis-stampede" test />
+
+All three counts were measured in CI on Redis 8.12: sixteen loads with the default writer even with `sync = true`,
+and one load with the locking writer, on one running copy and across two. The locking writer takes a lock key in
+Redis, so it works across copies. The price is in the documentation: "Locking applies on the cache level, not per
+cache entry". The next tests show what that means in practice.
+
+<JavaExample file="spring/caching/RedisCacheTest.java" region="redis-lock" test />
+
+While one product loads, every operation on that cache waits, even a read of another product that is already
+cached. And with the default settings the lock key has no expiry. If a running copy dies while it holds the lock,
+every read of that cache waits until someone deletes the key. Give the lock a timeout longer than your slowest load,
+as `LockingCache` does with `lockTimeout`; then a stuck load blocks the cache only until the lock expires.
+
+So choose by the cost of a load. If loading a product is one indexed query, sixteen loads are harmless, and the
+default writer is fine. The locking writer suits a cache with one or a few expensive entries, such as a best-seller
+list, where a lock on the whole cache costs little more than a lock on one key. In my view, a large cache of expensive
+entries is worth a per-key lock of your own, or refreshing entries before they expire, but measure it as these tests
+do. The jittered TTL helps in every case, because it stops many keys from expiring in the same second.
+
+## What goes wrong
+
+### Evicting before the transaction commits
+
+`changePrice` usually runs inside a larger transaction. The eviction happens when the method returns, which is
+before the commit. In between, another request misses, reads the old row, because the new one is not committed yet,
+and caches it again.
+
+<JavaExample file="spring/caching/CachePitfallsTest.java" region="before-commit" test />
+
+A transaction-aware cache, as in `CacheConfig`, registers the eviction to run after the commit. If the transaction
+rolls back, nothing is evicted, which is right, because nothing changed; the last test above checks that. See <LessonLink id="data-transactions" /> for
+how transactions begin and end.
+
+### A slow reader stores the old value after the eviction
+
+Even with evictions after commit, one race remains. A reader loads the old row, the price changes and the empty key
+is evicted, and then the reader stores what it loaded.
+
+<JavaExample file="spring/caching/CachePitfallsTest.java" region="stale-put" test />
+
+Spring's documentation describes it: "If several threads are trying to update or evict data concurrently, you may use
+stale data." This is why every entry needs a TTL: it is what finally removes the wrong value. If a price must never be
+stale, for example at checkout, read it from the database there and use the cache only for browsing.
+
+### Two methods share a cache
+
+The default key is built from the method's arguments only. Two methods with the same cache name and the same
+argument share entries, and one gets the other's value.
+
+<JavaExample file="spring/caching/CachePitfallsTest.java" region="collision" test />
+
+Give each method its own cache name. Spring Boot's documentation notes that the key prefix keeps different caches
+apart in Redis; it cannot help two methods that use the same cache.
+
+### Old entries after a deploy
+
+A new release adds a field to `Product`. Redis still holds entries written by the old release, which now have to be
+read by the new code.
+
+<JavaExample file="spring/caching/CachePitfallsTest.java" region="old-format" test />
+
+With the serializer's default Jackson 3 settings, a missing number fails, and a missing text field silently becomes
+`null`. Both are bad in different ways. Here is the failing case on Redis, with the catalogue's error handler:
+
+<JavaExample file="spring/caching/RedisCacheTest.java" region="redis-old-entry" test />
+
+The error handler keeps the page working, and hides the damage. Every read of that product fails in the cache, is
+logged, and goes to the database, and nothing replaces the broken entry until its TTL ends. After a deploy that is
+true of every product the old release cached, all at once, so the database takes the full load as if there were no
+cache.
+
+The fix is the version in the key. When `Product` changes shape, change `v1:` to `v2:`. The new release never reads
+the old entries, which expire by their TTL. During a rolling deploy, when old and new copies run side by side, each
+release reads and writes only its own keys. It also evicts only its own keys: a price change handled by a new copy
+leaves the old release's entry stale for the old copies until its TTL ends. Keep that window short, or the TTL short
+while both releases run.
+
+### Redis down with the default error handler
+
+<JavaExample file="spring/caching/CachePitfallsTest.java" region="redis-down" test />
+
+Spring's default error handler rethrows, so a cache outage becomes a product page outage although the database is
+fine. Decide which you want, and test it.
+
+### Every caller loads without sync
+
+<JavaExample file="spring/caching/CachePitfallsTest.java" region="no-sync" test />
+
+Without `sync = true`, even the in-memory cache lets every caller that misses load. It is the default.
+
+### Unknown SKUs reach the database every time
+
+<JavaExample file="spring/caching/ProductCatalogueTest.java" region="unknown-test" test />
+
+Exceptions are not cached, and this cache stores no nulls. A client, or a bot, that asks for random SKUs goes past the
+cache to the database on every request. The exercise below fixes it.
+
+### Redis runs out of memory
+
+By default, Redis on a 64-bit system has no memory limit: the eviction documentation says a `maxmemory` of zero "is
+the default behavior for 64-bit systems". So a cache with no TTLs, or with too many keys, grows until the machine runs
+out of memory. With a limit and the `noeviction` policy, Redis instead returns an error for "commands that cache new
+data" once it is full. For a Redis that holds only cache entries, set `maxmemory` and choose an `allkeys-` policy, so
+Redis can remove any entry when it needs room. The documentation calls `allkeys-lru`, which removes the least
+recently used keys first, "a good default option if you have no reason to prefer any others".
+
+## Interview questions
+
+<details class="qa">
+<summary>What is cache-aside, and why evict on a write instead of updating the cache?</summary>
+
+The application looks in the cache first; on a miss it loads from the database and stores the value with a TTL. On a
+write it changes the database and then evicts the key. Updating the cache instead is racy: two concurrent writers can
+update the cache in a different order from their database commits, and the cache then keeps the older value with no
+error. An eviction just makes the next reader load the committed row. I also put the eviction after the commit, with a
+transaction-aware cache, and keep a TTL on every entry for the races that remain.
+
+</details>
+
+<details class="qa">
+<summary>What is a cache stampede, and how do you prevent it?</summary>
+
+A hot key is missing, and many requests miss at once and all load from the database together. I spread expiry times
+with a random jitter so that keys written together do not expire together, and I make sure only one caller loads a
+key. In Spring that is `@Cacheable(sync = true)`, but it only works if the cache supports it: an in-memory map does,
+while Spring Data Redis's default lock-free writer let all sixteen callers load in my test. Its locking writer allowed
+one load, across instances too, but it locks the whole cache, so even hits for other keys wait, and its lock never
+expires unless I set a timeout. So I choose by the cost of a load.
+
+</details>
+
+<details class="qa">
+<summary>How can a cache end up with a stale value even though you evict on every write?</summary>
+
+Three ways that I can show with a test. If the eviction runs before the transaction commits, a reader can load the
+old row in the gap and cache it again; a transaction-aware cache fixes that by evicting after the commit. A slow
+reader that loaded the old row before the change can store it after the eviction, and nothing in the cache
+abstraction prevents that. And if Redis cannot be reached when the eviction runs, a logging error handler swallows
+the failure, and the old entry is still there when Redis comes back. The TTL is what bounds all three. Where
+staleness is not acceptable, such as the price at checkout, I read from the database.
+
+</details>
+
+<details class="qa">
+<summary>What happens to your service when Redis goes down?</summary>
+
+With Spring's default error handler the exception reaches the caller, so the page fails although the database is
+fine. I usually register a `LoggingCacheErrorHandler`, so a failed cache read is logged and the method runs against
+the database. Then the database must survive the full load without the cache, and the Redis client needs short
+timeouts, because a Redis that hangs makes every request wait first. Writes need thought too: a failed eviction is
+swallowed, leaving an old entry for when Redis returns, and with a transaction-aware cache the eviction runs after
+the commit, outside the error handler, so the caller gets an exception for a change that is already saved. I would
+also alert on the error rate, since a silent fallback can hide an outage until the database struggles.
+
+</details>
+
+<details class="qa">
+<summary>When would you choose a local cache over Redis?</summary>
+
+A local cache is fastest and has no network call, so it suits data that is the same everywhere and changes rarely, or
+where a short difference between instances does not matter, such as category trees or configuration. Each instance
+has its own copy, though, and an eviction reaches only one instance. For data that changes and must agree across
+instances, such as prices and stock, I use a shared cache such as Redis, or a local cache with a very short TTL. Some
+systems use both: a small local cache in front of Redis.
+
+</details>
+
+## Exercise
+
+**Stop unknown SKUs from reaching the database.** In your own copy of the examples project, cache "not found"
+answers in a second cache, `missing-products`, with a lifetime of 30 seconds.
+
+You are done when:
+
+1. A test shows that two lookups of `NOPE-1` cause one database read.
+2. Adding a product evicts its `missing-products` entry, and a test shows that the next lookup finds the product.
+3. `CacheConfig` gives `missing-products` its own configuration with the shorter lifetime, and a test checks it.
+4. A comment says what a client asking for millions of different random SKUs can still do, and what would limit it,
+   such as a rate limit (see <LessonLink id="design-cases" />).
+
+## Quiz
+
+<Quiz id="spring-caching" />
+
+## Sources
+
+<Sources />

@@ -1,0 +1,59 @@
+{
+  "questions": [
+    {
+      "question": "A service updates a product's price in the database. What should it do to the cached product, and why?",
+      "options": [
+        "Evict the key, so the next read loads the committed row",
+        "Put the new product in the cache, so the next read is a hit",
+        "Nothing: the TTL will remove the old entry soon enough",
+        "Clear the whole products cache, so nothing stale is left"
+      ],
+      "answer": 0,
+      "explanation": "Two writers can update the cache in a different order from their commits, leaving the older value cached. Evicting avoids that, and clearing the whole cache sends every product's readers to the database at once."
+    },
+    {
+      "question": "@Cacheable(sync = true) is on the product lookup, and the cache is Redis with Spring Data Redis's default cache writer. Sixteen requests miss the same cold key at once. In this lesson's test, how many load from the database?",
+      "options": [
+        "1, because sync = true always allows one load",
+        "1 per running copy of the service",
+        "16, because the default writer takes no lock",
+        "0, because the first request blocks the others until the TTL ends"
+      ],
+      "answer": 2,
+      "explanation": "sync = true only asks the cache to load once; whether it can is up to the cache. The in-memory ConcurrentMapCache did it, the default lock-free Redis writer did not, and the locking writer did, across two copies too, at the cost of making every operation on that cache wait during a load."
+    },
+    {
+      "question": "A @Transactional method changes a price and calls a method with @CacheEvict, then does more work before it commits. What can go wrong with a cache that is not transaction-aware?",
+      "options": [
+        "The eviction is lost if the transaction commits",
+        "Another request can miss in the gap, read the old committed row and cache it again",
+        "The eviction waits for the commit, which slows the transaction down",
+        "Redis rolls back the eviction if the transaction fails"
+      ],
+      "answer": 1,
+      "explanation": "The eviction runs when the evicting method returns, before the commit. Until the commit, other transactions still see the old row, and a reader that misses stores it. A transaction-aware cache runs the eviction after the commit."
+    },
+    {
+      "question": "A release adds an int field to the cached Product record. Old entries are still in Redis, and the cache has LoggingCacheErrorHandler. What happens after the deploy, according to this lesson's Redis test?",
+      "options": [
+        "The old entries are read with the new field set to 0",
+        "The first read replaces each old entry with the new format",
+        "Every product page fails with a 500 until the entries expire",
+        "Each read fails in the cache, is logged and goes to the database, until the old entry expires"
+      ],
+      "answer": 3,
+      "explanation": "Jackson refuses to read null into an int, the error handler logs it and runs the method, and the broken entry stays. A version in the cache key, such as v1: changed to v2:, means the new code never reads the old entries."
+    },
+    {
+      "question": "Why does this lesson's CacheConfig spread each entry's TTL randomly around ten minutes?",
+      "options": [
+        "Redis rejects many keys with the same expiry time",
+        "It saves memory, because some entries leave earlier",
+        "Entries written together, such as after a deploy, would otherwise expire together and send their readers to the database at once",
+        "It makes stale entries less likely after a price change"
+      ],
+      "answer": 2,
+      "explanation": "Jitter spreads the expiry of entries written at the same moment, so the database does not get one burst of misses. It does nothing for a single hot key, which is what sync = true or a lock is for."
+    }
+  ]
+}
