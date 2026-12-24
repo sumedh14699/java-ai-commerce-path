@@ -277,7 +277,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['ai-rag', 'ai-tools'],
   },
   {
-    id: 'ai-security', track: 'main', phase: 4, week: 15, hours: 4, status: PLANNED,
+    id: 'ai-security', track: 'main', phase: 4, week: 15, hours: 4, status: P,
     title: 'AI security',
     summary: 'Prompt injection, data leakage and least privilege.',
     prerequisites: ['ai-tools'],
