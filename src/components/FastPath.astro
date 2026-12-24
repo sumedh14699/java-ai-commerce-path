@@ -1,6 +1,6 @@
 ---
 /** The 6-week interview route: the same lessons, in a shorter order. */
-import { fastPath, requireLesson } from '../data/curriculum.ts';
+import { fastPath, fastPathWeekHours, requireLesson } from '../data/curriculum.ts';
 import { lessonHref } from '../lib/paths.ts';
 import TrackBadge from './TrackBadge.astro';
 ---
@@ -13,6 +13,7 @@ import TrackBadge from './TrackBadge.astro';
           Week {week.week}: {week.focus}
         </h2>
         <p class="fast-path__count">
+          <span>About {fastPathWeekHours(week)} hours<span class="visually-hidden">.</span></span>
           <span data-progress-count={[...week.main, ...week.dsa].join(',')} hidden />
         </p>
         <div class="fast-path__tracks">

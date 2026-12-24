@@ -624,3 +624,8 @@ export function lessonFromEntryId(entryId: string): Lesson | undefined {
 export function fastPathLessonIds(): string[] {
   return fastPath.flatMap((week) => [...week.main, ...week.dsa]);
 }
+
+/** Hours of lessons in one fast-path week, from each lesson's own estimate. */
+export function fastPathWeekHours(week: FastPathWeek): number {
+  return [...week.main, ...week.dsa].reduce((sum, id) => sum + requireLesson(id).hours, 0);
+}
