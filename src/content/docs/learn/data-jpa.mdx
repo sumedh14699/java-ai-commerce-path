@@ -1,0 +1,349 @@
+---
+title: JPA without surprises
+description: Entities and the persistence context, lazy loading and the N+1 query problem measured by counting SQL statements, join fetches, entity graphs and projections, paging with Hibernate 7.4, version checks, and when plain SQL is the better tool, with Hibernate 7.4 and Spring Data JPA 4.2 against a real database.
+lastVerified: 2026-12-24
+sources:
+  - title: "A Short Guide to Hibernate 7 (Hibernate ORM 7.4)"
+    url: https://docs.hibernate.org/orm/7.4/introduction/html_single/
+    checked: 2026-12-24
+  - title: "Hibernate ORM 7.4: What's New"
+    url: https://docs.hibernate.org/orm/7.4/whats-new/
+    checked: 2026-12-24
+  - title: "Hibernate ORM 7.4: Migration Guide"
+    url: https://docs.hibernate.org/orm/7.4/migration-guide/
+    checked: 2026-12-24
+  - title: "Hibernate ORM 6.0: Migration Guide (DISTINCT)"
+    url: https://docs.hibernate.org/orm/6.0/migration-guide/
+    checked: 2026-12-24
+  - title: "Spring Data JPA 4.2: Persisting Entities"
+    url: https://docs.spring.io/spring-data/jpa/reference/jpa/entity-persistence.html
+    checked: 2026-12-24
+  - title: "Spring Data JPA 4.2: JPA Query Methods"
+    url: https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html
+    checked: 2026-12-24
+  - title: "Spring Data JPA 4.2: Projections"
+    url: https://docs.spring.io/spring-data/jpa/reference/repositories/projections.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: JPA"
+    url: https://docs.spring.io/spring-framework/reference/data-access/orm/jpa.html
+    checked: 2026-12-24
+  - title: "Spring Boot: Common Application Properties"
+    url: https://docs.spring.io/spring-boot/appendix/application-properties/index.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: Constraints (foreign keys)"
+    url: https://www.postgresql.org/docs/17/ddl-constraints.html
+    checked: 2026-12-24
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+JPA lets you work with Java objects and leaves the SQL to Hibernate, which is a big saving until a page that shows
+ten orders runs sixteen queries, or a change is saved that nobody asked to save. Every such surprise comes from a few
+rules about when Hibernate reads and writes. Interviews ask about the N+1 problem, `LazyInitializationException`,
+dirty checking and optimistic locking, and whether you know when to put JPA aside and write SQL.
+
+## Core idea
+
+### The pieces
+
+- **JPA**, now *Jakarta Persistence*, is the standard API: annotations such as `@Entity` and `@OneToMany`, and the
+  `EntityManager` interface.
+- **Hibernate** is the implementation the examples use, version 7.4. It turns entity operations into SQL.
+- An **entity** is a class mapped to a table. Each instance stands for one row.
+- **Spring Data JPA** writes repository implementations for you. `findByCustomerOrderById` in an interface becomes
+  a query at startup, from the method name.
+
+### The persistence context
+
+Inside a transaction, Hibernate keeps every entity it has loaded in a *persistence context*. Load the same row twice
+and you get the same object. When you change a managed entity, you do not call an update method: Hibernate's guide
+says persistence contexts "enable automatic dirty checking: after modifying an entity, we don't need to perform any
+explicit operation". At a *flush*, Hibernate compares each entity with how it was loaded and writes the differences. By
+default a flush happens when the transaction commits, before a Hibernate query whose result the pending changes
+could affect, or when the code calls `flush()`.
+
+When the transaction ends, the entities become *detached*. They are plain objects again, and Hibernate no longer
+tracks or loads anything for them.
+
+### Lazy and eager loading
+
+An association is *lazy* when Hibernate loads it the first time the code uses it, and *eager* when Hibernate loads
+it together with the entity. JPA's defaults differ by kind. Collections such as `@OneToMany` are lazy. A single
+reference, `@ManyToOne`, is eager, which the Hibernate guide calls "a very unfortunate misfeature of JPA".
+
+Its advice has two halves. "Most associations should be mapped for lazy fetching by default", and then "you must
+explicitly specify eager fetching for associations precisely when and where they are needed": in the query for that
+use case.
+
+### The N+1 problem
+
+Load N orders with one query, then touch each order's lines, and lazy loading runs one more query per order: N+1
+in total, and more if each line then loads its product. The Hibernate guide calls N+1 selects "the most common cause
+of poorly-performing data access code in Java programs". It is easy to miss because each query is fast, and a test
+with one order runs only two.
+
+The fixes load what the use case needs in the first query:
+
+- a **join fetch** in JPQL: `join fetch o.lines`;
+- an **entity graph**, `@EntityGraph(attributePaths = ...)`, which adds the same fetches to any repository method;
+- a **projection**: a query that selects only the values needed, into a record, with no entities at all.
+
+*Batch fetching* (`hibernate.default_batch_fetch_size`) loads lazy associations for several entities at once, which
+turns N+1 into a few queries. The guide is clear about its limits: it "might mitigate problems involving N+1
+selects, it won't solve them."
+
+### When plain SQL is the better tool
+
+JPA is best at loading an object graph, changing it and saving it. It is a poor fit for reports over many rows and
+for bulk updates. Hibernate's query language, HQL, goes well beyond standard JPQL, with window functions and
+`on conflict` for example, but for a report the SQL itself is often the clearest form: you can paste it into `psql`,
+run `EXPLAIN` on it, and nothing is tracked for changes. Plain SQL with `JdbcTemplate` runs on the same DataSource and
+in the same transactions as the JPA code. <LessonLink id="data-sql" /> has the SQL, and the working example below runs one such report.
+
+## Working example
+
+The code is in the
+[examples project](https://github.com/sumedh14699/java-ai-commerce-path/tree/main/examples), and each file has tests.
+The tests run against PostgreSQL 17 in Docker and count the SQL statements Hibernate sends, using its statistics.
+
+### Setup
+
+The examples wire Hibernate, the transaction manager and Spring Data by hand, without Spring Boot, so every piece is
+visible:
+
+<JavaExample file="data/jpa/JpaConfig.java" region="config" />
+
+The test context gives it a DataSource, fills in 5 products and 13 orders of three lines each, ten of them for
+customer `c-42`, and counts the statements one transaction sends:
+
+<JavaExample file="data/jpa/JpaTestContext.java" region="test-context" test />
+
+### The entities
+
+<JavaExample file="data/jpa/ShopOrder.java" region="entity" />
+
+<JavaExample file="data/jpa/OrderLine.java" region="mapping" />
+
+<JavaExample file="data/jpa/Product.java" region="entity" />
+
+### Counting the N+1
+
+A derived query loads `c-42`'s orders, and nothing else:
+
+<JavaExample file="data/jpa/OrderRepository.java" region="derived" />
+
+Adding up each order's total touches its lines, and each line's product:
+
+<JavaExample file="data/jpa/OrderRepositoryTest.java" region="n-plus-one" test />
+
+Sixteen statements: one for the orders, one per order for its lines, and one per distinct product. The products are
+loaded only once each, because the persistence context already holds them the second time.
+
+### One query instead
+
+<JavaExample file="data/jpa/OrderRepository.java" region="join-fetch" />
+
+<JavaExample file="data/jpa/OrderRepository.java" region="entity-graph" />
+
+<JavaExample file="data/jpa/OrderRepositoryTest.java" region="one-query" test />
+
+A join fetch returns one SQL row per order line, 30 in all, but the repository returns each order once. The
+Hibernate 6.0 migration guide explains that "the returning duplicates of entities are now always filtered by
+Hibernate", so the `distinct` you see in older code and tutorials is no longer needed for this.
+
+### Paging with a join fetch
+
+<JavaExample file="data/jpa/OrderRepository.java" region="paged-fetch" />
+
+<JavaExample file="data/jpa/OrderRepositoryTest.java" region="paged-fetch-test" test />
+
+Page two of orders, each with all of its lines, in one statement. This changed in Hibernate 7.4. Its release notes
+say: "In Hibernate 6, and in previous versions of Hibernate 7, the combination of limits/pagination with a
+many-valued fetch join forced Hibernate to fall back to applying the limit in the JVM, which usually exhibited
+terrible performance characteristics." In other words, it read every matching row and threw most away. Many
+services still run older versions, so check yours. There, the usual fix is to page the order ids first, then
+fetch those orders with their lines. Setting `hibernate.query.fail_on_pagination_over_collection_fetch` to `true`,
+as `JpaConfig` does, turns any in-memory paging into an error instead of a slow page.
+
+### A projection for read-only numbers
+
+<JavaExample file="data/jpa/OrderRepository.java" region="projection" />
+
+<JavaExample file="data/jpa/OrderRepositoryTest.java" region="projection-test" test />
+
+### Plain SQL next to JPA
+
+This report needs the most expensive order of each customer, a window function over grouped totals:
+
+<JavaExample file="data/jpa/OrderReports.java" region="report" />
+
+<JavaExample file="data/jpa/OrderReportsTest.java" region="report-test" test />
+
+### Optimistic locking with @Version
+
+`Product` has a `@Version` column. Hibernate adds `version = ?` to the `WHERE` of every update and adds one to it. A
+copy loaded before someone else's change, such as a product shown in an admin form, can no longer overwrite that
+change. In this test the stale copy goes through `save()`, which merges it into a freshly loaded product; whether
+Hibernate notices there or at the `UPDATE`, the stale change is refused. Spring reports the conflict as an
+`OptimisticLockingFailureException`:
+
+<JavaExample file="data/jpa/ProductTest.java" region="version" test />
+
+Handle it by showing the current data and asking the user to apply their change again, or by reloading and retrying
+if the change can be recomputed. <LessonLink id="data-transactions" /> shows the same idea in plain SQL.
+
+## What goes wrong
+
+### LazyInitializationException
+
+Load an order, end the transaction, then touch its lines:
+
+<JavaExample file="data/jpa/JpaPitfallsTest.java" region="lazy" test />
+
+The guide explains: once the persistence context is gone, a lazy association "is no longer fetchable, and instead
+its methods throw the hated LazyInitializationException." Fix it by fetching what the caller needs inside the
+transaction, with a join fetch, an entity graph or a projection, and returning that.
+
+Two common fixes make things worse. Mapping the association `EAGER` loads it everywhere, including where nobody
+needs it. And Spring Boot's `spring.jpa.open-in-view`, which is `true` by default, keeps the `EntityManager` open
+"for the entire processing of the request". The exception disappears, but the lazy queries now run while the
+response is being written, outside any transaction you can see. In a Spring Boot web application, you may never
+see this exception at all, only the extra queries. I set the property to `false` in new services, so a missing fetch
+shows up in tests.
+
+### A change saved without save()
+
+<JavaExample file="data/jpa/JpaPitfallsTest.java" region="dirty-checking" test />
+
+Changing a managed entity is enough. That is convenient on purpose, and a surprise when code changes an entity to
+calculate something, such as applying a discount to the price for display, and the change is written at commit.
+Calculate into a new value instead of changing the entity, or keep such code outside the transaction.
+
+### save() with an assigned id reads first
+
+Spring Data JPA decides whether `save()` should `persist` or `merge` by looking first for "a Version-property of
+non-primitive type", and if there is none, at the id: an entity with an id is assumed not to be new. `ShopOrder` has
+an id set by the application and no `@Version`, so saving a new order makes Hibernate look for it first:
+
+<JavaExample file="data/jpa/JpaPitfallsTest.java" region="assigned-id" test />
+
+`Product` has a `Long` version that is `null` until the first save, so Spring Data knows a new product is new:
+
+<JavaExample file="data/jpa/ProductTest.java" region="new" test />
+
+For entities with ids you assign, add a version, or implement Spring Data's `Persistable` interface to say when an
+entity is new.
+
+### Plain SQL that cannot see pending changes
+
+Hibernate flushes before its own queries when they need it, but it knows nothing about SQL sent through JDBC. In the
+same transaction and on the same connection, a `JdbcTemplate` query sees a change only after a flush:
+
+<JavaExample file="data/jpa/JpaPitfallsTest.java" region="jdbc-flush" test />
+
+When you mix the two in one transaction, call `flush()` on the repository before the SQL reads.
+
+### Trusting a generated schema
+
+`hbm2ddl.auto=create` is fine for these tests, but the tables Hibernate creates are not a production schema. The
+foreign key columns of `order_lines` have no index, because, as the PostgreSQL documentation explains, a foreign
+key "does not automatically create an index on the referencing columns":
+
+<JavaExample file="data/jpa/JpaConfigTest.java" region="schema" test />
+
+The CI run printed:
+
+```text
+SCHEMA order_lines indexes [order_lines_pkey] constraints [f FOREIGN KEY (order_id) REFERENCES shop_orders(id),
+f FOREIGN KEY (product_id) REFERENCES products(id), p PRIMARY KEY (id)]
+```
+
+Loading an order's lines therefore reads the whole table. Write the schema yourself, with a migration tool, and
+index the foreign keys you join on. Spring Boot's `spring.jpa.hibernate.ddl-auto` defaults to `none` unless you use
+an embedded database, which is the safe default.
+
+## Interview questions
+
+<details class="qa">
+<summary>What is the N+1 select problem, and how do you fix it?</summary>
+
+One query loads a list of N entities, and then touching a lazy association on each runs one more query per entity.
+Each query is fast, so it hides in development and hurts in production with real list sizes. I find it by counting
+statements in a test, with Hibernate statistics or SQL logging, not by reading the code. The fix is to load what the
+use case needs in the first query: a `join fetch` or an `@EntityGraph` for entities I will change, or a projection
+into a record for read-only screens. Batch fetching reduces the number of queries but does not remove the problem, so
+I use it as a safety net, not the fix.
+
+</details>
+
+<details class="qa">
+<summary>What is the persistence context, and what is dirty checking?</summary>
+
+The persistence context is the set of entities a transaction has loaded, one object per row, which Hibernate
+tracks. Dirty checking means that at flush time, usually at commit, Hibernate compares each entity with the state it
+was loaded in and writes an `UPDATE` for each one that changed, without any call to `save()`. That is why changing an
+entity inside a transaction persists it, and why an entity changed after the transaction ends, when it is detached,
+does not.
+
+</details>
+
+<details class="qa">
+<summary>Why do you get LazyInitializationException, and how do you fix it properly?</summary>
+
+The code touched a lazy association after the transaction and its persistence context had ended, typically in a
+controller or during JSON serialisation. The proper fix is to load what that caller needs inside the transaction, with
+a join fetch, an entity graph or a projection, and to return a DTO rather than the entity. Switching the association
+to `EAGER` loads it everywhere, and Spring Boot's default `open-in-view` keeps the session open for the whole request,
+which only hides the problem by running the queries during serialisation.
+
+</details>
+
+<details class="qa">
+<summary>When would you use plain SQL instead of JPA?</summary>
+
+For reports and dashboards that aggregate many rows, for bulk updates, and for queries I want to tune in the
+database's own terms. HQL can express a lot, including window functions, but entities add nothing there: I want exactly
+the numbers,
+I can paste the SQL into `psql` and run `EXPLAIN` on it, and nothing is tracked for changes. I keep JPA for loading an
+aggregate such as an order, changing it and saving it. Both can share one DataSource and transaction manager, with one
+rule: flush pending JPA changes before plain SQL reads them in the same transaction.
+
+</details>
+
+<details class="qa">
+<summary>How does optimistic locking work in JPA?</summary>
+
+Add a `@Version` field. Hibernate includes it in the `WHERE` of every `UPDATE` and increments it, so an update based
+on an old copy changes no row, and Hibernate reports a conflict, which Spring translates to
+`OptimisticLockingFailureException`. It suits edits that span two requests, such as an admin form, because no lock is
+held while the user thinks. I handle the exception by showing the current data, or by reloading and retrying when
+the change can be recomputed. A non-primitive version also tells Spring Data when an entity is new.
+
+</details>
+
+## Exercise
+
+**Measure batch fetching.** In your own copy of the examples project, add `hibernate.default_batch_fetch_size` with a
+value of 10 to `JpaConfig`.
+
+You are done when:
+
+1. Before running anything, you write down how many statements you expect
+   `touchingLazyLinesRunsAQueryForEveryOrder` to count, and why.
+2. You run the test, update its expected count to the measured one, and explain any difference from your prediction
+   in a comment.
+3. A new test shows what happens to the count with 25 orders for `c-42` instead of 10.
+4. A short note in the test says when you would still prefer a join fetch.
+
+## Quiz
+
+<Quiz id="data-jpa" />
+
+## Sources
+
+<Sources />

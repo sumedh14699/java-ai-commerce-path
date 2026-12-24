@@ -1,0 +1,441 @@
+---
+title: SQL that performs
+description: Joins and the NULL traps inside them, aggregates and window functions, then indexes and query plans in PostgreSQL 17, from a full table scan to covering indexes and keyset pagination, each checked against a real database in the tests.
+lastVerified: 2026-12-24
+sources:
+  - title: "PostgreSQL 17: Using EXPLAIN"
+    url: https://www.postgresql.org/docs/17/using-explain.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: EXPLAIN"
+    url: https://www.postgresql.org/docs/17/sql-explain.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: Introduction to Indexes"
+    url: https://www.postgresql.org/docs/17/indexes-intro.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: Multicolumn Indexes"
+    url: https://www.postgresql.org/docs/17/indexes-multicolumn.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 18: Multicolumn Indexes (skip scan)"
+    url: https://www.postgresql.org/docs/18/indexes-multicolumn.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: Index-Only Scans and Covering Indexes"
+    url: https://www.postgresql.org/docs/17/indexes-index-only-scans.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: Indexes on Expressions"
+    url: https://www.postgresql.org/docs/17/indexes-expressional.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: How Parallel Query Works"
+    url: https://www.postgresql.org/docs/17/how-parallel-query-works.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: Constraints (foreign keys)"
+    url: https://www.postgresql.org/docs/17/ddl-constraints.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: Subquery Expressions"
+    url: https://www.postgresql.org/docs/17/functions-subquery.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: Aggregate Functions"
+    url: https://www.postgresql.org/docs/17/functions-aggregate.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: Window Functions (tutorial)"
+    url: https://www.postgresql.org/docs/17/tutorial-window.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: WITH Queries"
+    url: https://www.postgresql.org/docs/17/queries-with.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: LIMIT and OFFSET"
+    url: https://www.postgresql.org/docs/17/queries-limit.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: Row and Array Comparisons"
+    url: https://www.postgresql.org/docs/17/functions-comparisons.html
+    checked: 2026-12-24
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+Most slow backend endpoints are slow in the database: a query that reads a whole table to find four rows, sorts what
+an index could have returned in order, or counts past a hundred thousand rows to show page five thousand. ORMs write
+SQL for you, but they cannot choose your indexes or see your data. Interviews ask you to write a join or a "top N per
+group" query, to explain why an index was not used, and to read a query plan aloud.
+
+## Core idea
+
+The examples use PostgreSQL 17. Most of the SQL works elsewhere too, but `LIMIT`, the row comparison used for paging
+and, above all, the query plans are worth checking on your own database and version.
+
+### Joins and NULL
+
+A *join* combines rows from two tables that match a condition.
+
+- An **inner join** (`JOIN`) keeps only rows that match on both sides. A product with no category disappears.
+- A **left join** (`LEFT JOIN`) keeps every row from the left table. Where nothing matches, the right side's columns
+  are `NULL`.
+- **`NOT EXISTS`** keeps a row when a subquery finds nothing for it, such as a product that no order line mentions.
+
+`NULL` means "unknown", and a comparison with an unknown value is itself unknown, not true or false. A `WHERE`
+clause keeps a row only when its condition is true. Most join surprises come from that rule.
+
+### Aggregates and window functions
+
+An *aggregate* such as `SUM` or `COUNT` combines many rows into one value. With `GROUP BY`, you get one row per
+group: units sold per SKU, for example.
+
+A *window function* also calculates across a set of rows, but, in the PostgreSQL tutorial's words, it does "not cause
+rows to become grouped into a single output row ... Instead, the rows retain their separate identities."
+`ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY units DESC)` numbers the products within each category, so an
+outer query can keep number 1 from each. That is the standard answer to "the best seller in each category".
+
+A `WITH` clause, also called a *common table expression* or CTE, names a subquery so the next step can use it. It
+keeps a multi-step query readable from top to bottom.
+
+### How PostgreSQL runs a query
+
+PostgreSQL turns each query into a *plan*, a tree of steps, and picks the plan it estimates to be cheapest. It bases
+the estimates on statistics about your data, which `ANALYZE` collects. `EXPLAIN` shows the plan without running the
+query. `EXPLAIN ANALYZE` runs it and adds what really happened, such as how many rows each step produced.
+
+The steps you will see most often:
+
+- **Seq Scan**: read every row of the table, keeping those that pass a filter.
+- **Index Scan**: walk an index to the matching entries, then fetch each row from the table.
+- **Bitmap Index Scan** and **Bitmap Heap Scan**: a two-step plan. The documentation explains that the first step
+  "visits an index to find the locations of rows matching the index condition", and the second sorts those
+  locations "into physical order before reading them, to minimize the cost of separate fetches".
+- **Index Only Scan**: answer from the index alone, without reading the table.
+- **Sort** and **Limit**: sort the rows, and stop after the first few.
+- **Gather** above **Parallel Seq Scan**: the scan is split across worker processes and their results are combined.
+  It is still a scan of the whole table.
+
+### Indexes that fit the query
+
+An *index* is a separate, sorted structure that maps column values to rows. PostgreSQL's default type is the B-tree.
+An index helps a query when it can narrow down the rows, return them in the order the query wants, or both. Every
+index also has a cost. The documentation says it "adds overhead to data manipulation operations", so "indexes that are
+seldom or never used in queries should be removed".
+
+- A **multicolumn index**, also called a composite index, sorts by its first column, then by the second within
+  each value of the first, and so on. PostgreSQL 17's rule is that "equality constraints on leading columns, plus
+  any inequality constraints on the first column that does not have an equality constraint" limit the part of the
+  index that is scanned. So an index on `(customer_id, placed_at)` serves "this customer's orders, newest first"
+  well. PostgreSQL 18 added a *skip scan* that can sometimes use such an index without a condition on the first
+  column, but mainly when the first column has few distinct values.
+- A **covering index** stores extra columns with `INCLUDE`, so a query that needs only those columns can use an
+  index-only scan. It pays off only when most of the table's pages are marked all-visible, which `VACUUM` does,
+  because PostgreSQL must still know that each row is visible to your transaction.
+- An **expression index** indexes the result of a function, such as `lower(email)`. A query that searches on
+  `lower(email)` cannot use a plain index on `email`.
+
+### Pagination
+
+`LIMIT 20 OFFSET 100000` looks cheap, but the documentation warns that "the rows skipped by an OFFSET clause still
+have to be computed inside the server". *Keyset pagination*, also called seek pagination, remembers where the
+last page ended and asks for the rows after it:
+
+```text
+WHERE (placed_at, id) < (:last_placed_at, :last_id)
+ORDER BY placed_at DESC, id DESC
+LIMIT 20
+```
+
+The comparison `(a, b) < (x, y)` compares *row values* from left to right, like words in a dictionary. `id` breaks
+ties when two orders share a time, so every row has exactly one place in the order. With an index on
+`(placed_at, id)`, PostgreSQL jumps straight to that place in the index. The cost: you can offer "next page", but not
+"jump to page 5,000".
+
+## Working example
+
+The code is in the
+[examples project](https://github.com/sumedh14699/java-ai-commerce-path/tree/main/examples), and each file has tests.
+The queries are plain JDBC, so every statement is visible. The tests start PostgreSQL 17 in Docker with
+Testcontainers, as in <LessonLink id="java-testing" />.
+
+### A small shop
+
+<JavaExample file="data/sql/CatalogueQueries.java" region="schema" />
+
+The test data has three deliberate gaps: a product with no category, a product nobody ordered, and a guest order with
+no customer.
+
+<JavaExample file="data/sql/CatalogueQueriesTest.java" region="data" test />
+
+### Joins
+
+<JavaExample file="data/sql/CatalogueQueries.java" region="inner-join" />
+
+<JavaExample file="data/sql/CatalogueQueries.java" region="left-join" />
+
+<JavaExample file="data/sql/CatalogueQueries.java" region="never-ordered" />
+
+<JavaExample file="data/sql/CatalogueQueriesTest.java" region="joins" test />
+
+### Aggregates and a window function
+
+<JavaExample file="data/sql/CatalogueQueries.java" region="best-sellers" />
+
+<JavaExample file="data/sql/CatalogueQueries.java" region="top-per-category" />
+
+<JavaExample file="data/sql/CatalogueQueriesTest.java" region="aggregates" test />
+
+Both orderings end with `p.sku`, so ties always come out the same way. Without it, which of two equal products wins
+would be up to the database.
+
+### Reading plans
+
+`QueryPlans` asks PostgreSQL for the plan of a query. `COSTS OFF` hides the cost estimates to keep the output short.
+
+<JavaExample file="data/sql/QueryPlans.java" region="explain" />
+
+The plan tests load 50,000 customers and 220,000 orders, including one business account with 20,000 orders, then
+run `VACUUM ANALYZE` so the statistics are fresh.
+
+<JavaExample file="data/sql/QueryPlansTest.java" region="seed" test />
+
+With no index on `customer_id`, finding one customer's orders reads the whole table:
+
+<JavaExample file="data/sql/QueryPlansTest.java" region="seq-scan" test />
+
+The plan from the CI run, split across parallel workers:
+
+```text
+Gather
+  Workers Planned: 1
+  ->  Parallel Seq Scan on orders
+        Filter: (customer_id = 4242)
+```
+
+With an index, PostgreSQL reads only the matching entries. Customer 4242 has four orders, and the planner chose a
+bitmap scan:
+
+<JavaExample file="data/sql/QueryPlansTest.java" region="index" test />
+
+```text
+Bitmap Heap Scan on orders
+  Recheck Cond: (customer_id = 4242)
+  ->  Bitmap Index Scan on orders_customer_idx
+        Index Cond: (customer_id = 4242)
+```
+
+### An index that also gives the order
+
+The business account's five newest orders. With an index on `customer_id` alone, PostgreSQL finds all 20,004 rows
+and sorts them. With `(customer_id, placed_at)`, the entries for customer 7 are already in time order, so it reads
+the index backwards and stops after five:
+
+<JavaExample file="data/sql/QueryPlansTest.java" region="composite" test />
+
+```text
+Limit
+  ->  Sort
+        Sort Key: placed_at DESC
+        ->  Bitmap Heap Scan on orders
+              Recheck Cond: (customer_id = 7)
+              ->  Bitmap Index Scan on orders_customer_idx
+                    Index Cond: (customer_id = 7)
+```
+
+```text
+Limit
+  ->  Index Scan Backward using orders_customer_placed_idx on orders
+        Index Cond: (customer_id = 7)
+```
+
+An earlier run tried the same two-column index for customer 4242, who has four orders. PostgreSQL used the index to
+find the rows and then sorted them anyway, because sorting four rows costs almost nothing. The planner chooses by
+estimated cost, so the same query can get a different plan as the data grows. Always check the plan against data of
+realistic size.
+
+### A covering index
+
+This query needs only `placed_at`, which the index carries with `INCLUDE`, so the table is never read:
+
+<JavaExample file="data/sql/QueryPlansTest.java" region="covering" test />
+
+```text
+Index Only Scan using orders_customer_covering_idx on orders
+  Index Cond: (customer_id = 4242)
+```
+
+### Keyset pagination
+
+<JavaExample file="data/sql/CatalogueQueries.java" region="keyset" />
+
+`QueryPlans.explainAnalyze` runs the query and reports the real row counts. Both queries return 20 rows, but the
+`OFFSET` version made the index scan produce 100,020 rows to get there:
+
+<JavaExample file="data/sql/QueryPlansTest.java" region="offset" test />
+
+```text
+Limit (actual rows=20 loops=1)
+  ->  Index Only Scan Backward using orders_placed_id_idx on orders (actual rows=100020 loops=1)
+        Heap Fetches: 0
+```
+
+```text
+Limit (actual rows=20 loops=1)
+  ->  Index Only Scan Backward using orders_placed_id_idx on orders (actual rows=20 loops=1)
+        Index Cond: (ROW(placed_at, id) < ROW(...))
+        Heap Fetches: 0
+```
+
+The second plan's condition is shortened here; the test prints the full plan.
+
+## What goes wrong
+
+### NOT IN with a NULL in the list
+
+Order 3 was a guest checkout, so its `customer_id` is `NULL`. The documentation is exact about what that does to
+`NOT IN`: "if there are no equal right-hand values and at least one right-hand row yields null, the result of the
+NOT IN construct will be null, not true." So the query finds nobody, although Meera has never ordered:
+
+<JavaExample file="data/sql/SqlPitfallsTest.java" region="not-in" test />
+
+Use `NOT EXISTS`, which has no such trap, or filter the `NULL` values out of the subquery.
+
+### COUNT(\*) after a LEFT JOIN
+
+A left join gives Meera one row, with `NULL` order columns. `COUNT(*)` counts rows, so it reports one order.
+`COUNT(o.id)` counts only non-null values and correctly reports none:
+
+<JavaExample file="data/sql/SqlPitfallsTest.java" region="count" test />
+
+### A WHERE that undoes the LEFT JOIN
+
+A condition on the right-hand table in `WHERE` is unknown for the rows the left join filled with `NULL`, so those
+rows are dropped and the left join behaves like an inner join. Put the condition in the `ON` clause to keep every
+customer:
+
+<JavaExample file="data/sql/SqlPitfallsTest.java" region="where-on-left-join" test />
+
+### OFFSET pages that shift
+
+Besides being slow, `OFFSET` pages move. If a new order arrives while the customer reads page one, every row slides
+down one place, and the first row of page two is the last row of page one again. A keyset page starts after a known
+row, so it is not affected:
+
+<JavaExample file="data/sql/SqlPitfallsTest.java" region="offset-shift" test />
+
+`LIMIT` also needs a complete `ORDER BY`. The documentation warns that different `LIMIT` and `OFFSET` values "will
+give inconsistent results unless you enforce a predictable result ordering with ORDER BY". If two rows can tie, add
+a unique column, as the examples do with `id`.
+
+### A function that hides the index
+
+An index on `email` stores `email` values. A query on `lower(email)` asks about different values, so PostgreSQL
+reads the whole table. An index on the expression fixes it:
+
+<JavaExample file="data/sql/QueryPlansTest.java" region="function" test />
+
+```text
+Seq Scan on customers
+  Filter: (lower(email) = 'customer42@example.com'::text)
+```
+
+```text
+Index Scan using customers_lower_email_idx on customers
+  Index Cond: (lower(email) = 'customer42@example.com'::text)
+```
+
+The test runs `ANALYZE` after creating it, so the planner has statistics for the new expression. Expression indexes
+are "relatively expensive to maintain", since the expression is computed again for each inserted or updated row.
+Often the better fix is to store emails in lower case when they are written.
+
+### Foreign keys without an index
+
+PostgreSQL indexes a primary key, but not the column that points to one. The documentation explains why: a
+foreign key "does not automatically create an index on the referencing columns", because that index is not always
+needed. Without one, finding the rows that point at a given row reads the whole referencing table: a join from a
+product to its order lines, or the check PostgreSQL makes when a product is deleted. In the example schema,
+`order_lines` has an index that starts with `order_id`, through its primary key, but none for `product_id`. Index
+the foreign keys that you join on or delete through. The <LessonLink id="data-jpa" /> lesson shows that tables
+created by Hibernate have the same gap.
+
+### Indexing everything
+
+Each index makes inserts, and many updates, slower, and takes space. Add an index for a query you have measured, check
+that the plan uses it, and remove indexes that are never used.
+
+## Interview questions
+
+<details class="qa">
+<summary>An endpoint that lists a customer's orders is slow. How do you investigate?</summary>
+
+Find the SQL it runs, from the logs or the ORM's statement logging, and run `EXPLAIN ANALYZE` on it with realistic
+parameters against a copy of production-sized data. Read the plan from the bottom up. Look for a Seq Scan whose
+filter throws away most of the rows, a Sort of many rows before a small `LIMIT`, a large gap between estimated and
+actual row counts (stale statistics, fixed by `ANALYZE`), and loops that run once per row of an outer step. Then
+change one thing, usually an index that matches the `WHERE` and `ORDER BY`, and compare the plans. `EXPLAIN ANALYZE`
+really executes the statement, so wrap an `UPDATE` or `DELETE` in a transaction and roll it back.
+
+</details>
+
+<details class="qa">
+<summary>How do you choose the column order of a composite index?</summary>
+
+Put the columns compared with `=` first, then the column used for a range or for sorting. For "customer 7's newest
+orders", that is `(customer_id, placed_at)`: the entries for one customer are next to each other and already in time
+order, so PostgreSQL can read the newest five and stop. `(placed_at, customer_id)` would scatter one customer's
+orders across the whole index. In PostgreSQL 17 an index is used most efficiently when the query constrains its
+leading columns. PostgreSQL 18's skip scan relaxes that only in special cases, mainly when the first column has few
+distinct values.
+
+</details>
+
+<details class="qa">
+<summary>Why can `WHERE id NOT IN (SELECT customer_id FROM orders)` return no rows at all?</summary>
+
+If the subquery returns even one `NULL`, for a guest order say, then for every customer without a matching order
+`NOT IN` is unknown rather than true, and `WHERE` keeps only rows whose condition is true. So nothing comes back.
+`NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id)` gives the intended answer. The same reasoning explains why `COUNT(column)` skips nulls and why a `WHERE` on the right table of a
+left join drops the unmatched rows.
+
+</details>
+
+<details class="qa">
+<summary>OFFSET or keyset pagination: when would you use each?</summary>
+
+`OFFSET` is simple and supports "jump to page N", but the database still produces every skipped row, so deep pages
+get slower, and rows shift between pages when data changes. Keyset pagination filters with the last row's sort key,
+`(placed_at, id) < (?, ?)`, so with a matching index every page costs the same and no row is shown twice. It needs a
+sort order that is unique, which is why `id` is added as a tie-breaker, and it only goes forward from a known row.
+I use keyset for feeds, infinite scroll and APIs that export data, and `OFFSET` for small admin lists where page
+numbers matter.
+
+</details>
+
+<details class="qa">
+<summary>You added an index and PostgreSQL still does not use it. Why might that be?</summary>
+
+The query may not match the index: a function such as `lower(email)` on the column, or no condition on the index's
+leading column. The planner may estimate a sequential scan to be cheaper, which is right when the query matches a
+large share of the table or the table is small. The statistics may be stale after a big data change, so run
+`ANALYZE`. And for `ORDER BY ... LIMIT`, the index must match the sort order too. Check each case with `EXPLAIN`, not by
+guessing, and test with realistic data volumes, because plans change as tables grow.
+
+</details>
+
+## Exercise
+
+**Index a date-range report.** Add a method `CatalogueQueries.ordersBetween(connection, customerId, from, to)` that
+returns a customer's order ids placed in a time range, newest first.
+
+You are done when:
+
+1. A test in the style of `QueryPlansTest` prints the plan before you add any index, and asserts that it reads the
+   whole table.
+2. You add one index and the test asserts that the plan uses it and has no `Sort` step, for the business account,
+   customer 7.
+3. A comment in the test explains why you chose your column order, and what the plan was for the other order.
+4. A second test checks the results for a range that starts or ends exactly on an order's `placed_at`, so you know
+   whether your range is inclusive.
+
+## Quiz
+
+<Quiz id="data-sql" />
+
+## Sources
+
+<Sources />

@@ -1,0 +1,385 @@
+---
+title: Transactions and locking
+description: What each isolation level allows in PostgreSQL 17, how a lost update oversells stock, the atomic update, row locks and version checks that prevent it, write skew and retries under Serializable, deadlocks, and Spring's REQUIRED and REQUIRES_NEW, each shown with concurrent tests against a real database.
+lastVerified: 2026-12-24
+sources:
+  - title: "PostgreSQL 17: Transaction Isolation"
+    url: https://www.postgresql.org/docs/17/transaction-iso.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: Explicit Locking (deadlocks)"
+    url: https://www.postgresql.org/docs/17/explicit-locking.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: SELECT, the locking clause"
+    url: https://www.postgresql.org/docs/17/sql-select.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: Sequence Manipulation Functions"
+    url: https://www.postgresql.org/docs/17/functions-sequence.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: Error Codes"
+    url: https://www.postgresql.org/docs/17/errcodes-appendix.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: Transaction Propagation"
+    url: https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/tx-propagation.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: Using @Transactional"
+    url: https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: DataSourceTransactionManager and JdbcTransactionManager"
+    url: https://docs.spring.io/spring-framework/reference/data-access/jdbc/connections.html
+    checked: 2026-12-24
+  - title: "Spring Framework 7.1: Resilience Features (@Retryable)"
+    url: https://docs.spring.io/spring-framework/reference/core/resilience.html
+    checked: 2026-12-24
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+A shop sells the same last pair of shoes to two customers, spends ₹600 of a ₹500 campaign budget, or records an
+order without its payment. Each of these comes from two requests running at the same time, and each passes every
+test that runs one request at a time. Interviews probe this directly: what each isolation level allows, how you
+would stop overselling, optimistic or pessimistic locking, what a deadlock is, and what
+`Propagation.REQUIRES_NEW` really does.
+
+## Core idea
+
+### What a transaction gives you
+
+A *transaction* groups statements so they succeed or fail together: either every change is committed, or a rollback
+leaves no trace of any of them. In JDBC, a connection starts in *autocommit* mode, where each statement is its own
+transaction. `setAutoCommit(false)` starts a longer one, which ends with `commit()` or `rollback()`.
+
+The harder question is what a transaction sees while others run at the same time. PostgreSQL keeps several versions
+of a row, so that, in its documentation's words, "reading never blocks writing and writing never blocks reading".
+Which version a transaction sees depends on its *isolation level*.
+
+### Isolation levels in PostgreSQL
+
+The SQL standard defines four anomalies, which the PostgreSQL documentation describes like this:
+
+- **Dirty read**: a transaction reads data written by another transaction that has not committed.
+- **Nonrepeatable read**: it reads a row again and finds that another transaction changed it and committed.
+- **Phantom read**: it runs a query again and the set of matching rows has changed.
+- **Serialization anomaly**: the result of the committed transactions "is inconsistent with all possible orderings
+  of running those transactions one at a time."
+
+And the levels, as PostgreSQL 17 implements them:
+
+- **Read Uncommitted** "behaves like Read Committed" in PostgreSQL. Dirty reads never happen.
+- **Read Committed**, the default. Each statement sees the data committed before that statement began. Two reads in
+  one transaction can give different answers. When an `UPDATE` finds a row that another transaction is changing, it
+  waits, then "the search condition of the command (the WHERE clause) is re-evaluated" against the new version.
+- **Repeatable Read**. The whole transaction sees one snapshot, taken at its first statement. PostgreSQL's version
+  also prevents phantom reads, which the standard allows at this level. If it tries to update a row that another
+  transaction changed and committed since that snapshot, it fails with `could not serialize access due to
+  concurrent update`.
+- **Serializable**. It behaves like Repeatable Read, and also watches for transactions whose combined result could
+  not have come from running them one at a time. When it sees that, it aborts one of them.
+
+Repeatable Read and Serializable still wait for row locks, but where Read Committed would carry on, they can fail
+with `40001` instead. The documentation is clear about the consequence: "Applications using this level must be
+prepared to retry transactions due to serialization failures." Other databases implement these levels differently,
+so check the one you use.
+
+### Locks: pessimistic and optimistic
+
+*Pessimistic* locking takes a lock before the decision. `SELECT ... FOR UPDATE` locks the rows it reads, so any other
+transaction that wants to change or lock them waits until this one ends. It is simple to reason about, and costly
+when many requests want the same row.
+
+*Optimistic* locking takes no lock. Each row has a version number. A write says "only if the version is still the
+one I read" and adds one to it. If the write changes no row, someone else got there first, and the code reads again
+and decides again. It works well when conflicts are rare.
+
+The simplest option is often neither: one `UPDATE` that checks and changes the row in one step, such as
+`UPDATE stock SET available = available - 1 WHERE sku = ? AND available >= 1`.
+
+### Errors that mean "try again"
+
+Some failures are not bugs. They mean "this transaction lost a race; run it again":
+
+- `40001`, `serialization_failure`, from Repeatable Read and Serializable.
+- `40P01`, `deadlock_detected`, when PostgreSQL breaks a deadlock.
+
+A retry must run the *whole* transaction again from the start, with fresh reads. So the work inside it must be safe
+to repeat. Sending an email or charging a card does not belong inside a transaction that may run twice.
+
+### Transactions in Spring
+
+`@Transactional` and its proxies are covered in <LessonLink id="spring-core" />, including which exceptions cause a
+rollback. Here the question is what happens when one transactional method calls another. That is set by
+*propagation*:
+
+- **`REQUIRED`**, the default, joins the caller's transaction, or starts one if there is none. The two methods share
+  one physical transaction. If the inner method fails, the whole transaction is marked *rollback-only*.
+- **`REQUIRES_NEW`** suspends the caller's transaction and runs in a new one, on another connection. It commits or
+  rolls back on its own.
+- **`NESTED`** runs inside the caller's transaction but sets a savepoint, so it can roll back just its own part.
+  Spring maps it to JDBC savepoints, so "it works only with JDBC resource transactions".
+
+## Working example
+
+The code is in the
+[examples project](https://github.com/sumedh14699/java-ai-commerce-path/tree/main/examples), and each file has tests.
+The tests run against PostgreSQL 17 in Docker, and use several connections at once to play several customers. Each
+connection is one customer's transaction.
+
+### The lost update
+
+<JavaExample file="data/tx/Stock.java" region="schema" />
+
+Read the count, decide in Java, write the new count:
+
+<JavaExample file="data/tx/Stock.java" region="read-then-write" />
+
+On its own, it is correct. Interleave two customers, and both see one pair, both decide yes, and the second write
+overwrites the first with the same zero. Neither statement fails, and the `CHECK` constraint cannot help, because
+neither write is negative:
+
+<JavaExample file="data/tx/StockTest.java" region="lost-update" test />
+
+### Fix 1: one atomic update
+
+<JavaExample file="data/tx/Stock.java" region="atomic" />
+
+Twenty threads try to buy the last ten pairs of socks. Exactly ten succeed. When two updates reach the same row,
+the second waits for the first to commit, then checks its `WHERE` again against the new count:
+
+<JavaExample file="data/tx/StockTest.java" region="atomic-test" test />
+
+### Fix 2: lock the row
+
+When the decision needs more than one `WHERE` can express, lock the row first, then decide:
+
+<JavaExample file="data/tx/Stock.java" region="for-update" />
+
+The second buyer waits for the lock, then reads the new count and declines. `NOWAIT` makes the second buyer fail at
+once with `55P03`, `lock_not_available`, which suits a request that should rather answer "busy, try again":
+
+<JavaExample file="data/tx/StockTest.java" region="for-update-test" test />
+
+### Fix 3: check a version
+
+<JavaExample file="data/tx/Stock.java" region="optimistic" />
+
+Both customers read version 0. The first write moves it to version 1, so the second write changes nothing and
+returns `false`:
+
+<JavaExample file="data/tx/StockTest.java" region="optimistic-test" test />
+
+### Isolation in action
+
+Read Committed sees another transaction's commit in its next statement. Repeatable Read keeps its first snapshot,
+and refuses to update a row that changed after it:
+
+<JavaExample file="data/tx/StockTest.java" region="isolation" test />
+
+### Write skew: no shared row to lock
+
+A campaign has a ₹500 budget and each redemption gives ₹300 off. The rule is "the sum of redemptions stays within
+the budget", but each request *reads* the existing rows and *inserts* a new one. Two requests never touch the same
+row, so neither waits for the other. This is called *write skew*.
+
+<JavaExample file="data/tx/CampaignBudget.java" region="redeem" />
+
+Under Repeatable Read both requests see ₹0 spent, and both commit. Under Serializable, PostgreSQL notices that the
+two transactions could not have run one after the other with this result, and fails the second commit with
+`40001`. The failure arrives at `commit()`, after the method returned `true`:
+
+<JavaExample file="data/tx/CampaignBudgetTest.java" region="write-skew" test />
+
+Serializable is one fix. Two others avoid the retries by giving the requests a row to share: lock one row per
+campaign with `SELECT ... FOR UPDATE` before reading the sum, so redemptions of the same campaign take turns, or keep
+a running total in that row and change it with one atomic `UPDATE`, as the exercise asks.
+
+### Retrying the whole transaction
+
+<JavaExample file="data/tx/TransactionRetry.java" region="retry" />
+
+Four requests race for the budget at Serializable, and each retries on `40001`. One discount is granted, and the
+other three are told the budget is used up. A request that lost the race ran again from the start, saw the granted
+redemption, and declined:
+
+<JavaExample file="data/tx/CampaignBudgetTest.java" region="retry-test" test />
+
+In a Spring application, the retry has to wrap the call to the `@Transactional` method, never sit inside it,
+because the failure can arrive at commit. Spring Framework 7's `@Retryable`, enabled with `@EnableResilientMethods`,
+does that even on the same method: its documentation says "retry advice is always applied outside @Transactional and
+@Cacheable". By default it retries any exception, up to three times, one second apart, which would also retry a
+declined payment. Restrict it, for example with `includes = PessimisticLockingFailureException.class`: Spring
+translates PostgreSQL's `40001` and `40P01` into subclasses of that exception, and `JdbcTransactionManager`, like
+`JpaTransactionManager`, does so for failures at commit too. A production retry usually also waits a short, random
+time between attempts, so the racing requests do not collide again.
+
+### Propagation in Spring
+
+The examples configure Spring's transaction manager for plain JDBC by hand, with no Spring Boot:
+
+<JavaExample file="data/tx/OrderFlow.java" region="config" />
+
+<JavaExample file="data/tx/OrderFlowTest.java" region="context" test />
+
+An audit log that must keep a record of every payment attempt, even when the order rolls back:
+
+<JavaExample file="data/tx/OrderFlow.java" region="audit" />
+
+<JavaExample file="data/tx/OrderFlow.java" region="checkout" />
+
+<JavaExample file="data/tx/OrderFlowTest.java" region="requires-new" test />
+
+The payment here is simulated by a flag. A real call to a payment provider should not run while a database
+transaction is open, holding its locks and its connection. Payments in an order flow are the subject of
+<LessonLink id="commerce-orders" />.
+
+## What goes wrong
+
+### Catching the exception does not save the transaction
+
+`placeIgnoringPointsFailure` treats loyalty points as optional, so it catches the failure from `award`. But `award`
+uses `REQUIRED` and shares the caller's transaction, so its failure already marked that transaction rollback-only:
+
+<JavaExample file="data/tx/OrderFlow.java" region="points" />
+
+<JavaExample file="data/tx/OrderFlowTest.java" region="rollback-only" test />
+
+At commit, Spring rolls back and throws `UnexpectedRollbackException`, which the documentation says exists "so that
+the caller of a transaction can never be misled to assume that a commit was performed when it really was not". The
+order is gone. If a step is truly optional, check before calling it, or run it with `REQUIRES_NEW` or `NESTED`.
+
+### Locking the same rows in opposite orders
+
+Asha's transaction updates shoes and then socks. Ravi's updates socks and then shoes. Each ends up waiting for a
+lock the other holds. PostgreSQL "automatically detects deadlock situations and resolves them by aborting one of the
+transactions involved", and which one "is difficult to predict and should not be relied upon":
+
+<JavaExample file="data/tx/TxPitfallsTest.java" region="deadlock" test />
+
+The documentation's advice is to acquire locks "on multiple objects in a consistent order". Reserving a basket in
+SKU order, whatever order the customer added the items in, does exactly that:
+
+<JavaExample file="data/tx/Stock.java" region="basket" />
+
+<JavaExample file="data/tx/StockTest.java" region="basket-test" test />
+
+### Check, then insert
+
+"Is this email already subscribed? No, so insert it." Two requests from a double-click both see "no", and both
+insert. Read Committed, the default, does nothing to stop it, because there is no row to lock yet. A unique
+constraint does, and the second insert fails with `23505`, `unique_violation`:
+
+<JavaExample file="data/tx/TxPitfallsTest.java" region="check-then-insert" test />
+
+### Expecting order numbers without gaps
+
+A sequence hands out numbers that are never given back: "the value obtained by nextval is not reclaimed for re-use
+if the calling transaction later aborts", so "PostgreSQL sequence objects cannot be used to obtain 'gapless'
+sequences." Use sequence values as identifiers. If you need numbers without gaps, for invoices say, generate them
+differently, for example from a counter row updated inside the invoicing transaction.
+
+<JavaExample file="data/tx/TxPitfallsTest.java" region="sequence" test />
+
+### A long transaction
+
+A transaction holds its row locks until it ends, and "a transaction seeking either a table-level or row-level lock
+will wait indefinitely for conflicting locks to be released." A transaction that stays open during a slow network
+call, or worse, while waiting for a person to confirm, makes everyone who needs those rows wait. Keep transactions
+short, and do slow work before or after them.
+
+### Settings that are silently ignored
+
+A method that joins an existing transaction keeps that transaction's settings. Spring's documentation says a
+participating transaction joins "the characteristics of the outer scope, silently ignoring the local isolation level,
+timeout value, or read-only flag". `@Transactional(isolation = SERIALIZABLE)` on an inner method called from a
+`REQUIRED` outer method does nothing.
+
+### REQUIRES_NEW and the connection pool
+
+`REQUIRES_NEW` needs a second connection while the first is still held. Under load, every thread can hold one
+connection and wait for another, and nothing moves. Spring warns: "Do not use PROPAGATION_REQUIRES_NEW unless your
+connection pool is appropriately sized, exceeding the number of concurrent threads by at least 1."
+
+## Interview questions
+
+<details class="qa">
+<summary>Two customers try to buy the last item at the same moment. How do you stop overselling?</summary>
+
+The bug is a read, a decision in Java, and a write, with the other request's write in between: a lost update. The
+simplest fix is one conditional update, `UPDATE stock SET available = available - ? WHERE sku = ? AND available >= ?`,
+and checking that it changed one row. Under Read Committed, a second concurrent update waits for the first and then
+re-checks its `WHERE` against the new value, so it cannot oversell. If the decision needs more logic, lock the row
+with `SELECT ... FOR UPDATE` first, or use a version column and retry when the write changes nothing. A
+`CHECK (available >= 0)` constraint is a useful last defence against relative updates that go negative.
+
+</details>
+
+<details class="qa">
+<summary>What do the isolation levels allow, and what does PostgreSQL use by default?</summary>
+
+Read Committed is PostgreSQL's default: each statement sees data committed before it started, so two reads in one
+transaction can differ. Repeatable Read gives the whole transaction one snapshot, and in PostgreSQL it also prevents
+phantoms, and fails with a serialization error if it tries to update a row that changed after its snapshot.
+Serializable also detects combinations such as write skew that no serial order could produce, and aborts one
+transaction. Read Uncommitted behaves like Read Committed in PostgreSQL. The stricter levels can fail with `40001`
+where Read Committed would carry on, so the application must retry. Other databases differ, so I check the documentation of the one I am using.
+
+</details>
+
+<details class="qa">
+<summary>Optimistic or pessimistic locking: how do you choose?</summary>
+
+Optimistic locking with a version column takes no locks and suits rows that are rarely changed at the same time,
+such as a product being edited in an admin screen, or a change that spans two HTTP requests, where holding a lock is
+impossible. The cost is a retry, or an error shown to the user, when a conflict happens. Pessimistic locking with
+`SELECT ... FOR UPDATE` suits hot rows with frequent conflicts, inside one short transaction, because the losers wait
+instead of failing. When the whole decision fits in one `UPDATE ... WHERE`, I prefer that to both.
+
+</details>
+
+<details class="qa">
+<summary>What is a deadlock, and how do you prevent one?</summary>
+
+Two transactions each hold a lock the other needs, so neither can continue. PostgreSQL detects the cycle and aborts
+one transaction with `40P01`, so the other can finish. Prevention is to take locks in a consistent order, such as
+updating basket lines sorted by SKU, and to keep transactions short. Since detection can still happen, treat
+`40P01` like a serialization failure: roll back and retry the whole transaction a limited number of times.
+
+</details>
+
+<details class="qa">
+<summary>What is the difference between REQUIRED and REQUIRES_NEW, and what is UnexpectedRollbackException?</summary>
+
+`REQUIRED` joins the caller's transaction, so both methods commit or roll back together. If the inner method throws
+an exception that causes a rollback, the shared transaction is marked rollback-only, even if the caller catches the
+exception. When the caller then tries to commit, Spring rolls back and throws `UnexpectedRollbackException`, so the
+caller does not wrongly believe it committed. `REQUIRES_NEW` suspends the caller's transaction and runs in its own,
+on a second connection, so it commits independently. I use it for records that must survive the main transaction's
+rollback, such as an audit entry, and size the connection pool for the extra connection.
+
+</details>
+
+## Exercise
+
+**Make the campaign budget safe without Serializable.** In your own copy of the examples project, add a
+`campaigns` table with a `remaining_paise` column and a `CHECK (remaining_paise >= 0)`, and a new
+`redeemFromBudget` method that takes the discount from it with one atomic `UPDATE` before recording the redemption.
+
+You are done when:
+
+1. A test with 20 threads at Read Committed, on a budget of ₹3,000 and discounts of ₹300, grants exactly 10
+   redemptions.
+2. The sum in `redemptions` equals the budget used, and a failed redemption leaves no row behind.
+3. Another test shows that the method still works at Repeatable Read, or shows the error it gets and retries it with
+   `TransactionRetry`.
+4. A comment compares your version with the Serializable one: what each costs, and what each needs from the caller.
+
+## Quiz
+
+<Quiz id="data-transactions" />
+
+## Sources
+
+<Sources />
