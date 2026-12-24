@@ -199,7 +199,7 @@ export function traceBfs(input: GraphInput): Trace<number[]> {
   const missed = names.filter((_, i) => dist[i] === -1);
   const from = listNames(starts.map((s) => names[s] ?? '?').filter((v, i, all) => all.indexOf(v) === i));
   push(
-    `The queue is empty. Fewest edges from ${from}: ${reached.join(', ')}.${missed.length > 0 ? ` ${listNames(missed)} cannot be reached.` : ''} The solid edges are the ones that found each node: shortest paths.`,
+    `The queue is empty. Fewest edges from ${from}: ${reached.join(', ')}.${missed.length > 0 ? ` ${listNames(missed)} cannot be reached.` : ''} The thick edges are the ones that found each node: they form shortest paths.`,
     1,
     -1,
     -1,
