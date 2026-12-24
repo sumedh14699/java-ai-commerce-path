@@ -61,7 +61,8 @@ class CartPricerTest {
 
         PricedCart cart = CartPricer.price(List.of(SHOES), List.of(SHOE_SALE, everything), Optional.empty());
 
-        assertThat(cart.lines().getFirst().salePaise()).isEqualTo(699_80);   // 20%, not 30% or 28%
+        // 20%, not 30% or 28%
+        assertThat(cart.lines().getFirst().salePaise()).isEqualTo(699_80);
     }
 
     @Test
@@ -111,7 +112,8 @@ class CartPricerTest {
 
         PricedCart cart = CartPricer.price(List.of(SHOES, BOTTLES), List.of(), Optional.of(tenUpTo300));
 
-        assertThat(cart.totalPaise()).isEqualTo(5_097_00 - 300_00);   // 10% would be 509.70
+        // 10% would be 509.70
+        assertThat(cart.totalPaise()).isEqualTo(5_097_00 - 300_00);
     }
 
     @Test

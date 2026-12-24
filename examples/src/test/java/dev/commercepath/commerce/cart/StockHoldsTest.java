@@ -64,7 +64,8 @@ class StockHoldsTest {
 
         Reservation retry = holds.reserve("O-1", Map.of("TR2-BLK-9", 2), NOON.plusSeconds(30), TEN_MINUTES);
 
-        assertThat(retry).isEqualTo(new Held("O-1", NOON.plus(TEN_MINUTES)));   // the first hold, unchanged
+        // the first hold, unchanged
+        assertThat(retry).isEqualTo(new Held("O-1", NOON.plus(TEN_MINUTES)));
         assertThat(holds.available("TR2-BLK-9")).isEqualTo(1);
     }
 
@@ -103,7 +104,8 @@ class StockHoldsTest {
 
         assertThat(holds.expire(NOON.plus(Duration.ofMinutes(12)), 100)).isEqualTo(1);
         assertThat(holds.available("TR2-BLK-9")).isEqualTo(2);
-        assertThat(holds.confirm("O-1")).isEqualTo(Status.RELEASED);   // too late: the payment needs a refund
+        // too late: the payment needs a refund
+        assertThat(holds.confirm("O-1")).isEqualTo(Status.RELEASED);
         assertThat(holds.confirm("O-2")).isEqualTo(Status.SOLD);
     }
 

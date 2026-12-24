@@ -55,7 +55,8 @@ class PricingPitfallsTest {
     @Test
     void roundingEachShareLosesAPaisa() {
         long coupon = 100_00;
-        long each = Math.round(coupon / 3.0);   // a third, rounded: ₹33.33
+        // a third, rounded: ₹33.33
+        long each = Math.round(coupon / 3.0);
 
         assertThat(each * 3).isEqualTo(99_99);
         assertThat(Money.split(coupon, List.of(1L, 1L, 1L))).containsExactly(33_34, 33_33, 33_33);

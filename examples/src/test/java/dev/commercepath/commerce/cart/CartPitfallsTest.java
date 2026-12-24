@@ -33,7 +33,7 @@ class CartPitfallsTest {
         jdbc.update("UPDATE stock_holds SET status = 'SOLD' WHERE order_ref = 'O-A'");
         jdbc.update("UPDATE stock SET on_hand = on_hand - 1, reserved = reserved - 1 WHERE sku = 'TR2-BLK-9'");
 
-        // one pair left on the shelf, and B holds it, yet the shop now offers it to everyone
+        // one pair left, and B holds it, yet the shop now offers it to everyone
         assertThat(CartDb.onHand("TR2-BLK-9")).isEqualTo(1);
         assertThat(holds.available("TR2-BLK-9")).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT status FROM stock_holds WHERE order_ref = 'O-B'", String.class))
@@ -54,7 +54,7 @@ class CartPitfallsTest {
             jdbc.update("UPDATE stock SET reserved = reserved - 1 WHERE sku = 'TR2-BLK-9'");
         })).isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("stock_reserved_check");
 
-        // the CHECK refused a negative count, so it fails on every run until someone fixes it
+        // the CHECK refused a negative count; it fails every run until someone fixes it
         assertThat(CartDb.reserved("TR2-BLK-9")).isZero();
     }
     // endregion sweep-any-status

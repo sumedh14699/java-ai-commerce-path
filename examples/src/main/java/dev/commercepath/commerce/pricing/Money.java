@@ -64,7 +64,10 @@ public final class Money {
     // endregion split
 
     // region rupees
-    /** "₹1,23,456.50": Indian grouping puts commas after the thousands, then after every two digits. */
+    /**
+     * "₹1,23,456.50": Indian grouping puts commas after the thousands, then after every
+     * two digits.
+     */
     public static String rupees(long paise) {
         long abs = Math.abs(paise);
         String digits = Long.toString(abs / 100);
