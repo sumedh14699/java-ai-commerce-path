@@ -1,0 +1,62 @@
+---
+/**
+ * The capstone's milestones: its lessons, in curriculum order, each with what
+ * to finish first and the learner's progress. Planned lessons show as text.
+ */
+import { lessons, requireLesson, type Lesson } from '../data/curriculum.ts';
+import { lessonHref } from '../lib/paths.ts';
+
+const milestones = lessons.filter((lesson) => lesson.id.startsWith('capstone-'));
+const inCapstone = new Set(milestones.map((lesson) => lesson.id));
+const before = (lesson: Lesson) =>
+  lesson.prerequisites.filter((id) => !inCapstone.has(id)).map((id) => requireLesson(id));
+---
+
+<p class="capstone__count">
+  <span>{milestones.length} milestones, about {milestones.reduce((sum, l) => sum + l.hours, 0)} hours</span>
+  <span data-progress-count={milestones.map((l) => l.id).join(',')} hidden />
+</p>
+<ol class="capstone not-content">
+  {
+    milestones.map((lesson, index) => (
+      <li class="capstone__milestone">
+        <h3 id={lesson.id} class="capstone__title">
+          <span class="capstone__number">{index + 1}.</span>{' '}
+          {lesson.status === 'published' ? (
+            <a href={lessonHref(lesson)}>{lesson.title}</a>
+          ) : (
+            <span>
+              {lesson.title} <span class="planned-label">(planned)</span>
+            </span>
+          )}
+        </h3>
+        <p class="capstone__summary">{lesson.summary}</p>
+        <p class="capstone__meta">
+          Week {lesson.week}, about {lesson.hours} hours{' '}
+          <span class="status-label status-label--inline" data-progress-id={lesson.id} hidden />
+        </p>
+        {before(lesson).length > 0 && (
+          <p class="capstone__before">
+            Finish first:{' '}
+            {before(lesson).map((pre, i) => (
+              <>
+                {i > 0 && ', '}
+                {pre.status === 'published' ? (
+                  <a href={lessonHref(pre)}>{pre.title}</a>
+                ) : (
+                  <span>
+                    {pre.title} <span class="planned-label">(planned)</span>
+                  </span>
+                )}
+              </>
+            ))}
+          </p>
+        )}
+      </li>
+    ))
+  }
+</ol>
+
+<script>
+  import '../scripts/progress-markers.ts';
+</script>

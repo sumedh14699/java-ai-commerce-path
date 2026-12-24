@@ -26,6 +26,7 @@ export const sitePages: ReadonlyArray<{ slug: string; label: string }> = [
   { slug: 'dsa', label: 'DSA patterns' },
   { slug: 'practice', label: 'Practice problems' },
   { slug: 'revise', label: 'Revise' },
+  { slug: 'capstone', label: 'Capstone project' },
   { slug: 'settings', label: 'Settings and backup' },
 ];
 

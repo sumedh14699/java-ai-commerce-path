@@ -1,0 +1,40 @@
+---
+title: Capstone project
+description: Build a shopping agent backend that turns "running shoes under ₹4,000, size 9, by Friday" into a confirmed order. The milestones in order, the rules it must keep, and what you hand in.
+tableOfContents: false
+---
+
+import CapstoneMilestones from '../../components/CapstoneMilestones.astro';
+import LessonLink from '../../components/LessonLink.astro';
+
+The capstone is a Spring Boot service that answers a request such as "running shoes under ₹4,000, size 9, by Friday".
+It searches a catalogue, checks stock, applies pricing rules, works out when an order would arrive, prepares a cart,
+and places an order only after the customer confirms. It joins the lessons into one system that you can run, deploy
+and explain in an interview.
+
+Build it in **a repository of your own**, not in this site's. The lessons give you the pieces, tested, and say what
+to build next; the code you write is yours to show.
+
+## The rules it keeps
+
+- **Prices and stock come from the shop's services**, never from the model's text.
+- **The customer confirms before any order.** Payment is simulated; no real money moves.
+- **Code checks the rules; the model proposes.** Whether a cart keeps the request is decided by a plain function, the
+  same one the evaluation set uses.
+- **Keys come from environment variables**, and tests use a mock model, so the build needs no key and costs nothing.
+
+## What you hand in
+
+- A public repository whose README says what the service does, how to run it, and how well it does on its
+  evaluation set, with an architecture diagram.
+- An evaluation set of at least 30 requests, including prompt injection attempts, and its latest results.
+- The service deployed on Google Cloud, with a budget alert.
+- A two-minute demo video.
+
+## Milestones
+
+Do them in order. Each one is a lesson with its own finish line; mark the lesson done on its page and the count
+below updates. Progress is saved only in this browser. The interview lessons, such as
+<LessonLink id="interview-java" />, run alongside in the same weeks.
+
+<CapstoneMilestones />

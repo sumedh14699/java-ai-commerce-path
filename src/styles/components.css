@@ -323,6 +323,42 @@ a.roadmap-lesson__title {
   margin: 0.3rem 0;
 }
 
+/* ---------- Capstone milestones ---------- */
+.capstone {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.capstone__milestone {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--sl-color-gray-5);
+}
+.capstone__title {
+  margin: 0;
+  font-size: var(--sl-text-h4);
+  color: var(--sl-color-white);
+}
+.capstone__number {
+  color: var(--sl-color-gray-3);
+}
+.capstone__summary {
+  margin: 0.4rem 0 0;
+}
+.capstone__meta,
+.capstone__before,
+.capstone__count {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  margin: 0.25rem 0 0;
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-gray-3);
+}
+.capstone__before {
+  display: block;
+}
+
 /* ---------- DSA grid ---------- */
 .dsa-grid {
   display: grid;
