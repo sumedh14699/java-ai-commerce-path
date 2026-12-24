@@ -22,14 +22,16 @@ class PricingPitfallsTest {
         double rupees = 19.99;
 
         assertThat(rupees * 100).isEqualTo(1998.9999999999998);
-        assertThat((long) (rupees * 100)).isEqualTo(1998);   // a paisa lost before any discount
+        // a paisa lost before any discount
+        assertThat((long) (rupees * 100)).isEqualTo(1998);
     }
     // endregion double
 
     // region math-round
     @Test
     void mathRoundRoundsMinusAHalfTowardsZero() {
-        // half a paisa owed to the shop rounds up, half a paisa owed back to the customer rounds down
+        // half a paisa owed to the shop rounds up,
+        // half a paisa owed back to the customer rounds down
         assertThat(Math.round(2.5)).isEqualTo(3);
         assertThat(Math.round(-2.5)).isEqualTo(-2);
         assertThat(new BigDecimal("-2.5").setScale(0, RoundingMode.HALF_UP)).isEqualByComparingTo("-3");
@@ -101,8 +103,10 @@ class PricingPitfallsTest {
         var earlyMorningInIndia = LocalDateTime.of(2026, 12, 25, 1, 0).atZone(PriceList.SHOP_ZONE).toInstant();
         var nightAfterInIndia = LocalDateTime.of(2026, 12, 26, 2, 0).atZone(PriceList.SHOP_ZONE).toInstant();
 
-        assertThat(utcDay.inForceAt(earlyMorningInIndia)).isFalse();   // shoppers up early miss the sale
-        assertThat(utcDay.inForceAt(nightAfterInIndia)).isTrue();      // and it runs into the next night
+        // shoppers up early miss the sale
+        assertThat(utcDay.inForceAt(earlyMorningInIndia)).isFalse();
+        // and it runs into the next night
+        assertThat(utcDay.inForceAt(nightAfterInIndia)).isTrue();
     }
     // endregion utc-day
 
@@ -111,7 +115,8 @@ class PricingPitfallsTest {
     void javasIndianCurrencyFormatGroupsInThousands() {
         String formatted = NumberFormat.getCurrencyInstance(Locale.of("en", "IN")).format(123456.50);
 
-        assertThat(formatted).endsWith("123,456.50");     // not the "1,23,456.50" an Indian reader expects
+        // not the "1,23,456.50" an Indian reader expects
+        assertThat(formatted).endsWith("123,456.50");
         assertThat(Money.rupees(123_456_50)).isEqualTo("₹1,23,456.50");
     }
     // endregion grouping

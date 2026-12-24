@@ -32,7 +32,8 @@ class CartPricerTest {
     void aSaleThenACouponSharedAcrossTheLines() {
         PricedCart cart = CartPricer.price(List.of(SHOES, BOTTLES), List.of(SHOE_SALE), Optional.of(SAVE500));
 
-        // shoes 3,499.00 less 349.90 = 3,149.10; bottles 1,598.00; the coupon is shared 3,149.10 : 1,598.00
+        // shoes 3,499.00 less 349.90 = 3,149.10, and bottles 1,598.00:
+        // the coupon is shared 3,149.10 : 1,598.00
         assertThat(cart.lines()).containsExactly(
                 new PricedLine("TR2-BLK-9", 1, 3_499_00, 349_90, 331_69),
                 new PricedLine("BOT1-RED", 2, 1_598_00, 0, 168_31));

@@ -26,7 +26,8 @@ class CartPitfallsTest {
     void aConfirmThatIgnoresTheStatusPutsSomeoneElsesPairBackOnSale() {
         holds.reserve("O-A", Map.of("TR2-BLK-9", 1), NOON, TEN_MINUTES);
         holds.reserve("O-B", Map.of("TR2-BLK-9", 1), NOON.plus(Duration.ofMinutes(8)), TEN_MINUTES);
-        holds.expire(NOON.plus(Duration.ofMinutes(11)), 100);   // A ran out and was released
+        // A ran out and was released
+        holds.expire(NOON.plus(Duration.ofMinutes(11)), 100);
 
         // A's payment arrives late, and this confirm does not check that A is still HELD
         jdbc.update("UPDATE stock_holds SET status = 'SOLD' WHERE order_ref = 'O-A'");

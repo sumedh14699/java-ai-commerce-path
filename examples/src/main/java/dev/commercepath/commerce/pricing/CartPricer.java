@@ -79,7 +79,8 @@ public final class CartPricer {
         for (int i = 0; i < lines.size(); i++) {
             Line line = lines.get(i);
             gross[i] = Math.multiplyExact(line.unitPaise(), line.quantity());
-            // the best single sale: 10% and 20% on one line is 20% off, not 30% or 28%
+            // the best single sale: 10% and 20% on one line is 20% off,
+            // not 30% or 28%
             Optional<Sale> best = sales.stream()
                     .filter(candidate -> line.tags().contains(candidate.tag()))
                     .max(Comparator.comparingInt(Sale::percent));
@@ -125,7 +126,8 @@ public final class CartPricer {
             return;
         }
         long discount = coupon.discountOn(eligible);
-        // each line carries its share, so refunding a whole line gives back exactly what was paid for it
+        // each line carries its share, so refunding a whole line gives back
+        // exactly what was paid for it
         long[] shares = Money.split(discount, weights);
         for (int k = 0; k < covered.size(); k++) {
             couponShare[covered.get(k)] = shares[k];

@@ -291,7 +291,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['data-sql'],
   },
   {
-    id: 'commerce-pricing', track: 'main', phase: 5, week: 16, hours: 4, status: PLANNED,
+    id: 'commerce-pricing', track: 'main', phase: 5, week: 16, hours: 4, status: P,
     title: 'Pricing and promotions',
     summary: 'Price lists, promotions, rounding and coupon stacking.',
     prerequisites: ['commerce-catalogue'],

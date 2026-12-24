@@ -63,7 +63,8 @@ class CataloguePitfallsTest {
                 JOIN catalogue_products p ON p.code = v.product_code
                 WHERE v.size = '9' AND o.on_hand > 0 AND p.category = 'running shoes'""", Long.class);
 
-        assertThat(sizeNine).isEqualTo(3);   // the shopper who picks size 9 sees two products
+        // the shopper who picks size 9 sees two products
+        assertThat(sizeNine).isEqualTo(3);
     }
     // endregion count-variants
 
@@ -134,7 +135,8 @@ class CataloguePitfallsTest {
                 "SELECT to_tsvector('english', 'Trail Runner TR2') @@ websearch_to_tsquery('english', 'TR-2')",
                 Boolean.class);
 
-        assertThat(parsed).isEqualTo("'tr' <-> '-2'");   // the word "tr", then the number minus two
+        // the word "tr", then the number minus two
+        assertThat(parsed).isEqualTo("'tr' <-> '-2'");
         assertThat(matches).isFalse();
     }
     // endregion hyphen

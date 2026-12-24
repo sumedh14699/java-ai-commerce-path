@@ -24,7 +24,8 @@ public record Product(String code, String name, String brand, String category, S
     public record Variant(String sku, String size, String colour, String barcode) {
 
         public Variant {
-            sku = sku.strip().toUpperCase(Locale.ROOT);   // "tr2-blk-9" and "TR2-BLK-9" are one SKU
+            // "tr2-blk-9" and "TR2-BLK-9" are one SKU
+            sku = sku.strip().toUpperCase(Locale.ROOT);
         }
 
         String valueOf(Axis axis) {

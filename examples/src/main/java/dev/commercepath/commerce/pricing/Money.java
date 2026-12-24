@@ -14,7 +14,10 @@ public final class Money {
     private Money() {}
 
     // region percent
-    /** {@code percent}% of an amount, to the nearest paisa; an exact half paisa rounds away from zero. */
+    /**
+     * {@code percent}% of an amount, to the nearest paisa. An exact half paisa
+     * rounds away from zero.
+     */
     public static long percentOf(long paise, int percent) {
         return BigDecimal.valueOf(paise)
                 .multiply(BigDecimal.valueOf(percent))
@@ -25,9 +28,10 @@ public final class Money {
 
     // region split
     /**
-     * Splits an amount across lines in proportion to their weights, so that the parts add up to exactly the amount.
-     * Each line first gets the whole paise of its share. The paise left over go one each to the lines that lost the
-     * largest fractions, and to the earlier line when two lost the same.
+     * Splits an amount across lines in proportion to their weights, so that the
+     * parts add up to exactly the amount. Each line first gets the whole paise of
+     * its share. The paise left over go one each to the lines that lost the largest
+     * fractions, and to the earlier line when two lost the same.
      */
     public static long[] split(long amount, List<Long> weights) {
         long total = weights.stream().mapToLong(Long::longValue).sum();
@@ -47,9 +51,11 @@ public final class Money {
             lost[i] = scaled % total;
             given += parts[i];
         }
-        Integer[] byLargestLoss = IntStream.range(0, parts.length).boxed().toArray(Integer[]::new);
+        Integer[] byLargestLoss =
+                IntStream.range(0, parts.length).boxed().toArray(Integer[]::new);
         // a stable sort, so equal losses stay in line order
-        Arrays.sort(byLargestLoss, Comparator.comparingLong((Integer i) -> lost[i]).reversed());
+        Arrays.sort(byLargestLoss,
+                Comparator.comparingLong((Integer i) -> lost[i]).reversed());
         for (int k = 0; k < amount - given; k++) {
             parts[byLargestLoss[k]]++;
         }

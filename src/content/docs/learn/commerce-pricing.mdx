@@ -1,0 +1,317 @@
+---
+title: Pricing and promotions
+description: How a shop decides what a customer pays. Money as whole paise, a price list with customer groups and sale days on India's calendar, automatic sales and one coupon applied in a written order, rounding once per line, and a cart discount split so the lines add up exactly, each shown with tested Java.
+lastVerified: 2026-12-25
+sources:
+  - title: "Java 21 API: BigDecimal"
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/math/BigDecimal.html
+    checked: 2026-12-25
+  - title: "Java 21 API: RoundingMode"
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/math/RoundingMode.html
+    checked: 2026-12-25
+  - title: "Java 21 API: Math.round"
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Math.html
+    checked: 2026-12-25
+  - title: "Java 21 API: DecimalFormat (grouping)"
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/text/DecimalFormat.html
+    checked: 2026-12-25
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+The price is the one number every customer checks. A paisa lost in rounding, a coupon that stacks when it should
+not, or a sale that starts at 05:30 instead of midnight becomes a support ticket, a refund that does not add up, or
+a loss on every order. Interviews ask how you store money, how you round, how promotions combine, and how you would
+split a discount across the lines of a cart.
+
+## Core idea
+
+### Money is a whole number of paise
+
+A rupee has 100 paise. This lesson keeps every amount as a `long` count of paise: ₹3,499.00 is `3_499_00`. Adding
+and comparing whole numbers is exact, so totals never drift.
+
+A `double` cannot hold most decimal prices exactly. The Java documentation for `new BigDecimal(0.1)` warns that "the
+results of this constructor can be somewhat unpredictable", because 0.1 has no exact binary form. `BigDecimal` is
+exact when built from text or whole numbers, and the code uses it in one place only: working out a percentage, where
+the result needs rounding.
+
+### Rounding is a rule you write down
+
+A percentage of a price is rarely a whole number of paise. 10% of ₹999.99 is 9,999.9 paise. Something has to decide
+whether that is 9,999 or 10,000, and where in the calculation that happens.
+
+- **Which mode.** `RoundingMode.HALF_UP` rounds to the nearest paisa, and an exact half away from zero. The Java
+  documentation calls it "the rounding mode commonly taught at school". `HALF_EVEN` rounds a half to the even
+  neighbour; the documentation says it "statistically minimizes cumulative error" and "is chiefly used in the USA".
+  Either can be right. What matters is that the shop picks one, and that refunds use the same one.
+- **Where.** This shop rounds once per line: 10% of three units at ₹333.33 is 10% of ₹999.99, rounded once. Rounding
+  each unit and multiplying gives a different answer, as a test below shows.
+
+### A price list, not a price
+
+A SKU (the sellable unit, from <LessonLink id="commerce-catalogue" />) has many prices over time:
+
+- a regular price, in force until replaced
+- a price for a customer group, such as members
+- a sale price for some days
+
+A *price list* holds them all, each with a start, an optional end, and an optional group. To price a SKU for a
+customer at a moment, the shop looks at the prices in force then that the customer qualifies for. This shop then
+gives the customer the **lowest** of them. A common alternative, "the most specific price wins", charges members
+more than everyone else during a sale, as a pitfall test shows.
+
+Sale days follow the shop's calendar. A sale "on 25 December" in India starts at midnight India time, and its last day
+is included. The code turns days into a half-open range, from the first midnight up to, but not including, the
+midnight after the last day. This is the same idea as in <LessonLink id="dsa-intervals" />.
+
+No price in force means the SKU cannot be sold. It never means a price of zero.
+
+### Promotions in a written order
+
+A *promotion* lowers the price. This shop has two kinds:
+
+- **Sales** apply on their own to every line with a matching tag, such as 10% off running shoes.
+- **Coupons** are codes the shopper types in, such as ₹500 off orders of ₹3,000 or more.
+
+When several apply, the order changes the total. ₹500 off and then 10% off ₹4,000 is ₹3,150; 10% off and then ₹500
+off is ₹3,100. So the order is part of the rules, written down where support staff and tests can read it:
+
+1. Each line costs its unit price times its quantity.
+2. Each line gets the **best single** sale that matches it. Two sales of 10% and 20% give 20% off, not 30% or 28%.
+3. **At most one** coupon applies. It is checked and worked out on what the lines cost after their sales. A coupon
+   can exclude lines already on sale.
+
+The rules for *whether* a promotion applies, such as "members who are buying for the first time", can be nested
+conditions, which <LessonLink id="dsa-stack" /> evaluates with a stack. Quantity tiers, such as a lower unit price
+from 10 units, are a binary search in <LessonLink id="dsa-binary-search" />. This lesson is about what happens after
+the shop knows which promotions apply.
+
+### Splitting a cart discount exactly
+
+A coupon is given to the whole cart, but each line must carry its share. Invoices list lines, and a refund of a
+returned line must give back what was paid for that line, no more and no less.
+
+Rounding each line's share separately loses or adds paise: ₹100 over three equal lines is ₹33.33 three times, which
+is ₹99.99. The *largest remainder* method fixes that:
+
+1. Give each line the whole paise of its exact share.
+2. Count the paise left over. There are fewer than the number of lines.
+3. Give them, one each, to the lines whose shares lost the largest fractions.
+
+The parts then always add up to the coupon.
+
+### What this example leaves out
+
+Tax is left out. A real checkout also works out tax per line, which is one more reason each line must carry its own
+share of a discount. The shop's tax rules belong in a separate, tested component, checked against the official rules.
+
+## Working example
+
+### Money
+
+<JavaExample file="commerce/pricing/Money.java" region="percent" />
+
+`BigDecimal.valueOf` takes the `long` exactly, the division rounds once with the named mode, and `longValueExact`
+throws rather than quietly cutting off a value too large for a `long`.
+
+<JavaExample file="commerce/pricing/Money.java" region="split" />
+
+<JavaExample file="commerce/pricing/MoneyTest.java" region="split-test" test />
+
+### The price list
+
+<JavaExample file="commerce/pricing/PriceList.java" region="price" />
+
+<JavaExample file="commerce/pricing/PriceList.java" region="lookup" />
+
+The tests use three prices for one SKU: a regular price, a member price from June, and a sale for 25 and
+26 December.
+
+<JavaExample file="commerce/pricing/PriceListTest.java" region="fixture" test />
+
+<JavaExample file="commerce/pricing/PriceListTest.java" region="calendar" test />
+
+<JavaExample file="commerce/pricing/PriceListTest.java" region="lowest" test />
+
+### Pricing a cart
+
+The cart hands the pricer its lines, each with the unit price that the price list gave for this customer at this
+moment. Coupons are a sealed interface, so the compiler knows every kind there is.
+
+<JavaExample file="commerce/pricing/CartPricer.java" region="coupon" />
+
+<JavaExample file="commerce/pricing/CartPricer.java" region="price" />
+
+A cart of one pair of shoes at ₹3,499 and two bottles at ₹799, with a 10% sale on running shoes and a ₹500
+coupon:
+
+<JavaExample file="commerce/pricing/CartPricerTest.java" region="sale-then-coupon" test />
+
+The shoes cost ₹3,149.10 after the sale and the bottles ₹1,598.00, so the coupon is shared in that proportion:
+₹331.69 and ₹168.31, exactly ₹500 between them. The notes are plain text, so a support screen, an email or an AI
+assistant can show why the total is what it is, without working any of it out again.
+
+The coupon's minimum is checked after the sales, so a sale can take a cart below it:
+
+<JavaExample file="commerce/pricing/CartPricerTest.java" region="minimum" test />
+
+Whether the minimum counts before or after sales is a business decision. The point is that the code and the
+coupon's terms say the same thing.
+
+## What goes wrong
+
+### Money in a double
+
+<JavaExample file="commerce/pricing/PricingPitfallsTest.java" region="double" test />
+
+19.99 is stored as a number a little below 19.99, so multiplying by 100 gives 1998.9999999999998, and the cast to
+`long` cuts it to 1998. The paisa is gone before any discount runs. Convert prices from text, or keep them as paise
+from the start.
+
+### Math.round and minus a half
+
+<JavaExample file="commerce/pricing/PricingPitfallsTest.java" region="math-round" test />
+
+The Java documentation says `Math.round` returns "the closest long to the argument, with ties rounding to positive
+infinity". So 2.5 becomes 3 but -2.5 becomes -2. A refund worked out as a negative number rounds the other way from
+the charge it reverses. `RoundingMode.HALF_UP` rounds both away from zero.
+
+### Rounding each unit instead of the line
+
+<JavaExample file="commerce/pricing/PricingPitfallsTest.java" region="per-unit" test />
+
+Both answers are defensible, but a shop that rounds one way on the product page and the other way at checkout shows
+two different totals for the same cart.
+
+### Rounding each share of a discount
+
+<JavaExample file="commerce/pricing/PricingPitfallsTest.java" region="rounded-shares" test />
+
+The missing paisa shows up later, when an invoice's lines do not add up to its total, or when refunding every line
+of an order gives back more or less than the customer paid.
+
+### Discounts in an unwritten order
+
+<JavaExample file="commerce/pricing/PricingPitfallsTest.java" region="order" test />
+
+If the order lives only in the code, two services, or two versions of one service, can apply the same promotions
+and charge different amounts. Write the order into the promotion rules, and test it.
+
+### "The most specific price wins"
+
+<JavaExample file="commerce/pricing/PricingPitfallsTest.java" region="most-specific" test />
+
+The member price is more specific, but during the sale it is higher. Members, the customers the shop most wants to
+keep, pay more than strangers. Whatever rule you choose, test it against a sale.
+
+### A sale day in UTC
+
+<JavaExample file="commerce/pricing/PricingPitfallsTest.java" region="utc-day" test />
+
+India is five and a half hours ahead of UTC. A sale stored as a UTC day starts at 05:30 in India and ends at 05:30 the
+next day. Store instants, and turn the shop's calendar days into instants with the shop's time zone, `Asia/Kolkata`.
+
+### Indian digit grouping
+
+<JavaExample file="commerce/pricing/PricingPitfallsTest.java" region="grouping" test />
+
+Indian readers expect ₹1,23,456.50: a comma after the thousands, then after every two digits. Java's `DecimalFormat`
+keeps one group size. Its documentation says: "If you supply a pattern with multiple grouping characters, the
+interval between the last one and the end of the integer is the one that is used." `Money.rupees` groups the digits
+itself.
+
+### Other mistakes
+
+- **A missing price becomes zero.** `prices.getOrDefault(sku, 0L)` gives the item away. The price list returns an
+  empty `OptionalLong`, and the cart must refuse to sell the SKU.
+- **Trusting a price the client sends.** A browser, a mobile app or an AI agent can send any number. The cart keeps
+  the SKU and the quantity, and the server prices the cart again from the price list. The AI lessons, from
+  <LessonLink id="ai-tools" /> on, follow the same rule: prices come from the service, never from model text.
+- **Letting coupons stack by accident.** If the API accepts a list of coupon codes and the pricer loops over it,
+  every code applies. Take one code, or reject a second one with a clear message.
+- **A discount larger than the line.** Without the `Math.min` in `AmountOff`, a ₹500 coupon on a ₹300 cart gives a
+  negative total.
+
+## Interview questions
+
+<details class="qa">
+<summary>How would you store money in Java, and why not double?</summary>
+
+A `double` stores a binary fraction, so most decimal prices, such as 19.99, are stored as a nearby number. Sums
+drift, and converting to paise with a cast can lose a paisa. I store amounts as a `long` count of the smallest unit,
+paise here, which makes adding and comparing exact. When I need a percentage or a division, I use `BigDecimal`,
+built from the `long` or from text, never from a `double`, and round once with a named `RoundingMode`. The
+rounding mode and the point where it is applied are business rules, so I write them down and test them.
+
+</details>
+
+<details class="qa">
+<summary>A ₹500 coupon applies to a cart with three lines. How do you split it, and why does the split matter?</summary>
+
+Each line needs its share, because invoices, tax and refunds work per line. I split in proportion to each line's
+price after its sales, using the largest remainder method: every line gets the whole paise of its exact share, then
+the few paise left over go one each to the lines that lost the largest fractions. The parts add up exactly to the
+coupon. Rounding each share on its own can lose or add paise, so the invoice's lines would not add up to its total,
+and refunding every line would not give back what the customer paid.
+
+</details>
+
+<details class="qa">
+<summary>A SKU has a regular price, a member price and a sale price. How do you decide what a customer pays?</summary>
+
+I keep a price list of prices with a start, an optional end and an optional customer group. At the moment of
+pricing, I take the prices in force that the customer qualifies for, and apply a written rule to choose between
+them. I prefer the lowest qualifying price, because "most specific wins" can charge members more than everyone else
+during a sale. Days on the shop's calendar become instants in the shop's time zone, and the last day is included.
+If no price is in force, the SKU is not for sale; it is never priced at zero.
+
+</details>
+
+<details class="qa">
+<summary>How would you design rules for combining promotions and coupons?</summary>
+
+I write the order of application into the rules and test it, because ₹500 off then 10% off is not the same as 10%
+then ₹500. In this design each line gets its best single automatic sale, then at most one coupon applies to the
+discounted lines, with an optional exclusion for sale items, a minimum checked after the sales and a cap. Every
+discount is limited to what it covers, so no line goes below zero. The pricer returns notes for what it applied and
+what it refused, so support staff can explain a total without guessing.
+
+</details>
+
+<details class="qa">
+<summary>The price changed between adding to cart and checkout. What should happen?</summary>
+
+The cart should store the SKU and the quantity, not a price it trusts. At checkout the server prices the cart again
+from the price list at that moment, and if the total differs from what the shopper last saw, it shows the new total
+and asks them to confirm before taking payment. A price sent by the browser or an AI agent is never used. Holding
+stock during checkout is a separate step, covered in <LessonLink id="commerce-cart-inventory" />.
+
+</details>
+
+## Exercise
+
+**Refund one unit at a time.** A customer bought three pairs of socks on one line and returns them one by one. In
+your own copy of the examples project, add a method that works out the refund for each returned unit of a
+`PricedLine`, using `Money.split` on the line's net amount.
+
+You are done when:
+
+1. A test prices a line of 3 socks at ₹333.33 with a 10% sale and a share of a ₹500 coupon, then refunds the
+   three units one at a time, and the three refunds add up exactly to the line's `netPaise()`.
+2. No two refunds differ by more than one paisa.
+3. Refunding a fourth unit is refused with a clear message.
+4. A comment explains why dividing the net by the quantity and rounding each refund would not pass the first check.
+
+## Quiz
+
+<Quiz id="commerce-pricing" />
+
+## Sources
+
+<Sources />

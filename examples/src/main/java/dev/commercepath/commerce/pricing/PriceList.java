@@ -18,8 +18,9 @@ public final class PriceList {
 
     // region price
     /**
-     * A price in force from {@code from} until just before {@code until}; {@code until} is null for "until
-     * replaced". A null {@code group} means everyone.
+     * A price in force from {@code from} until just before {@code until}. A null
+     * {@code until} means "until replaced", and a null {@code group} means
+     * everyone.
      */
     public record Price(String sku, String group, long paise, Instant from, Instant until) {
 
@@ -58,8 +59,9 @@ public final class PriceList {
 
     // region lookup
     /**
-     * The lowest price this customer qualifies for at this moment. Empty when no price is in force: the SKU cannot
-     * be sold, and nobody may treat "no price" as zero.
+     * The lowest price this customer qualifies for at this moment. Empty when no
+     * price is in force: the SKU cannot be sold, and nobody may treat "no price" as
+     * zero.
      */
     public OptionalLong priceOf(String sku, Set<String> customerGroups, Instant at) {
         return bySku.getOrDefault(sku, List.of()).stream()

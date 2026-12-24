@@ -15,7 +15,8 @@ class CleanTextPitfallsTest {
         String pasted = "Cafe\u0301 Runner";     // "e" followed by a combining accent
 
         assertThat(typed).isNotEqualTo(pasted);
-        assertThat(Set.of(typed, pasted)).hasSize(2);   // two products with the same name
+        // two products with the same name
+        assertThat(Set.of(typed, pasted)).hasSize(2);
         assertThat(Normalizer.normalize(pasted, Normalizer.Form.NFC)).isEqualTo(typed);
     }
     // endregion looks-same
@@ -37,7 +38,8 @@ class CleanTextPitfallsTest {
         String size = Normalizer.normalize("9\u00BD", Normalizer.Form.NFKC);
 
         assertThat(size).isEqualTo("91\u20442");
-        assertThat(size.replaceAll("[^0-9]", "")).isEqualTo("912");   // what a "keep the digits" clean-up leaves
+        // what a "keep the digits" clean-up leaves
+        assertThat(size.replaceAll("[^0-9]", "")).isEqualTo("912");
     }
     // endregion nfkc
 
