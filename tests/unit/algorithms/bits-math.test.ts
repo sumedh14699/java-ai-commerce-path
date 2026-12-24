@@ -54,10 +54,10 @@ describe('count', () => {
 
 describe('xor', () => {
   it('finds the value without a pair', () => {
-    const trace = traceXor([4, 1, 2, 1, 2]);
-    expect(trace.result).toBe(4);
-    expect(trace.resultText).toBe('The value without a pair: 4.');
-    expect(trace.steps[4]?.text).toContain('1 has now come in twice');
+    const trace = traceXor([6, 3, 9, 3, 9]);
+    expect(trace.result).toBe(6);
+    expect(trace.resultText).toBe('The value without a pair: 6.');
+    expect(trace.steps[4]?.text).toContain('3 has now come in twice');
     expectWellFormed(trace, code('xor'));
     expect(traceXor([7]).result).toBe(7);
     expect(traceXor([0]).result).toBe(0);

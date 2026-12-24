@@ -38,13 +38,13 @@ class NumberMathTest {
 
     @Test
     void reversesDigitsOrReportsOverflow() {
-        assertThat(NumberMath.reverseDigits(123)).hasValue(321);
-        assertThat(NumberMath.reverseDigits(-123)).hasValue(-321);
-        assertThat(NumberMath.reverseDigits(120)).hasValue(21);
+        assertThat(NumberMath.reverseDigits(456)).hasValue(654);
+        assertThat(NumberMath.reverseDigits(-456)).hasValue(-654);
+        assertThat(NumberMath.reverseDigits(450)).hasValue(54);
         assertThat(NumberMath.reverseDigits(0)).hasValue(0);
         assertThat(NumberMath.reverseDigits(7)).hasValue(7);
         assertThat(NumberMath.reverseDigits(1_463_847_412)).hasValue(2_147_483_641);       // just fits
-        assertThat(NumberMath.reverseDigits(1_534_236_469)).isEmpty();                     // 9,646,324,351
+        assertThat(NumberMath.reverseDigits(1_999_999_999)).isEmpty();                     // 9,999,999,991
         assertThat(NumberMath.reverseDigits(Integer.MAX_VALUE)).isEmpty();
         assertThat(NumberMath.reverseDigits(Integer.MIN_VALUE)).isEmpty();
         Random random = new Random(205);
@@ -73,6 +73,11 @@ class NumberMathTest {
         assertThatIllegalArgumentException().isThrownBy(() -> NumberMath.powMod(2, Integer.MIN_VALUE, 7));
         assertThatIllegalArgumentException().isThrownBy(() -> NumberMath.powMod(2, 3, 0));
         assertThatIllegalArgumentException().isThrownBy(() -> NumberMath.powMod(2, 3, NumberMath.MAX_MODULUS + 1));
+        long m = NumberMath.MAX_MODULUS;                                                    // the largest remainder, squared
+        assertThat(NumberMath.powMod(m - 1, 2, m))
+                .isEqualTo(BigInteger.valueOf(m - 1).modPow(BigInteger.TWO, BigInteger.valueOf(m)).longValueExact());
+        assertThat(Math.multiplyExact(m - 1, m - 1)).isPositive();                          // (m - 1)² fits in a long
+        assertThatThrownBy(() -> Math.multiplyExact(m, m)).isInstanceOf(ArithmeticException.class);   // m² would not
 
         Random random = new Random(206);
         for (int round = 0; round < 2_000; round++) {

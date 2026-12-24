@@ -305,10 +305,12 @@ td[data-state='compare'] {
   border: 3px dashed var(--jacp-viz-compare);
   background: var(--jacp-viz-compare-bg);
 }
+/* Window: a thick line along the bottom edge, so the state does not rest on colour alone. */
 [data-state='window'].viz-cell,
 td[data-state='window'] {
   border-color: var(--jacp-viz-window);
   background: var(--jacp-viz-window-bg);
+  box-shadow: inset 0 -4px 0 var(--jacp-viz-window);
 }
 [data-state='found'].viz-cell,
 .viz-var[data-state='found'],
@@ -474,7 +476,9 @@ td[data-state='removed'] {
 .viz-table tbody th[data-sticky] {
   white-space: nowrap;
 }
-.viz-table td {
+/* :where() keeps this at zero specificity, so the state rules above (thick, dashed,
+   double and dotted borders) still apply to table cells. */
+:where(.viz-table td) {
   min-width: 2.5rem;
   height: 2.25rem;
   padding: 0.15rem 0.4rem;
@@ -643,10 +647,19 @@ td[data-state='removed'] {
 .viz-bar[data-state='window'] {
   border-color: var(--jacp-viz-window);
   background: var(--jacp-viz-window-bg);
+  box-shadow: inset 0 -4px 0 var(--jacp-viz-window);
 }
 .viz-bar[data-state='found'] {
   border: 4px double var(--jacp-viz-found);
   background: var(--jacp-viz-found-bg);
+}
+.viz-bar[data-state='done'] {
+  border-style: dotted;
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 5px,
+    color-mix(in srgb, var(--sl-color-gray-4) 55%, transparent) 5px 7px
+  );
 }
 .viz-bar[data-state='muted'] {
   border-style: dotted;

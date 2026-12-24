@@ -50,8 +50,8 @@ public final class WarehouseAllocator {
             Warehouse best = null;
             Set<String> bestItems = Set.of();
             for (Warehouse w : warehouses) {
-                Set<String> items = new TreeSet<>(w.skus());
-                items.retainAll(needed);
+                Set<String> items = new TreeSet<>(needed);
+                items.retainAll(w.skus());              // O(items still needed), not O(all the warehouse holds)
                 if (items.size() > bestItems.size()) {
                     best = w;
                     bestItems = items;
@@ -97,8 +97,8 @@ public final class WarehouseAllocator {
         Map<String, Set<String>> parcels = new LinkedHashMap<>();
         for (int i = 0; i < w; i++) {
             if ((best >> i & 1) == 1) {
-                Set<String> sends = new TreeSet<>(warehouses.get(i).skus());
-                sends.retainAll(needed);                // in a smallest group, never empty
+                Set<String> sends = new TreeSet<>(needed);
+                sends.retainAll(warehouses.get(i).skus());   // in a smallest group, never empty
                 parcels.put(warehouses.get(i).name(), Collections.unmodifiableSet(sends));
                 needed.removeAll(sends);
             }

@@ -82,8 +82,8 @@ class GreedyTest {
 
     @Test
     void reachesTheLastSquareOrGetsStuck() {
-        assertThat(Greedy.canReachEnd(new int[] {2, 3, 1, 1, 4})).isTrue();
-        assertThat(Greedy.canReachEnd(new int[] {3, 2, 1, 0, 4})).isFalse();       // every path lands on the 0
+        assertThat(Greedy.canReachEnd(new int[] {2, 0, 3, 1, 0, 2})).isTrue();
+        assertThat(Greedy.canReachEnd(new int[] {1, 2, 0, 0, 3})).isFalse();       // the 0s on squares 2 and 3 stop every path
         assertThat(Greedy.canReachEnd(new int[] {0})).isTrue();                     // already there
         assertThat(Greedy.canReachEnd(new int[] {0, 1})).isFalse();
         assertThat(Greedy.canReachEnd(new int[] {Integer.MAX_VALUE, 0, 0})).isTrue();   // no overflow
@@ -117,8 +117,8 @@ class GreedyTest {
 
     @Test
     void findsTheStationToStartFrom() {
-        assertThat(Greedy.startingStation(new int[] {1, 2, 3, 4, 5}, new int[] {3, 4, 5, 1, 2})).isEqualTo(3);
-        assertThat(Greedy.startingStation(new int[] {2, 3, 4}, new int[] {3, 4, 3})).isEqualTo(-1);
+        assertThat(Greedy.startingStation(new int[] {4, 1, 6, 2}, new int[] {3, 3, 2, 4})).isEqualTo(2);
+        assertThat(Greedy.startingStation(new int[] {2, 2, 2}, new int[] {3, 2, 2})).isEqualTo(-1);      // one short in total
         assertThat(Greedy.startingStation(new int[] {}, new int[] {})).isEqualTo(-1);
         assertThat(Greedy.startingStation(new int[] {5}, new int[] {5})).isZero();
         assertThat(Greedy.startingStation(new int[] {4}, new int[] {5})).isEqualTo(-1);
@@ -158,26 +158,26 @@ class GreedyTest {
     }
 
     @Test
-    void givesTheFewestSweets() {
-        assertThat(Greedy.fewestSweets(new int[] {1, 0, 2})).isEqualTo(5);           // 2 1 2
-        assertThat(Greedy.fewestSweets(new int[] {1, 2, 2})).isEqualTo(4);           // 1 2 1: equal ratings need not match
-        assertThat(Greedy.fewestSweets(new int[] {})).isZero();
-        assertThat(Greedy.fewestSweets(new int[] {7})).isOne();
-        assertThat(Greedy.fewestSweets(new int[] {4, 4, 4})).isEqualTo(3);
+    void givesTheFewestCoupons() {
+        assertThat(Greedy.fewestCoupons(new int[] {5, 2, 8, 8, 1})).isEqualTo(8);     // 2 1 2 2 1
+        assertThat(Greedy.fewestCoupons(new int[] {4, 6, 6})).isEqualTo(4);          // 1 2 1: equal ratings need not match
+        assertThat(Greedy.fewestCoupons(new int[] {})).isZero();
+        assertThat(Greedy.fewestCoupons(new int[] {7})).isOne();
+        assertThat(Greedy.fewestCoupons(new int[] {4, 4, 4})).isEqualTo(3);
 
         int[] rising = new int[100_000];
         Arrays.setAll(rising, i -> i);
-        assertThat(Greedy.fewestSweets(rising)).isEqualTo(5_000_050_000L);           // more than an int holds
+        assertThat(Greedy.fewestCoupons(rising)).isEqualTo(5_000_050_000L);           // more than an int holds
 
         Random random = new Random(184);
         for (int round = 0; round < 400; round++) {
             int[] ratings = random.ints(random.nextInt(10), 0, 5).toArray();
-            assertThat(Greedy.fewestSweets(ratings)).isEqualTo(sweetsByRaising(ratings));
+            assertThat(Greedy.fewestCoupons(ratings)).isEqualTo(couponsByRaising(ratings));
         }
     }
 
     /** Starts everyone at one and raises anyone who breaks the rule, until nobody does. */
-    private static long sweetsByRaising(int[] ratings) {
+    private static long couponsByRaising(int[] ratings) {
         int[] give = new int[ratings.length];
         Arrays.fill(give, 1);
         boolean changed = true;

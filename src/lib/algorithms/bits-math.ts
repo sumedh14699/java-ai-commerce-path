@@ -302,11 +302,11 @@ export const bitsMath: Algorithm<BitsInput, unknown> = {
     { name: 'a', label: 'First number', kind: 'number', help: `From 0 to ${MAX_GCD}.`, showWhen: { field: 'mode', values: ['gcd'] } },
     { name: 'b', label: 'Second number', kind: 'number', help: `From 0 to ${MAX_GCD}.`, showWhen: { field: 'mode', values: ['gcd'] } },
   ],
-  defaults: { mode: 'count', x: '44', values: '4, 1, 2, 1, 2', granted: 'view refund', required: 'refund prices', a: '1071', b: '462' },
+  defaults: { mode: 'count', x: '44', values: '6, 3, 9, 3, 9', granted: 'view refund', required: 'refund prices', a: '1071', b: '462' },
   presets: [
     { label: 'Count bits in 44', values: { mode: 'count', x: '44' } },
     { label: 'Count bits in 65,535', values: { mode: 'count', x: '65535' } },
-    { label: 'XOR: one without a pair', values: { mode: 'xor', values: '4, 1, 2, 1, 2' } },
+    { label: 'XOR: one without a pair', values: { mode: 'xor', values: '6, 3, 9, 3, 9' } },
     { label: 'Permissions: refused', values: { mode: 'mask', granted: 'view refund', required: 'refund prices' } },
     { label: 'Permissions: allowed', values: { mode: 'mask', granted: 'view refund prices', required: 'refund prices' } },
     { label: 'GCD of 1071 and 462', values: { mode: 'gcd', a: '1071', b: '462' } },

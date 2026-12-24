@@ -66,13 +66,13 @@ describe('bookings', () => {
 
 describe('jump', () => {
   it('reaches the last square or gets stuck', () => {
-    expect(traceJump([2, 3, 1, 1, 4]).result).toBe(true);
-    const stuck = traceJump([3, 2, 1, 0, 4]);
+    expect(traceJump([2, 0, 3, 1, 0, 2]).result).toBe(true);
+    const stuck = traceJump([1, 2, 0, 0, 3]);
     expect(stuck.result).toBe(false);
     expect(stuck.resultText).toContain('square 4');
     expect(traceJump([0]).result).toBe(true);
     expect(traceJump([0, 1]).result).toBe(false);
-    for (const t of [traceJump([2, 3, 1, 1, 4]), stuck, traceJump([0])]) expectWellFormed(t, code('jump'));
+    for (const t of [traceJump([2, 0, 3, 1, 0, 2]), stuck, traceJump([0])]) expectWellFormed(t, code('jump'));
   });
 
   it('agrees with marking every reachable square', () => {

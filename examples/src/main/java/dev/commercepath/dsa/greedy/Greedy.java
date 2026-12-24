@@ -126,10 +126,11 @@ public final class Greedy {
 
     // region candy
     /**
-     * Everyone gets at least one sweet, and anyone rated higher than a neighbour gets more than
-     * that neighbour. The fewest in total, in two passes: O(n).
+     * Delivery partners wait in a queue, each with a rating. Everyone gets at least one bonus
+     * coupon, and anyone rated higher than a neighbour gets more coupons than that neighbour.
+     * The fewest coupons in total, in two passes: O(n).
      */
-    public static long fewestSweets(int[] ratings) {
+    public static long fewestCoupons(int[] ratings) {
         int n = ratings.length;
         int[] give = new int[n];
         Arrays.fill(give, 1);

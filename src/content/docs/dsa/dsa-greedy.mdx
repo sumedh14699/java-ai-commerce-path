@@ -1,6 +1,6 @@
 ---
 title: Greedy
-description: Make the choice that looks best now and never undo it. When that is provably right (bookings, farthest reach, a loop of stations, sweets in a row), and when it is not (splitting an order across warehouses).
+description: Make the choice that looks best now and never undo it. When that is provably right (bookings, farthest reach, a loop of stations, coupons along a queue), and when it is not (splitting an order across warehouses).
 ---
 
 import Visualizer from '../../../components/visualizers/Visualizer.tsx';
@@ -82,30 +82,34 @@ pass is enough:
 **A loop of stations.** Stations sit on a loop. Each gives some fuel, and driving on to the next one costs some. From
 which station can you drive all the way round? Suppose you start at s and first run dry just after station i. Then
 starting at any station between s and i fails too: you reached each of them with zero or more fuel in the tank, so
-starting there with none can only be worse. So the next start to try is i + 1, and one pass is enough:
+starting there with none can only be worse. So the next start to try is i + 1. And if the whole loop has enough
+fuel in total, the last start tried works. Each stretch that was given up ran short, and only at its very end. The
+final stretch reaches station 0 with at least as much fuel as all of those shortfalls added up, so it carries you
+through each of them in turn. One pass is enough:
 
 <JavaExample file="dsa/greedy/Greedy.java" region="gas" />
 
-**Two passes.** Children stand in a row, each with a rating. Everyone gets at least one sweet, and a child rated
-higher than a neighbour gets more sweets than that neighbour. What is the fewest sweets in total? The left-to-right
-pass meets every rule about the left neighbour with as few sweets as possible. The right-to-left pass raises only
-what the rule about the right neighbour needs, and taking the larger of the two keeps both rules:
+**Two passes.** Delivery partners wait in a queue, each with a rating. Everyone gets at least one bonus coupon, and
+anyone rated higher than the person next to them gets more coupons than that person. What is the fewest coupons in
+total? Each rule is about one neighbour, on the left or on the right. The left-to-right pass meets every rule about
+the left neighbour with as few coupons as possible. The right-to-left pass raises only what the rule about the right
+neighbour needs, and taking the larger of the two keeps both rules:
 
 <JavaExample file="dsa/greedy/Greedy.java" region="candy" />
 
 The tests check every method against a slower one on 400 random inputs: trying every subset of bookings, marking
-every reachable square, driving round from every station, and raising sweets until no rule is broken. They also cover
+every reachable square, driving round from every station, and raising coupons until no rule is broken. They also cover
 empty input, one item, ties and repeats, 100,000 items, and totals too large for an `int`.
 
 ## Complexity
 
 | Approach | Time | Space |
 |---|---|---|
-| Bookings, every subset | O(2ⁿ · n²) | O(n) |
+| Bookings, every subset | O(2ⁿ · n²) | O(1) |
 | Bookings, earliest end first | O(n log n), for the sort | O(n), for the sorted copy |
 | Farthest reach | O(n) | O(1) |
 | A loop of stations | O(n) | O(1) |
-| Sweets in two passes | O(n) | O(n) |
+| Coupons in two passes | O(n) | O(n) |
 | Parcels, most items first | O(p · w · k), for p parcels, w warehouses and k items | O(k) |
 | Parcels, every group | O(2ʷ · w · k) | O(w · k) |
 
@@ -125,7 +129,7 @@ When greedy needs a sort, the sort is usually the most expensive part. The pass 
   booking includes its last minute, they do overlap, and the check becomes `>`.
 - **Comparing by subtraction.** `(a, b) -> a.end() - b.end()` overflows when the values are far apart, and then the
   sort is wrong. Use `Comparator.comparingInt`.
-- **Totals that overflow.** The fuel total and the number of sweets can pass what an `int` holds even when every
+- **Totals that overflow.** The fuel total and the number of coupons can pass what an `int` holds even when every
   input fits. The code adds them up in a `long`.
 - **Local and global mixed up.** Taking the most items first is the best single step, not the best plan. A greedy rule
   is about the whole answer only when you can prove it.

@@ -21,7 +21,7 @@ class IntervalsTest {
 
     @Test
     void mergesOverlappingAndTouchingIntervals() {
-        assertThat(Intervals.merge(list(1, 3, 2, 6, 8, 10, 10, 12, 15, 18))).isEqualTo(list(1, 6, 8, 12, 15, 18));
+        assertThat(Intervals.merge(list(2, 5, 4, 9, 11, 13, 13, 16, 20, 22))).isEqualTo(list(2, 9, 11, 16, 20, 22));
         assertThat(Intervals.merge(list(1, 10, 2, 3, 4, 5, 4, 5))).isEqualTo(list(1, 10));     // nested and repeated
         assertThat(Intervals.merge(list(5, 6, 1, 2))).isEqualTo(list(1, 2, 5, 6));             // unsorted input
         assertThat(Intervals.merge(list())).isEmpty();
@@ -41,12 +41,13 @@ class IntervalsTest {
 
     @Test
     void insertsIntoASortedList() {
-        assertThat(Intervals.insert(list(1, 2, 3, 5, 6, 7, 8, 10, 12, 16), new Interval(4, 8)))
-                .isEqualTo(list(1, 2, 3, 10, 12, 16));                                              // touches 8-10 too
-        assertThat(Intervals.insert(list(), new Interval(4, 8))).isEqualTo(list(4, 8));
-        assertThat(Intervals.insert(list(1, 2), new Interval(4, 8))).isEqualTo(list(1, 2, 4, 8));
-        assertThat(Intervals.insert(list(10, 12), new Interval(4, 8))).isEqualTo(list(4, 8, 10, 12));
-        assertThat(Intervals.insert(list(1, 20), new Interval(4, 8))).isEqualTo(list(1, 20));
+        assertThat(Intervals.insert(list(0, 2, 4, 6, 7, 8, 9, 11, 14, 18), new Interval(5, 9)))
+                .isEqualTo(list(0, 2, 4, 11, 14, 18));                                              // touches 9-11 too
+        assertThat(Intervals.insert(list(), new Interval(5, 9))).isEqualTo(list(5, 9));
+        assertThat(Intervals.insert(list(1, 2), new Interval(5, 9))).isEqualTo(list(1, 2, 5, 9));
+        assertThat(Intervals.insert(list(10, 12), new Interval(5, 9))).isEqualTo(list(5, 9, 10, 12));
+        assertThat(Intervals.insert(list(1, 20), new Interval(5, 9))).isEqualTo(list(1, 20));
+        assertThat(Intervals.insert(list(1, 5), new Interval(5, 9))).isEqualTo(list(1, 9));     // touches at its start
         assertThatIllegalArgumentException().isThrownBy(() -> Intervals.insert(list(5, 6, 1, 2), new Interval(3, 4)));
         assertThatIllegalArgumentException().isThrownBy(() -> Intervals.insert(list(1, 3, 3, 4), new Interval(8, 9)));
     }

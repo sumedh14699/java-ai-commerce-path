@@ -48,7 +48,7 @@ class BitsTest {
 
     @Test
     void countsSetBitsIncludingNegatives() {
-        for (int x : new int[] {0, 1, 11, 128, 255, -1, -5, Integer.MIN_VALUE, Integer.MAX_VALUE}) {
+        for (int x : new int[] {0, 1, 13, 128, 255, -1, -5, Integer.MIN_VALUE, Integer.MAX_VALUE}) {
             assertThat(Bits.countSetBits(x)).as("%d", x).isEqualTo(Bits.countByEveryPosition(x)).isEqualTo(Integer.bitCount(x));
         }
         assertThat(Bits.countSetBits(-1)).isEqualTo(32);
@@ -62,7 +62,7 @@ class BitsTest {
 
     @Test
     void findsTheValueWithoutAPair() {
-        assertThat(Bits.single(new int[] {4, 1, 2, 1, 2})).isEqualTo(4);
+        assertThat(Bits.single(new int[] {6, 3, 9, 3, 9})).isEqualTo(6);
         assertThat(Bits.single(new int[] {7})).isEqualTo(7);
         assertThat(Bits.single(new int[] {-3, 9, -3})).isEqualTo(9);
         assertThat(Bits.single(new int[] {Integer.MIN_VALUE, 0, 0})).isEqualTo(Integer.MIN_VALUE);
@@ -79,7 +79,7 @@ class BitsTest {
 
     @Test
     void addsWithoutPlusAndWrapsLikePlus() {
-        assertThat(Bits.add(2, 3)).isEqualTo(5);
+        assertThat(Bits.add(19, 23)).isEqualTo(42);
         assertThat(Bits.add(-7, 3)).isEqualTo(-4);
         assertThat(Bits.add(Integer.MAX_VALUE, 1)).isEqualTo(Integer.MIN_VALUE);
         assertThat(Bits.add(Integer.MIN_VALUE, Integer.MIN_VALUE)).isZero();
@@ -93,7 +93,7 @@ class BitsTest {
 
     @Test
     void andsARangeByItsCommonPrefix() {
-        assertThat(Bits.andOfRange(5, 7)).isEqualTo(4);         // 101 & 110 & 111 = 100
+        assertThat(Bits.andOfRange(9, 11)).isEqualTo(8);        // 1001 & 1010 & 1011 = 1000
         assertThat(Bits.andOfRange(0, 0)).isZero();
         assertThat(Bits.andOfRange(9, 9)).isEqualTo(9);
         assertThat(Bits.andOfRange(1, Integer.MAX_VALUE)).isZero();

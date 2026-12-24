@@ -8,8 +8,11 @@ import java.util.OptionalInt;
  */
 public final class NumberMath {
 
-    /** The largest modulus whose remainders can be multiplied without overflowing a long. */
-    public static final long MAX_MODULUS = 3_037_000_499L;
+    /**
+     * The largest modulus that is safe: remainders go up to m - 1, and (m - 1)² still fits in a
+     * long when m is at most this.
+     */
+    public static final long MAX_MODULUS = 3_037_000_500L;
 
     private NumberMath() {
     }

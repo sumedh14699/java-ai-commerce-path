@@ -27,7 +27,7 @@ const MAX_VALUE = 99;
 const show = ([s, e]: Range) => `${s}–${e}`;
 const byStart = (a: Range, b: Range) => a[0] - b[0] || a[1] - b[1];
 
-/** "1-3, 2-6" into ranges. Each must end after it starts. */
+/** "2-5, 4-9" into ranges. Each must end after it starts. */
 export function parseRanges(text: string, label: string, max = MAX_INTERVALS): { ok: true; value: Range[] } | { ok: false; error: string } {
   const parts = text.split(',').map((p) => p.trim()).filter((p) => p !== '');
   if (parts.length > max) return { ok: false, error: `${label}: use at most ${max}.` };
@@ -50,9 +50,10 @@ function bounds(ranges: Range[]): { min: number; max: number } {
 
 interface Row {
   label: string;
-  bars: Array<{ range: Range; state: CellState; word?: string }>;
+  bars: Array<{ range: Range; state: CellState }>;
 }
 
+/** Bars carry no text, because a short bar would clip it. Row labels and a list beside the drawing give the ranges. */
 function timeline(title: string, rows: Row[], min: number, max: number): Panel {
   return {
     kind: 'timeline',
@@ -61,10 +62,16 @@ function timeline(title: string, rows: Row[], min: number, max: number): Panel {
     max,
     rows: rows.map((r) => ({
       label: r.label,
-      bars: r.bars.map((b) => ({ start: b.range[0], end: b.range[1], label: b.word ?? show(b.range), state: b.state })),
+      bars: r.bars.map((b) => ({ start: b.range[0], end: b.range[1], label: '', state: b.state })),
     })),
   };
 }
+
+const listPanel = (title: string, name: string, ranges: Range[]): Panel => ({
+  kind: 'vars',
+  title,
+  vars: [{ name, value: ranges.length ? ranges.map(show).join(', ') : 'none yet' }],
+});
 
 // ---------------------------------------------------------------- merge
 
@@ -91,6 +98,7 @@ export function traceMerge(input: Range[]): Trace<Range[]> {
       min,
       max,
     ),
+    listPanel('Merged so far', 'ranges', merged),
   ];
 
   if (input.length === 0) {
@@ -167,6 +175,14 @@ export function traceInsert(list: Range[], added: Range): Trace<Range[]> {
       max,
     ),
     timeline('Result', [{ label: 'result', bars: out.map((r) => ({ range: r, state: 'found' as CellState })) }], min, max),
+    {
+      kind: 'vars',
+      title: 'So far',
+      vars: [
+        { name: 'adding', value: show(joined) },
+        { name: 'result', value: out.length ? out.map(show).join(', ') : 'none yet' },
+      ],
+    },
   ];
 
   steps.push({
@@ -189,7 +205,7 @@ export function traceInsert(list: Range[], added: Range): Trace<Range[]> {
     state[i] = 'removed';
     joinedState = 'active';
     steps.push({
-      text: `${show(r)} starts at ${r[0]}, no later than ${show(before)} ends, so it ${r[0] === before[1] ? 'touches' : 'overlaps'} it. Join them: ${show(joined)}.`,
+      text: `${show(r)} starts at ${r[0]}, no later than ${show(before)} ends, so it ${r[0] === before[1] || r[1] === before[0] ? 'touches' : 'overlaps'} it. Join them: ${show(joined)}.`,
       line: 2,
       panels: panels(),
     });
@@ -240,38 +256,45 @@ export function traceMost(input: Range[]): Trace<MostResult> {
   let most = 0;
   let at: number | null = null;
   let e = 0;
-  const panels = (now: number | null): Panel[] => [
-    timeline(
-      now === null ? 'Intervals, sorted by start' : `At time ${now}`,
-      rows.map((r) => {
-        let state: CellState = 'default';
-        if (now !== null) state = r[1] <= now ? 'muted' : r[0] === now ? 'active' : r[0] < now ? 'window' : 'default';
-        return { label: show(r), bars: [{ range: r, state, word: state === 'window' || state === 'active' ? 'on' : show(r) }] };
-      }),
-      min,
-      max,
-    ),
-    {
-      kind: 'vars',
-      title: 'Sweep',
-      vars: [
-        { name: 'running', value: String(running), state: 'window' },
-        { name: 'most', value: String(most), state: most > 0 ? 'found' : 'default' },
-        { name: 'ends used', value: `${e} of ${ends.length}` },
-      ],
-    },
-  ];
+  // Rows and starts share one order, so the state comes from the loop index k: row k has just
+  // started, earlier rows still running are in the window, and later rows have not started.
+  const panels = (k: number | null, shown: number): Panel[] => {
+    const now = k === null ? null : (starts[k] ?? 0);
+    return [
+      timeline(
+        now === null ? 'Intervals, sorted by start' : `At time ${now}`,
+        rows.map((r, i) => {
+          let state: CellState = 'default';
+          if (k !== null && now !== null) state = i === k ? 'active' : i > k ? 'default' : r[1] > now ? 'window' : 'muted';
+          return { label: show(r), bars: [{ range: r, state }] };
+        }),
+        min,
+        max,
+      ),
+      {
+        kind: 'vars',
+        title: 'Sweep',
+        vars: [
+          { name: 'running', value: String(shown), state: 'window' },
+          { name: 'most', value: String(most), state: most > 0 ? 'found' : 'default' },
+          { name: 'ends used', value: `${e} of ${ends.length}` },
+        ],
+      },
+    ];
+  };
 
   if (input.length === 0) {
-    steps.push({ text: 'There are no intervals, so none run at once.', line: 0, panels: panels(null) });
+    steps.push({ text: 'There are no intervals, so none run at once.', line: 0, panels: panels(null, 0) });
     return { steps, result: { most: 0, at: null }, resultText: 'None: there are no intervals.' };
   }
   steps.push({
     text: `Starts in order: ${starts.join(', ')}. Ends in order: ${ends.join(', ')}. Walk through the starts; before each, count off the ends that have passed.`,
     line: 0,
-    panels: panels(null),
+    panels: panels(null, 0),
   });
-  for (const s of starts) {
+  let peak = 0;
+  for (let k = 0; k < starts.length; k++) {
+    const s = starts[k] ?? 0;
     let freed = 0;
     while (e < ends.length && (ends[e] ?? 0) <= s) {
       running--;
@@ -283,17 +306,18 @@ export function traceMost(input: Range[]): Trace<MostResult> {
     if (newMost) {
       most = running;
       at = s;
+      peak = k;
     }
     steps.push({
       text: `At ${s}: ${freed === 0 ? 'nothing has ended' : `${freed} ended at or before ${s}`}, and one starts. ${running} running${newMost ? `, the most so far` : ''}.`,
       line: 3,
-      panels: panels(s),
+      panels: panels(k, running),
     });
   }
   steps.push({
     text: `The most running at once is ${most}, first reached at ${at}. Ends that equal a start were counted off first, because an interval is over at its end.`,
     line: 4,
-    panels: panels(at),
+    panels: panels(peak, most),
   });
   return { steps, result: { most, at }, resultText: `At most ${most} at once (from time ${at}).` };
 }
@@ -315,13 +339,13 @@ export const intervals: Algorithm<IntervalsInput, unknown> = {
       ],
     },
     { name: 'intervals', label: 'Intervals, start-end (comma separated)', kind: 'text', help: `Up to ${MAX_INTERVALS}, values from 0 to ${MAX_VALUE}. Each ends just before its end.` },
-    { name: 'added', label: 'Interval to add', kind: 'text', help: 'One start-end, such as 4-8.', showWhen: { field: 'mode', values: ['insert'] } },
+    { name: 'added', label: 'Interval to add', kind: 'text', help: 'One start-end, such as 5-9.', showWhen: { field: 'mode', values: ['insert'] } },
   ],
-  defaults: { mode: 'merge', intervals: '1-3, 2-6, 8-10, 10-12, 15-18', added: '4-8' },
+  defaults: { mode: 'merge', intervals: '2-5, 4-9, 11-13, 13-16, 20-22', added: '5-9' },
   presets: [
-    { label: 'Merge: overlapping and touching', values: { mode: 'merge', intervals: '1-3, 2-6, 8-10, 10-12, 15-18' } },
+    { label: 'Merge: overlapping and touching', values: { mode: 'merge', intervals: '2-5, 4-9, 11-13, 13-16, 20-22' } },
     { label: 'Merge: nested and repeated', values: { mode: 'merge', intervals: '4-5, 1-10, 2-3, 4-5' } },
-    { label: 'Insert into a list', values: { mode: 'insert', intervals: '1-2, 3-5, 6-7, 8-10, 12-16', added: '4-8' } },
+    { label: 'Insert into a list', values: { mode: 'insert', intervals: '0-2, 4-6, 7-8, 9-11, 14-18', added: '5-9' } },
     { label: 'Most at once', values: { mode: 'most', intervals: '9-11, 10-12, 11-13, 9-15' } },
     { label: 'Back to back', values: { mode: 'most', intervals: '1-2, 2-3, 3-4' } },
   ],
@@ -334,7 +358,7 @@ export const intervals: Algorithm<IntervalsInput, unknown> = {
     const added = parseRanges(values.added ?? '', 'Interval to add', 1);
     if (!added.ok) return fail(added.error);
     const one = added.value[0];
-    if (!one) return fail('Interval to add: enter one start-end, such as 4-8.');
+    if (!one) return fail('Interval to add: enter one start-end, such as 5-9.');
     const sorted = [...list.value].sort(byStart);
     for (let i = 1; i < sorted.length; i++) {
       if ((sorted[i]?.[0] ?? 0) <= (sorted[i - 1]?.[1] ?? 0)) {

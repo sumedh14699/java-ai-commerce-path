@@ -36,11 +36,11 @@ step, and Home and End jump.
 
 What to watch:
 
-- In "Merge: overlapping and touching", 8–10 and 10–12 touch. They still merge into 8–12, because together they
+- In "Merge: overlapping and touching", 11–13 and 13–16 touch. They still merge into 11–16, because together they
   cover it with no gap.
 - In "Merge: nested and repeated", 2–3 and 4–5 sit inside 1–10 and change nothing.
-- In "Insert into a list", 4–8 overlaps 3–5 and 6–7 and touches 8–10, and all four become 3–10. Everything else is
-  copied across unchanged.
+- In "Insert into a list", 5–9 overlaps 4–6, covers 7–8 and touches 9–11, and all four become 4–11. Everything else
+  is copied across unchanged.
 - In "Back to back", each interval ends as the next one starts, so only one runs at a time.
 
 ## Brute force first
@@ -81,8 +81,8 @@ An end equal to a start is counted off first, because an interval is over at its
 meetings share one room. If ends were included, the check would be `<` instead of `<=`.
 
 **The fewest to remove so the rest do not overlap** is the number of intervals minus the most you can keep, and the
-most you can keep is the greedy rule from <LessonLink id="dsa-greedy" />: sort by end, keep each one that starts
-after the last kept one ends.
+most you can keep is the greedy rule from <LessonLink id="dsa-greedy" />: sort by end, keep each one that starts at
+or after the moment the last kept one ends.
 
 The tests compare merge with joining pairs until none are left, insert with merging the list plus the new interval,
 and the sweep with counting at every start, on 400 random inputs each. They also cover empty input, one interval,
@@ -99,7 +99,8 @@ touching, nested and identical intervals, 100,000 intervals, and values near `In
 | Most at once | O(n log n) | O(n) |
 | Promotion clashes, days on promotion | O(n log n) | O(n) |
 
-The sort costs the most. If the input is already sorted, merging and the sweep are O(n).
+The sort costs the most. If the input is already sorted by start, merging is O(n). The sweep still has to sort the
+ends, so it stays O(n log n).
 
 ## Practice ladder
 
@@ -139,7 +140,8 @@ on promotion:
 Design notes:
 
 - **Convert once, at the edge.** Keep the last day the merchandiser typed, and convert it in one place,
-  `endExclusive()`. Adding 1 in several places is how off-by-one bugs start.
+  `endExclusive()`. Both methods compare with that, and neither adds a day itself. Adding 1 in several places is how
+  off-by-one bugs start.
 - **Say which time zone a day is in.** "From 2 November" starts at midnight somewhere. A plan made in India
   (UTC+5:30) and checked on a server in UTC can disagree about which day an order falls on. Store the zone with the
   plan.

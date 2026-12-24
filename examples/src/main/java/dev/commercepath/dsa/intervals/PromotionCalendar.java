@@ -75,15 +75,23 @@ public final class PromotionCalendar {
     /** The days some promotion runs on this product, joined into separate ranges. O(n log n). */
     public static List<DayRange> daysOnPromotion(List<Promotion> promotions, String sku) {
         List<DayRange> ranges = new ArrayList<>();
+        LocalDate first = null;                         // the range being built starts here
+        Promotion reach = null;                         // and runs as long as this promotion does
         for (Promotion p : bySku(promotions).getOrDefault(sku, List.of())) {
-            int lastIndex = ranges.size() - 1;
-            DayRange last = lastIndex >= 0 ? ranges.get(lastIndex) : null;
-            if (last != null && !p.firstDay().isAfter(last.last().plusDays(1))) {   // overlaps, or starts the next day
-                LocalDate end = p.lastDay().isAfter(last.last()) ? p.lastDay() : last.last();
-                ranges.set(lastIndex, new DayRange(last.first(), end));
+            if (reach != null && !p.firstDay().isAfter(reach.endExclusive())) {    // overlaps, or starts the next day
+                if (p.lastDay().isAfter(reach.lastDay())) {
+                    reach = p;
+                }
             } else {
-                ranges.add(new DayRange(p.firstDay(), p.lastDay()));
+                if (reach != null) {
+                    ranges.add(new DayRange(first, reach.lastDay()));
+                }
+                first = p.firstDay();
+                reach = p;
             }
+        }
+        if (reach != null) {
+            ranges.add(new DayRange(first, reach.lastDay()));
         }
         return ranges;
     }

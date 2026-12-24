@@ -80,7 +80,8 @@ export function traceBookings(bookings: Array<[number, number]>): Trace<Bookings
   const kept: Array<[number, number]> = [];
   let freeFrom = -Infinity;
 
-  const panels = (order: Array<{ b: [number, number] }>, states: CellState[], words: string[]): Panel[] => [
+  // Bars carry no text: a short bar would clip it. Each row's label names its booking.
+  const panels = (order: Array<{ b: [number, number] }>, states: CellState[]): Panel[] => [
     {
       kind: 'timeline',
       title: 'Bookings (each one ends just before its end time)',
@@ -88,7 +89,7 @@ export function traceBookings(bookings: Array<[number, number]>): Trace<Bookings
       max,
       rows: order.map(({ b }, r) => ({
         label: span(b),
-        bars: [{ start: b[0], end: b[1], label: words[r] ?? '', state: states[r] ?? 'default' }],
+        bars: [{ start: b[0], end: b[1], label: '', state: states[r] ?? 'default' }],
       })),
     },
     {
@@ -96,32 +97,31 @@ export function traceBookings(bookings: Array<[number, number]>): Trace<Bookings
       title: 'Kept: none of these overlap',
       min,
       max,
-      rows: [{ label: 'kept', bars: kept.map((b) => ({ start: b[0], end: b[1], label: span(b), state: 'found' as CellState })) }],
+      rows: [{ label: 'kept', bars: kept.map((b) => ({ start: b[0], end: b[1], label: '', state: 'found' as CellState })) }],
     },
     {
       kind: 'vars',
       title: 'State',
       vars: [
         { name: 'freeFrom', value: freeFrom === -Infinity ? '-∞' : String(freeFrom) },
-        { name: 'kept', value: String(kept.length) },
+        { name: 'kept', value: kept.length ? kept.map(span).join(', ') : 'none' },
       ],
     },
   ];
-  const words = () => state.map((s) => (s === 'found' ? 'kept' : s === 'removed' ? 'skip' : ''));
 
   if (bookings.length === 0) {
-    steps.push({ text: 'There are no bookings, so there is nothing to keep.', line: 0, panels: panels([], [], []) });
+    steps.push({ text: 'There are no bookings, so there is nothing to keep.', line: 0, panels: panels([], []) });
     return { steps, result: { kept }, resultText: 'No bookings to keep.' };
   }
   steps.push({
     text: `${bookings.length} booking${bookings.length === 1 ? '' : 's'}, as given. The rule: keep the one that ends first, because it leaves the most time for the rest.`,
     line: 0,
-    panels: panels(bookings.map((b) => ({ b })), bookings.map(() => 'default'), []),
+    panels: panels(bookings.map((b) => ({ b })), bookings.map(() => 'default')),
   });
   steps.push({
     text: `Sorted by end time: ${byEnd.map(({ b }) => span(b)).join(', ')}. Nothing is kept yet, so the room is free from the start.`,
     line: 1,
-    panels: panels(byEnd, state, words()),
+    panels: panels(byEnd, state),
   });
   byEnd.forEach(({ b }, r) => {
     if (b[0] >= freeFrom) {
@@ -135,22 +135,22 @@ export function traceBookings(bookings: Array<[number, number]>): Trace<Bookings
             ? `${span(b)} ends first of all. Keep it. The room is now free from ${b[1]}.`
             : `${span(b)} starts at ${b[0]}, and the room is free from ${was}. Keep it. The room is now free from ${b[1]}.`,
         line: 4,
-        panels: panels(byEnd, state, words()),
+        panels: panels(byEnd, state),
       });
     } else {
       state[r] = 'removed';
       const last = kept[kept.length - 1] ?? b;
       steps.push({
-        text: `${span(b)} starts at ${b[0]}, before ${freeFrom}, when ${span(last)} ends. Skip it. Keeping it would mean dropping ${span(last)}, which ends sooner.`,
+        text: `${span(b)} starts at ${b[0]}, before ${freeFrom}, when ${span(last)} ends. Skip it. Keeping it would mean dropping ${span(last)}, which ends no later.`,
         line: 5,
-        panels: panels(byEnd, state, words()),
+        panels: panels(byEnd, state),
       });
     }
   });
   steps.push({
     text: `Done: ${kept.length} of ${bookings.length} kept. Each choice left the room free as early as possible, so no other choice could fit more.`,
     line: 2,
-    panels: panels(byEnd, state, words()),
+    panels: panels(byEnd, state),
   });
   return {
     steps,
@@ -421,15 +421,15 @@ export const greedy: Algorithm<GreedyInput, unknown> = {
   defaults: {
     mode: 'bookings',
     bookings: '9-11, 10-12, 11-13, 13-15, 9-15',
-    squares: '2, 3, 1, 1, 4',
+    squares: '2, 0, 3, 1, 0, 2',
     warehouses: 'mumbai: shoes socks cap bag; delhi: shoes socks bottle; chennai: cap bag watch',
     order: 'shoes socks cap bag bottle watch',
   },
   presets: [
     { label: 'Room bookings', values: { mode: 'bookings', bookings: '9-11, 10-12, 11-13, 13-15, 9-15' } },
     { label: 'Shortest first would fail', values: { mode: 'bookings', bookings: '0-5, 4-7, 6-11' } },
-    { label: 'Reach the end', values: { mode: 'jump', squares: '2, 3, 1, 1, 4' } },
-    { label: 'Stuck on a zero', values: { mode: 'jump', squares: '3, 2, 1, 0, 4' } },
+    { label: 'Reach the end', values: { mode: 'jump', squares: '2, 0, 3, 1, 0, 2' } },
+    { label: 'Stuck on a zero', values: { mode: 'jump', squares: '1, 2, 0, 0, 3' } },
     {
       label: 'Warehouses: greedy fails',
       values: { mode: 'parcels', warehouses: 'mumbai: shoes socks cap bag; delhi: shoes socks bottle; chennai: cap bag watch', order: 'shoes socks cap bag bottle watch' },

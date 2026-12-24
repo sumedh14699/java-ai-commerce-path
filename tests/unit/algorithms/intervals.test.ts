@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { intervals, parseRanges, traceInsert, traceMerge, traceMost, type IntervalsInput, type Range } from '../../../src/lib/algorithms/intervals.ts';
+import type { TimelinePanel, VarsPanel } from '../../../src/lib/algorithms/types.ts';
 import { randomInt, seededRandom } from './random.ts';
 import { expectWellFormed } from './trace-checks.ts';
 
@@ -36,8 +37,8 @@ function mergeByRepeating(list: Range[]): Range[] {
 
 describe('merge', () => {
   it('merges overlapping and touching intervals', () => {
-    const trace = traceMerge(pairs(1, 3, 2, 6, 8, 10, 10, 12, 15, 18));
-    expect(trace.result).toEqual(pairs(1, 6, 8, 12, 15, 18));
+    const trace = traceMerge(pairs(2, 5, 4, 9, 11, 13, 13, 16, 20, 22));
+    expect(trace.result).toEqual(pairs(2, 9, 11, 16, 20, 22));
     expect(trace.steps).toHaveLength(1 + 5 + 1);
     expect(trace.steps[4]?.text).toContain('touches it');
     expectWellFormed(trace, code('merge'));
@@ -63,14 +64,19 @@ describe('merge', () => {
 
 describe('insert', () => {
   it('joins the new interval with everything it overlaps or touches', () => {
-    const trace = traceInsert(pairs(1, 2, 3, 5, 6, 7, 8, 10, 12, 16), [4, 8]);
-    expect(trace.result).toEqual(pairs(1, 2, 3, 10, 12, 16));
+    const trace = traceInsert(pairs(0, 2, 4, 6, 7, 8, 9, 11, 14, 18), [5, 9]);
+    expect(trace.result).toEqual(pairs(0, 2, 4, 11, 14, 18));
+    expect(trace.steps.map((s) => s.text).join(' ')).toContain('9–11 starts at 9, no later than 4–9 ends, so it touches it');
     expectWellFormed(trace, code('insert'));
-    expect(traceInsert([], [4, 8]).result).toEqual(pairs(4, 8));
-    expect(traceInsert(pairs(1, 2), [4, 8]).result).toEqual(pairs(1, 2, 4, 8));
-    expect(traceInsert(pairs(10, 12), [4, 8]).result).toEqual(pairs(4, 8, 10, 12));
-    expect(traceInsert(pairs(1, 20), [4, 8]).result).toEqual(pairs(1, 20));
-    for (const t of [traceInsert([], [4, 8]), traceInsert(pairs(10, 12), [4, 8])]) expectWellFormed(t, code('insert'));
+    expect(traceInsert([], [5, 9]).result).toEqual(pairs(5, 9));
+    expect(traceInsert(pairs(1, 2), [5, 9]).result).toEqual(pairs(1, 2, 5, 9));
+    expect(traceInsert(pairs(10, 12), [5, 9]).result).toEqual(pairs(5, 9, 10, 12));
+    expect(traceInsert(pairs(1, 20), [5, 9]).result).toEqual(pairs(1, 20));
+    // An interval that ends where the new one starts touches it too.
+    const before = traceInsert(pairs(1, 5), [5, 9]);
+    expect(before.result).toEqual(pairs(1, 9));
+    expect(before.steps.map((s) => s.text).join(' ')).toContain('so it touches it');
+    for (const t of [traceInsert([], [5, 9]), traceInsert(pairs(10, 12), [5, 9])]) expectWellFormed(t, code('insert'));
   });
 
   it('matches merging the list with the new interval, on random input', () => {
@@ -101,6 +107,26 @@ describe('most at once', () => {
     expect(traceMost(pairs(7, 8)).result).toEqual({ most: 1, at: 7 });
   });
 
+  it('draws as many running intervals as it counts, at every step', () => {
+    const rand = seededRandom(194);
+    const wrong: string[] = [];
+    for (let trial = 0; trial < 200; trial++) {
+      const list = Array.from({ length: 1 + randomInt(rand, 8) }, (): Range => {
+        const start = randomInt(rand, 15);
+        return [start, start + 1 + randomInt(rand, 5)];
+      });
+      for (const step of traceMost(list).steps) {
+        const line = step.panels.find((p): p is TimelinePanel => p.kind === 'timeline');
+        const vars = step.panels.find((p): p is VarsPanel => p.kind === 'vars');
+        if (!line || !vars || !line.title.startsWith('At time')) continue;
+        const drawn = line.rows.filter((r) => r.bars.some((b) => b.state === 'active' || b.state === 'window')).length;
+        const said = vars.vars.find((v) => v.name === 'running')?.value;
+        if (String(drawn) !== said) wrong.push(`${JSON.stringify(list)}: drew ${drawn}, said ${said}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
   it('agrees with counting at every start, on random input', () => {
     const rand = seededRandom(193);
     for (let trial = 0; trial < 300; trial++) {
@@ -124,13 +150,13 @@ describe('intervals algorithm', () => {
   });
 
   it('reads intervals and rejects ones it cannot use', () => {
-    expect(parseRanges('1-3, 2-6', 'X')).toEqual({ ok: true, value: pairs(1, 3, 2, 6) });
+    expect(parseRanges('2-5, 4-9', 'X')).toEqual({ ok: true, value: pairs(2, 5, 4, 9) });
     expect(parseRanges('', 'X')).toEqual({ ok: true, value: [] });
     expect(parseRanges('3-3', 'X').ok).toBe(false);
     expect(parseRanges('5-2', 'X').ok).toBe(false);
     expect(parseRanges('1-100', 'X').ok).toBe(false);
     expect(parseRanges('a-b', 'X').ok).toBe(false);
-    expect(intervals.parse({ mode: 'insert', intervals: '1-3, 2-6', added: '4-5' }).ok).toBe(false);
+    expect(intervals.parse({ mode: 'insert', intervals: '2-5, 4-9', added: '6-7' }).ok).toBe(false);
     expect(intervals.parse({ mode: 'insert', intervals: '1-3, 3-6', added: '4-5' }).ok).toBe(false);
     expect(intervals.parse({ mode: 'insert', intervals: '1-3', added: '' }).ok).toBe(false);
     expect(intervals.parse({ mode: 'insert', intervals: '1-3', added: '4-5, 6-7' }).ok).toBe(false);
