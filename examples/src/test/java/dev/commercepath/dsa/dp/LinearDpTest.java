@@ -66,8 +66,9 @@ class LinearDpTest {
     }
 
     @Test
-    void measuresTheLongestIncreasingRunBothWays() {
+    void measuresTheLongestIncreasingSubsequenceBothWays() {
         assertThat(LinearDp.longestIncreasing(new int[] {10, 9, 2, 5, 3, 7, 101, 18})).isEqualTo(4);   // 2 3 7 18
+        assertThat(LinearDp.longestIncreasing(new int[] {3, 1, 4, 1, 5})).isEqualTo(3);              // 3 4 5, the lesson's example
         assertThat(LinearDp.longestIncreasing(new int[] {})).isZero();
         assertThat(LinearDp.longestIncreasing(new int[] {7, 7, 7})).isOne();                          // strictly
         Random random = new Random(163);

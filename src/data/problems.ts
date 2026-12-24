@@ -152,7 +152,7 @@ export const problems: readonly Problem[] = [
   lc('min-cost-climbing-stairs', 'Min Cost Climbing Stairs', 'easy', 'dsa-dp-1d', 'The cheapest way to a step is via the cheaper of the two before it.'),
   lc('house-robber', 'House Robber', 'medium', 'dsa-dp-1d', 'At each house: rob it plus the best from two back, or skip it.'),
   lc('coin-change', 'Coin Change', 'medium', 'dsa-dp-1d', 'Fewest coins for each amount from 0 up, trying every coin as the last one.'),
-  lc('longest-increasing-subsequence', 'Longest Increasing Subsequence', 'medium', 'dsa-dp-1d', 'O(n²) DP first: the best run ending at each index. Then try binary search.'),
+  lc('longest-increasing-subsequence', 'Longest Increasing Subsequence', 'medium', 'dsa-dp-1d', 'O(n²) DP first: the longest one ending at each index. Then try binary search.'),
   lc('longest-valid-parentheses', 'Longest Valid Parentheses', 'hard', 'dsa-dp-1d', 'dp[i] is the longest valid run ending at i; a ")" can extend an earlier run.'),
 
   // 2D DP and knapsack

@@ -113,7 +113,7 @@ public final class LinearDp {
     // endregion coins
 
     // region lis
-    /** Length of the longest strictly increasing subsequence, in O(n²): best run ending at each index. */
+    /** Length of the longest strictly increasing subsequence, in O(n²): the longest one ending at each index. */
     public static int longestIncreasing(int[] values) {
         int[] endingAt = new int[values.length];
         int best = 0;
@@ -129,7 +129,7 @@ public final class LinearDp {
         return best;
     }
 
-    /** The same length in O(n log n): tails[k] is the smallest value that ends an increasing run of k + 1. */
+    /** The same length in O(n log n): tails[k] is the smallest value that ends an increasing subsequence of length k + 1. */
     public static int longestIncreasingFast(int[] values) {
         List<Integer> tails = new ArrayList<>();
         for (int v : values) {
@@ -144,9 +144,9 @@ public final class LinearDp {
                 }
             }
             if (lo == tails.size()) {
-                tails.add(v);                           // v extends the longest run
+                tails.add(v);                           // v extends the longest subsequence so far
             } else {
-                tails.set(lo, v);                       // v is a smaller end for runs of length lo + 1
+                tails.set(lo, v);                       // v is a smaller end for length lo + 1
             }
         }
         return tails.size();

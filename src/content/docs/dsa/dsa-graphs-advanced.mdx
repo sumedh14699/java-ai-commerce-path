@@ -27,7 +27,7 @@ pick a route of two expensive roads over one of five cheap ones. This lesson cov
 - "Are these two connected?" asked again and again while links are added, "how many groups", "which link was
   redundant": union-find.
 - "Connect every point with the least total wire, road or cable": a minimum spanning tree.
-- If some costs are negative, Dijkstra is wrong. Use Bellman-Ford, the brute force below.
+- If some costs are negative, Dijkstra is wrong. Use Bellman-Ford, the brute force below, as explained there.
 
 ## Visualizer
 
@@ -57,11 +57,13 @@ rounds over every link are enough. This is the **Bellman-Ford** algorithm:
 
 It costs O(V · E). On a road map of 10,000 junctions and 30,000 roads, that can be hundreds of millions of steps. It
 does have one strength: it still works when some costs are negative, as long as there is no cycle of negative total
-cost.
+cost. The `Edge` record here rejects negative costs, because the same graph also feeds Dijkstra. A version for
+negative costs drops that check and runs one more round at the end: if any cost still drops, there is a negative
+cycle, and no cheapest path exists.
 
-**The better idea.** Dijkstra relaxes each link only once, from its settled end. It always takes next the node with
-the smallest known cost, from a priority queue (see <LessonLink id="dsa-heap" />). That node's cost is final: it is
-**settled**.
+**The better idea.** Dijkstra relaxes each link only once from each end (in a one-way graph, once in all), when that
+end is settled. It always takes next the node with the smallest known cost, from a priority queue (see
+<LessonLink id="dsa-heap" />). That node's cost is final: it is **settled**.
 
 **Why it works.** When u comes out of the queue with cost d, every other node still waiting has a cost of at least d.
 Any other route to u has to leave the settled nodes through one of those waiting nodes, so it costs at least d before

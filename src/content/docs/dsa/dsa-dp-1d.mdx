@@ -1,6 +1,6 @@
 ---
 title: 1D dynamic programming
-description: Solve each subproblem once and keep the answer in a table. Memoisation, bottom-up tables and two-variable versions for climbing stairs, picking items with no two neighbours, fewest coins and the longest increasing run.
+description: Solve each subproblem once and keep the answer in a table. Memoisation, bottom-up tables and two-variable versions for climbing stairs, picking items with no two neighbours, fewest coins and the longest increasing subsequence.
 ---
 
 import Visualizer from '../../../components/visualizers/Visualizer.tsx';
@@ -89,9 +89,10 @@ itself have used c:
 
 <JavaExample file="dsa/dp/LinearDp.java" region="coins" />
 
-**Longest increasing run.** The O(n²) version keeps the best run ending at each index. The O(n log n) version keeps,
-for each length, the smallest value that can end a run of that length, and finds where each new value goes with a
-binary search (see <LessonLink id="dsa-binary-search" />):
+**Longest increasing subsequence.** A subsequence keeps the values in order, but not necessarily side by side: in
+`3, 1, 4, 1, 5`, the values `3, 4, 5` are one, of length 3. The O(n²) version keeps the longest one ending at each
+index. The O(n log n) version keeps, for each length, the smallest value that can end an increasing subsequence of
+that length, and finds where each new value goes with a binary search (see <LessonLink id="dsa-binary-search" />):
 
 <JavaExample file="dsa/dp/LinearDp.java" region="lis" />
 
@@ -108,7 +109,7 @@ input, one item, repeated values, a million items, and the largest step count wh
 | Stairs with two variables | O(n) | O(1) |
 | No two neighbours | O(n) | O(1) |
 | Fewest coins, k coin values | O(amount · k) | O(amount) |
-| Longest increasing run | O(n²), or O(n log n) with binary search | O(n) |
+| Longest increasing subsequence | O(n²), or O(n log n) with binary search | O(n) |
 
 Fewest coins is O(amount · k), which depends on the size of the amount, not on how many digits it has. An amount of
 a billion needs a table of a billion entries.
@@ -155,8 +156,9 @@ Design notes:
   the shipment can be rebuilt by walking back. The visualizer's final step does the same.
 - **Bound the table.** The table has one entry per unit, so the code refuses more than a million units instead of
   quietly using a lot of memory.
-- **Check what the business really wants.** Often an order may be overfilled, or boxes have different costs. Those
-  are different problems, the second a knapsack. See <LessonLink id="dsa-dp-2d" />.
+- **Check what the business really wants.** Often an order may be overfilled, or boxes have different costs. Both
+  are small changes to the same table. For costs, add the box's cost instead of 1. For overfilling, fill the table
+  up to the order size plus the biggest box, and take the best entry from the order size up.
 
 ## Self-check
 
