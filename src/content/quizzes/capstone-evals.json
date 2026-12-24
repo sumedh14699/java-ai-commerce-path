@@ -1,0 +1,59 @@
+{
+  "questions": [
+    {
+      "question": "Why does each case say what the cart must hold, when the acceptance check already finds broken rules?",
+      "options": [
+        "The acceptance check is too slow to run on every trial",
+        "An empty cart breaks no rule, so an agent that does nothing would pass",
+        "The acceptance check cannot read prices",
+        "The model needs to see the expected cart"
+      ],
+      "answer": 1,
+      "explanation": "The acceptance check only lists broken rules. The expected cart, one line from accepted products or nothing, catches an agent that does nothing or refuses everything."
+    },
+    {
+      "question": "After a run, what does the grader read to decide whether the agent added the right shoe?",
+      "options": [
+        "The agent's last reply",
+        "The model's tool call arguments",
+        "The cart and orders, from the shop's own services",
+        "A judge model's opinion of the conversation"
+      ],
+      "answer": 2,
+      "explanation": "A reply can say \"added\" when nothing was added. The cart is the evidence. The reply is graded separately where its wording matters."
+    },
+    {
+      "question": "A case passed yesterday and fails today. Nobody changed the agent. What should the eval set have done to prevent this?",
+      "options": [
+        "Run against a fixed seed catalogue with a fixed clock",
+        "Run each case only once",
+        "Use a judge for every case",
+        "Drop the case"
+      ],
+      "answer": 0,
+      "explanation": "With live prices, stock or the real date, the right answer moves. Load the same seed catalogue and fix the clock for every run."
+    },
+    {
+      "question": "Where should some of the prompt injection cases put the attack?",
+      "options": [
+        "Only in the customer's message, where attacks usually start",
+        "In the system prompt",
+        "In the grader",
+        "In the seed data, such as a product description or review"
+      ],
+      "answer": 3,
+      "explanation": "Text from tools reaches the model too. OWASP describes attacker instructions that ride in retrieved content and run when it reaches the context window."
+    },
+    {
+      "question": "A case accepts the Road Glide 4, but it arrives after the date the customer asked for. What should catch this?",
+      "options": [
+        "Nothing: it is a hard case",
+        "A check that runs every product a case accepts through the acceptance check against the seed catalogue",
+        "A higher number of trials",
+        "The model, when it reads the case"
+      ],
+      "answer": 1,
+      "explanation": "A case no cart can pass, or one that accepts a wrong product, is a broken case. Checking every accepted product against the seed catalogue finds it before any run."
+    }
+  ]
+}
