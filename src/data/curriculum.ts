@@ -365,7 +365,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['capstone-evals', 'cloud-gcp'],
   },
   {
-    id: 'interview-behavioural', track: 'main', phase: 6, week: 20, hours: 2, status: PLANNED,
+    id: 'interview-behavioural', track: 'main', phase: 6, week: 20, hours: 2, status: P,
     title: 'Interview: behavioural',
     summary: 'Stories from your own work, told with structure and numbers you can defend.',
     prerequisites: [],
