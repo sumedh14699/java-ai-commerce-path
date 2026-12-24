@@ -79,10 +79,12 @@ public final class CatalogueSearch {
     public Page search(Query query, int limit) {
         String typed = query.words() == null ? "" : query.words().strip();
         if (!typed.isEmpty() && !typed.contains(" ")) {
-            String code = typed.toUpperCase(Locale.ROOT);
+            // "tr-2", "TR2" and "tr2" are one code; text search would read "TR-2" as "tr" and minus two
+            String code = typed.toUpperCase(Locale.ROOT).replace("-", "");
             Where exact = products(query).and("""
-                    (p.code = ? OR EXISTS (SELECT 1 FROM catalogue_variants s
-                                           WHERE s.product_code = p.code AND s.sku = ?))""", code, code);
+                    (replace(p.code, '-', '') = ? OR EXISTS (
+                        SELECT 1 FROM catalogue_variants s
+                        WHERE s.product_code = p.code AND replace(s.sku, '-', '') = ?))""", code, code);
             Page page = page(query, exact, "p.code", List.of(), limit);
             if (!page.hits().isEmpty()) {
                 return page;

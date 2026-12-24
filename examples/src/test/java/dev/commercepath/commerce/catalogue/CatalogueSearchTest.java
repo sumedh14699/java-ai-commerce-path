@@ -97,6 +97,8 @@ class CatalogueSearchTest {
     void aCodeOrSkuGoesStraightToItsProduct() {
         assertThat(codes(search.search(Query.words("rd5-blk-9"), 10))).containsExactly("RD5");
         assertThat(codes(search.search(Query.words(" tr2 "), 10))).containsExactly("TR2");
+        assertThat(codes(search.search(Query.words("TR-2"), 10))).containsExactly("TR2");
+        assertThat(codes(search.search(Query.words("rd5blk9"), 10))).containsExactly("RD5");
     }
 
     @Test

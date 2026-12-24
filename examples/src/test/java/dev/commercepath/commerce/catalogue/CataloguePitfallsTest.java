@@ -97,16 +97,16 @@ class CataloguePitfallsTest {
                         (SELECT string_agg(colour, ' ') FROM catalogue_variants WHERE product_code = code)
                     ) STORED)"""))
                 .isInstanceOf(DataAccessException.class)
-                .hasMessageContaining("cannot use subquery in column generation expression");
+                .rootCause().hasMessageContaining("cannot use subquery in column generation expression");
     }
 
     @Test
-    void aGeneratedSearchColumnNeedsTheConfigurationNamed() {
+    void aGeneratedSearchColumnNeedsItsConfigurationNamed() {
         // without 'english', the result depends on a setting, so PostgreSQL will not store it
         assertThatThrownBy(() -> jdbc.execute("CREATE TEMP TABLE unnamed (words text,"
                 + " search tsvector GENERATED ALWAYS AS (to_tsvector(words)) STORED)"))
                 .isInstanceOf(DataAccessException.class)
-                .hasMessageContaining("generation expression is not immutable");
+                .rootCause().hasMessageContaining("generation expression is not immutable");
     }
     // endregion generated
 
@@ -116,8 +116,26 @@ class CataloguePitfallsTest {
         String indexed = jdbc.queryForObject("SELECT search::text FROM catalogue_products WHERE code = 'UP3'",
                 String.class);
 
+        CatalogueSearch search = new CatalogueSearch(jdbc);
+
         assertThat(indexed).doesNotContain("'up'");
-        assertThat(new CatalogueSearch(jdbc).search(Query.words("up"), 10).hits()).isEmpty();
+        assertThat(search.search(Query.words("up"), 10).hits()).isEmpty();
+        // worse, "up" drops out of the query too, which leaves every running shoe in the shop
+        assertThat(search.search(Query.words("up running shoes"), 10).hits())
+                .extracting(CatalogueSearch.Hit::code).containsExactly("RD5", "TR2", "UP3");
     }
     // endregion stop-word
+
+    // region hyphen
+    @Test
+    void toTextSearchTr2AndTrMinus2AreDifferentWords() {
+        String parsed = jdbc.queryForObject("SELECT websearch_to_tsquery('english', 'TR-2')::text", String.class);
+        Boolean matches = jdbc.queryForObject(
+                "SELECT to_tsvector('english', 'Trail Runner TR2') @@ websearch_to_tsquery('english', 'TR-2')",
+                Boolean.class);
+
+        assertThat(parsed).isEqualTo("'tr' <-> '-2'");   // the word "tr", then the number minus two
+        assertThat(matches).isFalse();
+    }
+    // endregion hyphen
 }
