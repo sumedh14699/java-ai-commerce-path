@@ -62,8 +62,8 @@ dirty checking and optimistic locking, and whether you know when to put JPA asid
 
 Inside a transaction, Hibernate keeps every entity it has loaded in a *persistence context*. Load the same row twice
 and you get the same object. When you change a managed entity, you do not call an update method: Hibernate's guide
-says entities "enable automatic dirty checking: after modifying an entity, we don't need to perform any explicit
-operation". At a *flush*, Hibernate compares each entity with how it was loaded and writes the differences. By
+says persistence contexts "enable automatic dirty checking: after modifying an entity, we don't need to perform any
+explicit operation". At a *flush*, Hibernate compares each entity with how it was loaded and writes the differences. By
 default a flush happens when the transaction commits, before a Hibernate query whose result the pending changes
 could affect, or when the code calls `flush()`.
 
@@ -99,10 +99,11 @@ selects, it won't solve them."
 
 ### When plain SQL is the better tool
 
-JPA is best at loading an object graph, changing it and saving it. It is a poor fit for reports over many rows,
-bulk updates, and queries that use database features such as window functions. For those, plain SQL with
-`JdbcTemplate` is simpler and faster to check, and it runs on the same DataSource and in the same transactions as the
-JPA code. <LessonLink id="data-sql" /> has the SQL, and the working example below runs one such report.
+JPA is best at loading an object graph, changing it and saving it. It is a poor fit for reports over many rows and
+for bulk updates. Hibernate's query language, HQL, goes well beyond standard JPQL, with window functions and
+`on conflict` for example, but for a report the SQL itself is often the clearest form: you can paste it into `psql`,
+run `EXPLAIN` on it, and nothing is tracked for changes. Plain SQL with `JdbcTemplate` runs on the same DataSource and
+in the same transactions as the JPA code. <LessonLink id="data-sql" /> has the SQL, and the working example below runs one such report.
 
 ## Working example
 
@@ -187,7 +188,9 @@ This report needs the most expensive order of each customer, a window function o
 
 `Product` has a `@Version` column. Hibernate adds `version = ?` to the `WHERE` of every update and adds one to it. A
 copy loaded before someone else's change, such as a product shown in an admin form, can no longer overwrite that
-change. Spring reports the conflict as an `OptimisticLockingFailureException`:
+change. In this test the stale copy goes through `save()`, which merges it into a freshly loaded product; whether
+Hibernate notices there or at the `UPDATE`, the stale change is refused. Spring reports the conflict as an
+`OptimisticLockingFailureException`:
 
 <JavaExample file="data/jpa/ProductTest.java" region="version" test />
 
@@ -303,8 +306,9 @@ which only hides the problem by running the queries during serialisation.
 <details class="qa">
 <summary>When would you use plain SQL instead of JPA?</summary>
 
-For reports and dashboards that aggregate many rows, for bulk updates, and for queries that need database features
-such as window functions or `INSERT ... ON CONFLICT`. There, an entity graph adds nothing: I want exactly the numbers,
+For reports and dashboards that aggregate many rows, for bulk updates, and for queries I want to tune in the
+database's own terms. HQL can express a lot, including window functions, but entities add nothing there: I want exactly
+the numbers,
 I can paste the SQL into `psql` and run `EXPLAIN` on it, and nothing is tracked for changes. I keep JPA for loading an
 aggregate such as an order, changing it and saving it. Both can share one DataSource and transaction manager, with one
 rule: flush pending JPA changes before plain SQL reads them in the same transaction.

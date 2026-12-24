@@ -1,7 +1,7 @@
 {
   "questions": [
     {
-      "question": "A page loads 20 orders with a derived query, then shows each order's lines. OrderLine.product is LAZY, and the lines use 6 distinct products. How many SQL statements run in one transaction, with no batch fetching?",
+      "question": "A page loads 20 orders with a derived query, then shows every line with its product's name. OrderLine.product is LAZY, and the lines use 6 distinct products. How many SQL statements run in one transaction, with no batch fetching?",
       "options": [
         "1",
         "2",

@@ -64,8 +64,8 @@ group" query, to explain why an index was not used, and to read a query plan alo
 
 ## Core idea
 
-The examples use PostgreSQL 17. The SQL is standard, but plans and some behaviour differ between databases and
-versions, so check yours.
+The examples use PostgreSQL 17. Most of the SQL works elsewhere too, but `LIMIT`, the row comparison used for paging
+and, above all, the query plans are worth checking on your own database and version.
 
 ### Joins and NULL
 
@@ -281,7 +281,7 @@ Limit (actual rows=20 loops=1)
         Heap Fetches: 0
 ```
 
-The second plan's condition is shortened here; the full text is in the CI log.
+The second plan's condition is shortened here; the test prints the full plan.
 
 ## What goes wrong
 
@@ -355,7 +355,7 @@ created by Hibernate have the same gap.
 
 ### Indexing everything
 
-Each index makes every insert and update slower and takes space. Add an index for a query you have measured, check
+Each index makes inserts, and many updates, slower, and takes space. Add an index for a query you have measured, check
 that the plan uses it, and remove indexes that are never used.
 
 ## Interview questions
