@@ -1,0 +1,293 @@
+---
+title: A system design method
+description: A repeatable six-step method for system design interviews and real designs, worked through on a "Where is my order?" page. Requirements with numbers, estimates where every number decides something, Little's law, a simple design first, one deep dive with tested code, and the failures to talk through at the end.
+lastVerified: 2026-12-24
+sources:
+  - title: "Google SRE book, chapter 4: Service Level Objectives"
+    url: https://sre.google/sre-book/service-level-objectives/
+    checked: 2026-12-24
+  - title: "Google SRE book, chapter 22: Addressing Cascading Failures"
+    url: https://sre.google/sre-book/addressing-cascading-failures/
+    checked: 2026-12-24
+---
+
+import FlowDiagram from '../../../components/diagrams/FlowDiagram.astro';
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+In a design interview nobody sees your code. They see how you decide. Weak answers usually fail the same way:
+boxes and arrows drawn before anyone knows what the system must do or how busy it will be. At work the same habit
+builds the wrong system. A fixed method keeps you on track when you are nervous, and each step produces something
+the next step needs.
+
+## Core idea
+
+Six steps, each with an output you can point to:
+
+| Step | You produce | Minutes of 45 |
+|---|---|---|
+| 1. Requirements | What it must do; numbers for load, speed, freshness | 5 |
+| 2. Estimates | Peak rates and sizes, each with a decision | 5 |
+| 3. API and data | Endpoints or events; tables and keys | 5 |
+| 4. Simple design | The fewest parts that meet the numbers | 10 |
+| 5. Deep dive | The hardest one or two parts, in detail | 15 |
+| 6. Failures | What breaks, what you watch, what changes at 10× | 5 |
+
+The minutes are my suggestion, not a rule. Interviewers often steer the deep dive, so be ready to give it more
+time.
+
+A few terms the steps use:
+
+- A **service level indicator** (SLI) is, in the Google SRE book's words, "a carefully defined quantitative measure
+  of some aspect of the level of service that is provided", such as the share of page loads under 300 ms.
+- A **service level objective** (SLO) is "a target value or range of values for a service level that is measured
+  by an SLI": 99% of page loads under 300 ms, over 30 days.
+- The **peak factor** is how many times busier the busiest hour is than the average hour.
+- **Little's law**: the number of requests inside a system at once equals the rate they arrive multiplied by how
+  long each one stays. At 100 requests a second, each taking 0.2 seconds, 20 are inside at any moment.
+
+Two habits make the steps work. First, **every number must decide something**: say "so…" after it, and drop the
+number if nothing follows. Second, **decide freshness per piece of data**. A price or a stock level at checkout
+must be exact; a parcel's tracking status can be a minute old if the page says so.
+
+## Working example
+
+The task: **design the "Where is my order?" page** for a large shop on a sale day. The page shows an order's
+current delivery status and its history, and couriers send the updates.
+
+### 1. Requirements
+
+Must do: show the current status and the history of one order, to the customer who placed it; accept updates from
+couriers. Out of scope, said out loud: changing the delivery address, and notifications.
+
+The numbers below are **assumptions**. In an interview you either ask for them or state them and move on:
+
+- 2 million orders on a sale day; each order's page opened 5 times; the busiest hour 3 times the average.
+- Couriers send 6 updates per order.
+- SLO: 99% of page loads under 300 ms. An update shows on the page within 1 minute.
+
+Why the 99th percentile and not the average? The SRE book: "We generally prefer to work with percentiles rather
+than the mean (arithmetic average) of a set of values", because "it's entirely possible for most of the requests to
+be fast, but for a long tail of requests to be much, much slower". The <LessonLink id="observability" /> lesson
+measures exactly that.
+
+### 2. Estimates
+
+<JavaExample file="design/method/Estimate.java" region="rates" />
+
+<JavaExample file="design/method/EstimateTest.java" region="worked-example" test />
+
+Each result ends in a decision:
+
+- **About 350 reads a second at peak**, so one database with the right index is the starting point, not a cluster.
+  That is a judgement about what one PostgreSQL server can do with simple indexed reads, not a measurement here; in a
+  real design you would load test it. The SRE book calls load testing "the most important exercise you should
+  conduct in order to prevent server overload".
+- **About 420 writes a second**, so this is not a read-mostly page where a cache solves everything. Writes need the
+  same care as reads.
+- **About 1.3 TB of updates a year**, so the table is split by month and old months are archived.
+- **About 3.5 database connections busy at peak**, if each read holds one for 10 ms. So the connection pool is not
+  the limit. That one uses Little's law:
+
+<JavaExample file="design/method/Estimate.java" region="little" />
+
+Turned around, Little's law gives a ceiling: a fixed number of workers, each busy for a fixed time per task, can
+finish at most so many tasks a second. The test checks the arithmetic and then runs it:
+
+<JavaExample file="design/method/EstimateTest.java" region="ceiling-test" test />
+
+Four threads with 50 ms tasks can finish at most 80 tasks a second, so 80 tasks take at least a second however fast
+the machine is. The test asserts only that lower bound, which is why it is not flaky.
+
+### 3. API and data
+
+- `GET /orders/{orderId}/tracking` returns the current status, when it changed, and the history. The order must
+  belong to the signed-in customer; checking that is <LessonLink id="spring-security" />'s job.
+- `POST /courier-updates/{courier}` accepts an update, checks the courier's signature, and answers `202 Accepted`
+  once the update is safely queued.
+
+One table holds the updates:
+
+| Column | Why |
+|---|---|
+| `event_id` | The courier's id for the update; unique, so a repeat is ignored |
+| `order_id`, `happened_at` | Indexed together: one order's updates, in time order |
+| `status`, `received_at` | What happened, and when we heard about it |
+
+### 4. Simple design
+
+<FlowDiagram
+  caption="Two paths that meet in one table. The read path is a single indexed query. The write path answers the courier quickly and lets a consumer catch up."
+  paths={[
+    {
+      label: 'Read path',
+      steps: [
+        { name: 'Customer’s browser' },
+        { name: 'Order service', detail: 'GET /orders/{orderId}/tracking', via: 'HTTPS' },
+        { name: 'PostgreSQL', detail: 'tracking_events, by order_id and happened_at', via: 'one indexed query' },
+      ],
+    },
+    {
+      label: 'Write path',
+      steps: [
+        { name: 'Courier' },
+        { name: 'Tracking ingest', detail: 'checks the signature, answers 202', via: 'HTTPS webhook' },
+        { name: 'Kafka topic courier-updates', detail: 'key = order id', via: 'send' },
+        { name: 'Tracking consumer', detail: 'ignores repeats by event_id', via: 'consume' },
+        { name: 'PostgreSQL', detail: 'tracking_events', via: 'insert' },
+      ],
+    },
+  ]}
+/>
+
+Why Kafka on the write path? The courier wants a quick answer and will retry if it does not get one, and at the
+peak of 420 writes a second the topic lets the consumer fall behind for a while without failing anyone. In my view,
+writing straight to the database would also work at this load; say that, and say what the queue buys you. Keying by
+order id keeps one order's updates in order inside Kafka, as <LessonLink id="kafka-basics" /> shows.
+
+### 5. Deep dive: repeats and late arrivals
+
+The hardest part here is not scale; it is that couriers resend updates and deliver them out of order. Keying by
+order id cannot help with an update the courier itself sent late.
+
+<JavaExample file="design/method/TrackingTimeline.java" region="apply" />
+
+<JavaExample file="design/method/TrackingTimelineTest.java" region="timeline-test" test />
+
+The page orders updates by when they happened, not when they arrived, and a unique event id turns a repeat into a
+no-op. In the service, these rules are a unique key on `event_id` and a query ordered by `happened_at`; the
+idempotent consumer in <LessonLink id="kafka-patterns" /> is the same idea.
+
+### 6. Failures and trade-offs
+
+| If this happens | The customer sees | So we |
+|---|---|---|
+| The consumer falls behind | An old status | Show "updated at 14:05"; alert on consumer lag |
+| A courier sends a bad update | Nothing changes | Send it to a dead-letter topic |
+| The database is down | An error | Page someone; the write path keeps queuing |
+| Traffic grows 10 times | Slower pages | Cache each order for 30 s; the 1-minute freshness target allows it |
+
+The last row is a common follow-up question. Re-run the estimate at 3,500 reads a second, find the first thing that
+breaks, and change only that. Caching is covered in <LessonLink id="spring-caching" />.
+
+## What goes wrong
+
+### Drawing boxes first
+
+Starting with "a load balancer, then microservices, then Kafka" before knowing what the page must do or how busy
+it is. The design may be fine, but you cannot defend any of it, because nothing tells you why each part is there.
+Requirements and numbers first; every box later should point back to one of them.
+
+### Sizing for the average
+
+<JavaExample file="design/method/DesignMethodPitfallsTest.java" region="average" test />
+
+Ten million views a day sounds like 116 a second, but customers do not spread themselves evenly. Design for the
+busiest hour, and say which peak factor you assumed.
+
+### Numbers that decide nothing
+
+Working out bytes per day for a table that will clearly fit on one disk uses up minutes and shows nothing. If a
+number would not change your design whatever its value, skip it, or say "this is small, so I will not optimise it".
+
+### A slow call inside a transaction
+
+<JavaExample file="design/method/DesignMethodPitfallsTest.java" region="held-connection" test />
+
+If each page load called the courier's API, about 300 ms, while holding a database connection, Little's law puts
+about 104 connections in use at once instead of 3.5. The pool runs out and every page waits, including pages that
+never needed the courier. Keep remote calls outside transactions, and give them timeouts, as in
+<LessonLink id="resilience" />. The SRE book names the general pattern: "The most common cause of cascading
+failures is overload."
+
+### Trusting arrival order
+
+<JavaExample file="design/method/DesignMethodPitfallsTest.java" region="arrival-order" test />
+
+The newest arrival is not the newest event. A customer holding their parcel is told it is still out for delivery.
+
+### Promising 100%
+
+"It must never go down" is not a requirement anyone can meet or test. The SRE book: "It's both unrealistic and
+undesirable to insist that SLOs will be met 100% of the time." Agree a number, such as 99.9% of page loads
+succeeding over 30 days, and design to it.
+
+## Interview questions
+
+<details class="qa">
+<summary>How do you start a system design question?</summary>
+
+With requirements, before any boxes. I ask what the system must do and agree what is out of scope. Then I ask for,
+or state, the numbers: users, requests per day, how much busier the peak is, how fast responses must be, how fresh
+the data must be, and how available it must be. I write the assumptions down where the interviewer can see them,
+because every later decision points back to them.
+
+</details>
+
+<details class="qa">
+<summary>How do you estimate load, and what do you do with the numbers?</summary>
+
+I turn daily counts into a per-second average, multiply by a peak factor, and size for the peak. For storage, I
+multiply records per day by bytes per record. For concurrency, I use Little's law: requests in flight equals
+arrival rate times the time each one takes. Then I say what each number decides. For example, 350 reads a second
+means one database to start with, and 1.3 TB a year means splitting the table by month. If a number decides
+nothing, I don't spend time on it.
+
+</details>
+
+<details class="qa">
+<summary>The interviewer says: "Now it has ten times the traffic." What do you do?</summary>
+
+I re-run the estimates with the new numbers and look for the first thing that breaks, not for a new architecture.
+For the order tracking page, reads go to about 3,500 a second. If that is too much for the database, I cache each
+order for a short time, because the requirement allows a minute of staleness. If the writes become the limit, I
+add consumers to the group, up to one per partition. I change the one part that breaks, and say what it costs.
+
+</details>
+
+<details class="qa">
+<summary>How do you decide between strong and eventual consistency?</summary>
+
+Per piece of data, from what a wrong answer costs. A price or a stock level used at checkout must be exact, because
+a wrong value means overselling or charging the wrong amount, so it comes from the source of truth inside the
+transaction. A delivery status can be a minute old, as long as the page shows when it was last updated. Saying this
+per field shows you understand the business, not only the technology.
+
+</details>
+
+<details class="qa">
+<summary>What do you cover in the last five minutes?</summary>
+
+Failures and trade-offs. I go through what happens when each part is slow or down and what the user sees, what I
+would monitor, such as the SLO and consumer lag, and what I would do with more time or more traffic. I also name
+the choices I made and their costs. For example, Kafka on the write path absorbs peaks, but status updates arrive a
+little later. Ending there shows you know the design is not perfect, and why it is good enough.
+
+</details>
+
+## Exercise
+
+**Design "notify me when it is back in stock"** with the six steps. A customer subscribes to a sold-out product and
+gets one message when it can be bought again.
+
+You are done when:
+
+1. The requirements list at least four assumed numbers, including the busiest hour and how quickly a customer must
+   hear.
+2. A test in the style of `EstimateTest` works out the peak rates. Each number has a `// so:` comment naming the
+   decision it drives, and no number is without one.
+3. The design is written as a read path and a write path, one step per line.
+4. The deep dive has a test: a customer is notified once even when stock goes from 0 to 5, back to 0, then to 3
+   within an hour. Decide what "once" means, and write the rule in a comment.
+
+## Quiz
+
+<Quiz id="design-method" />
+
+## Sources
+
+<Sources />
