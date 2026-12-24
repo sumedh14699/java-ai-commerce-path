@@ -335,7 +335,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['capstone-brief'],
   },
   {
-    id: 'interview-java', track: 'main', phase: 6, week: 18, hours: 3, status: PLANNED,
+    id: 'interview-java', track: 'main', phase: 6, week: 18, hours: 3, status: P,
     title: 'Interview: Java and Spring',
     summary: 'A mock round of Java, Spring and data questions with model answers.',
     prerequisites: [],
