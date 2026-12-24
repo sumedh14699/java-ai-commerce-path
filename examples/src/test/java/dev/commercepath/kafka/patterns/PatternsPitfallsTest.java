@@ -9,7 +9,6 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.producer.MockProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -59,8 +58,9 @@ class PatternsPitfallsTest {
                 ShopDb.jdbc().update("INSERT INTO orders VALUES ('ord-1', 'c-42', 349900)"));
         broker.sendException = new TimeoutException("broker unreachable");
 
+        // MockProducer throws from send(); a real producer may also report it later, through the future.
         assertThatThrownBy(() -> broker.send(new ProducerRecord<>("order-events", "ord-1", "OrderPlaced")).get())
-                .isInstanceOf(ExecutionException.class);
+                .isInstanceOf(TimeoutException.class);
         assertThat(orders()).isEqualTo(1);   // the order exists, and nothing will ever announce it
     }
     // endregion dual-write

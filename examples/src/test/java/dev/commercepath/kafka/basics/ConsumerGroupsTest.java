@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -43,10 +44,11 @@ class ConsumerGroupsTest {
                 TestKafka.consumer(billing), TestKafka.consumer(billing), TestKafka.consumer(billing));
         billingConsumers.forEach(consumer -> consumer.subscribe(List.of(topic)));
         try {
-            // Every member has to keep polling to take part in the rebalance.
+            // Every member has to keep polling to take part in the rebalance. The first to join briefly
+            // owns both partitions, so wait until all three are in the same generation of the group.
             TestKafka.until(Duration.ofSeconds(60),
                     () -> billingConsumers.forEach(consumer -> consumer.poll(Duration.ofMillis(100))),
-                    () -> assignedOnce(billingConsumers, 2));
+                    () -> sameGeneration(billingConsumers) && assignedOnce(billingConsumers, 2));
 
             assertThat(billingConsumers).filteredOn(consumer -> consumer.assignment().isEmpty()).hasSize(1);   // idle
         } finally {
@@ -59,6 +61,13 @@ class ConsumerGroupsTest {
             assertThat(TestKafka.read(email, 6)).extracting(ConsumerRecord::key)
                     .containsExactlyInAnyOrder("ord-1", "ord-2", "ord-3", "ord-4", "ord-5", "ord-6");
         }
+    }
+
+    /** True when every consumer has joined, and joined the same round of assignment. */
+    static boolean sameGeneration(List<KafkaConsumer<String, String>> consumers) {
+        Set<Integer> generations = new HashSet<>();
+        consumers.forEach(consumer -> generations.add(consumer.groupMetadata().generationId()));
+        return generations.size() == 1 && generations.iterator().next() > 0;
     }
 
     /** True when every partition has exactly one owner in the group. */
