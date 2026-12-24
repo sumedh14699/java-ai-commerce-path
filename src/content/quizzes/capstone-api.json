@@ -1,0 +1,59 @@
+{
+  "questions": [
+    {
+      "question": "An order is placed at 14:30 in India. The cut-off is 14:00 and the zone takes one working day. The server's zone is UTC. What goes wrong if the code reads the time in the server's zone?",
+      "options": [
+        "Nothing: an Instant is the same everywhere",
+        "The server sees 09:00, before the cut-off, so it promises a day too early",
+        "The server sees 20:00, so it promises a day too late",
+        "The code throws, because UTC has no cut-off"
+      ],
+      "answer": 1,
+      "explanation": "14:30 in India is 09:00 UTC. The instant is the same, but the clock time depends on the zone you read it in. Read it with atZone(Asia/Kolkata), as the shop's rules are written in India time."
+    },
+    {
+      "question": "Why does search filter on stock and the delivery date inside the query, instead of dropping results afterwards?",
+      "options": [
+        "So the agent is never shown a product it cannot sell, and a page of results is not emptied by filtering after the limit",
+        "Because filtering in Java is not allowed",
+        "Because the database cannot sort results",
+        "It makes no difference to the results"
+      ],
+      "answer": 0,
+      "explanation": "Filtering after a limited search returns fewer results than asked for, or none, and the agent may conclude there is nothing to buy. Filtering in the query returns the best matches that can actually be sold and delivered in time."
+    },
+    {
+      "question": "Which of these may the capstone read from Redis?",
+      "options": [
+        "The price used at checkout",
+        "The stock level used to hold a pair",
+        "Search results while the customer is browsing, for a short time",
+        "The order record"
+      ],
+      "answer": 2,
+      "explanation": "Redis is a cache, never the record. Short-lived search results are fine for browsing. Checkout prices and stock come from the pricing and inventory modules, and orders live in PostgreSQL."
+    },
+    {
+      "question": "Which endpoint must the agent's tools never be able to call?",
+      "options": [
+        "GET /products",
+        "POST /carts/{cartId}/lines",
+        "GET /products/{sku}/stock",
+        "POST /checkouts/{id}/confirm"
+      ],
+      "answer": 3,
+      "explanation": "Confirming places the order and spends the customer's money. Only the customer's own app calls it. If the agent's tools could reach it, a prompt injection could too."
+    },
+    {
+      "question": "Search for a size fails with a problem whose type is out-of-stock and an extra member unitsFree: 1. Why add that member?",
+      "options": [
+        "RFC 9457 requires it",
+        "To make the response larger",
+        "So the agent can offer the one unit left instead of guessing, and the evaluation set can check it did",
+        "So the client can retry until stock arrives"
+      ],
+      "answer": 2,
+      "explanation": "RFC 9457 allows a problem type to define extra members. Giving the agent the fact it needs next turns an error into something it can act on, and a stable type lets tests recognise the failure."
+    }
+  ]
+}
