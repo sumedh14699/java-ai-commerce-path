@@ -1,6 +1,6 @@
 ---
 title: "Interview: Java and Spring"
-description: A timed mock round of Java, Spring and data questions, a way to answer each one in about two minutes, and a code review drill on a class with five problems, each shown by a test.
+description: A timed mock round of Java, Spring and data questions, a way to answer each one in about two minutes, and a code review drill on a class with five problems, three of them shown by tests.
 lastVerified: 2026-12-25
 sources:
   - title: "Java 21 API: HashMap"
@@ -95,8 +95,8 @@ would. Set a timer for 10 minutes and write down what you would change before yo
 
 <JavaExample file="interview/java/CouponUses.java" region="under-review" />
 
-The author's test uses one coupon once, and it passes. Here is what a review should find, worst first, each shown by
-a test on the class as it was submitted:
+The author's test uses one coupon once, and it passes. Here is what a review should find, in the order you would
+give it. The first two findings and the fourth show up in tests on the class as it was submitted:
 
 <JavaExample file="interview/java/CouponUsesTest.java" region="findings" test />
 
@@ -113,9 +113,10 @@ a test on the class as it was submitted:
 4. **Callers can change the counts.** `usesSoFar` returns the live map. Any caller can clear it, and a caller that
    reads it while a request writes may see an exception.
 5. **The design keeps the count in one JVM.** Run three instances of the service and a customer can use the coupon
-   three times as often; restart one and its counts are gone. At work this is the most important finding, even
-   though it is not a bug in the code. The fix is in the database: a row per use with a unique key, or a
-   conditional update, as in <LessonLink id="data-transactions" />.
+   three times as often; restart one and its counts are gone. It is not a bug in the code, so it comes after the code
+   findings, but do not leave it out: even with every fix above, this is what would let a coupon be overused in
+   production. The fix is in the database: a row per use with a unique key, or a conditional update, as in
+   <LessonLink id="data-transactions" />.
 
 The fixed class deals with the first four:
 
