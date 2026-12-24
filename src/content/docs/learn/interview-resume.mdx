@@ -1,0 +1,216 @@
+---
+title: "Interview: resume and portfolio"
+description: A resume built from accomplishments you can defend, SAP Commerce work described so any backend team understands it, and a capstone entry and README that say what you built and what is still simulated. A weak and a strong version side by side, with blanks where your own numbers go.
+lastVerified: 2026-12-25
+sources:
+  - title: "About Amazon: Amazon job application: Resume writing tips"
+    url: https://www.aboutamazon.com/news/workplace/amazon-job-application-resume-writing-tips
+    checked: 2026-12-25
+  - title: "About Amazon: Your complete guide to the Amazon interview process"
+    url: https://www.aboutamazon.com/news/workplace/amazon-interview-guide
+    checked: 2026-12-25
+  - title: "GitHub Docs: About the repository README file"
+    url: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes
+    checked: 2026-12-25
+  - title: "GitHub Docs: Pinning items to your profile"
+    url: https://docs.github.com/en/account-and-profile/how-tos/profile-customization/pinning-items-to-your-profile
+    checked: 2026-12-25
+---
+
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+Your resume decides whether the interviews happen, and once they do, it is the script: every line is a question
+waiting to be asked. Experienced backend engineers often have strong material and describe it badly, as a list of
+modules and tools. This lesson turns that list into results you can defend, describes SAP Commerce work so any
+backend team understands it, and adds the capstone as evidence that you can build with AI, described honestly.
+
+## Core idea
+
+### Results, not responsibilities
+
+Amazon's recruiters put it plainly: "A successful resume should focus on your actions and results." They draw the
+line between the two: "Job responsibilities highlight what you do, while accomplishments showcase the tangible
+outcomes and results you achieved while fulfilling those responsibilities." Their interview guide calls this the
+"so what?" test: "Don't just list what you did, but demonstrate the impact of your actions."
+
+In my view, a strong line has four parts:
+
+1. **A verb for what you did yourself**: built, cut, replaced, designed. Not "worked on" or "involved in".
+2. **What changed**: the checkout step, the order feed, the price rules.
+3. **How you know it mattered**: a number with its starting point, or a concrete outcome.
+4. **How**: the technical idea, in a few words, so an interviewer has something to ask about.
+
+Every number must survive "how did you measure that?". <LessonLink id="interview-behavioural" hash="numbers-you-can-defend" />
+lists what to know about each one. If you cannot measure something, describe the outcome instead: "replaced nightly
+files with events" is true and checkable; "improved efficiency by 40%" with no source is neither.
+
+### Simple to read
+
+Amazon asks for resumes that "are well-organized, use straightforward language, highlight measurable data, and are
+streamlined for maximum readability", and one of its talent acquisition managers advises: "it's best to keep a
+resume text-forward, black and white, and simple." Skip skill bars and decorative layouts: the same article says
+Amazon is "less concerned about font styles, decorative borders, and non-essential information".
+
+In my view, one page is enough for most engineers with under ten years of experience, and two are fine when every
+line earns its place. Personal details that do not help you do the job, such as date of birth, marital status or a
+photo, take space; leave them out unless the application asks for them.
+
+### Aim it at the role
+
+You do not need a new resume for every job. Amazon's advice: "You don't need a completely different resume for each
+role you apply to, but it is a good rule of thumb to take the opportunity to align your professional
+accomplishments with the key elements of the role you're pursuing." Read the job's required and preferred
+qualifications, and move the lines that match them to the top of each role. Never add a skill you cannot discuss
+for ten minutes.
+
+### SAP Commerce, in words any backend team knows
+
+Many backend jobs never mention SAP Commerce. Keep the product's name, because some recruiters search for it, and
+add the general term next to it, as in <LessonLink id="commerce-hybris-map" />:
+
+| Instead of only | Also say |
+|---|---|
+| Custom promotion actions | Price rules in a rules engine |
+| ImpEx import | A bulk import that is safe to run twice |
+| Catalogue sync CronJob | A scheduled publish from draft to live data |
+| Business process for orders | An order workflow with retries and compensation |
+| Solr indexing | A search index fed from the database |
+| OCC extensions | REST endpoints for the storefront and apps |
+
+### The capstone as evidence
+
+A reviewer will spend a few minutes on your capstone, mostly on its README. GitHub's guidance says a README is
+"often the first item a visitor will see", and lists what it typically covers: "What the project does", "Why the
+project is useful", "How users can get started with the project". For a portfolio project, add what a reviewer
+wants to judge: the design, how you know it works, and what is not real yet. Then pin the repository on your
+GitHub profile, where you can "Select up to six repositories and gists, combined."
+
+Call it a portfolio project. It is strong evidence that you can build an agent that keeps its rules; it is not
+production experience, and claiming that it is will not survive the first question about traffic or customers.
+
+## Working example
+
+**The person and every line below are invented, to show the shape.** The words in square brackets, such as
+[before] and [n], are blanks for your own numbers, from your own dashboards. Never fill them with guesses.
+
+**The weak version:**
+
+> - Worked on SAP Commerce 2211 for a large retailer.
+> - Responsible for the promotions, cart and checkout modules.
+> - Improved the performance of checkout.
+> - Worked on an AI chatbot using Spring AI.
+
+Every line is a responsibility. Nothing says what changed, how anyone knows, or what this person did themselves.
+
+**The strong version:**
+
+> - Cut the slowest checkout step's 95th percentile time from [before] to [after] seconds during the [sale], by making a
+>   validation hook in SAP Commerce read stored cart totals instead of recalculating every promotion.
+> - Built price rules for "buy two, get the third at [x]% off" in the SAP Commerce promotion engine, with tests that
+>   fix the rounding; [n] campaigns ran on them over [period] with [n] pricing incidents.
+> - Replaced the nightly order file to the warehouse system with Kafka events sent through a transactional outbox;
+>   orders reached the warehouse in [n] minutes instead of the next morning.
+> - **Portfolio project:** built a shopping agent backend with Spring Boot, Spring AI, PostgreSQL with pgvector,
+>   Redis and Kafka. It turns "running shoes under ₹4,000, size 9, by Friday" into a cart; prices and stock come
+>   only from the services, and nothing is ordered until the customer confirms. [passed] of [total] evaluation
+>   requests pass, including [n] prompt injection attempts. [repository link]
+
+Each line, and the question it invites:
+
+| Line | The question to expect | Prepare with |
+|---|---|---|
+| Checkout step time | Why the 95th percentile? What else changed that week? | <LessonLink id="observability" /> |
+| Promotion rules | How did you test rounding? What about stacking? | <LessonLink id="commerce-pricing" /> |
+| Order events | What if the event is sent twice? | <LessonLink id="kafka-patterns" /> |
+| The agent | How do you stop it ordering by itself? | <LessonLink id="capstone-agent" /> |
+| Evaluation result | What fails, and why? | <LessonLink id="capstone-evals" /> |
+
+### The capstone's README, in order
+
+1. **One sentence and the example request.** What it does, for whom.
+2. **The demo.** The two-minute video, and the live address once it is deployed, as in
+   <LessonLink id="capstone-deploy" />. Until then, say how to run it locally.
+3. **The architecture diagram**, with a paragraph on what each part does.
+4. **The rules, and where each is enforced**, from <LessonLink id="capstone-brief" />.
+5. **The evaluation**: cases per kind, the latest result, the model and prompt version, and the date it ran.
+6. **How to run it**: what to install, one command, and a note that the tests need no API key.
+7. **What is simulated or missing**: payment is simulated; anything else you left out.
+8. **Decisions**: the three or four choices you would defend in an interview, each with its reason.
+
+## What goes wrong
+
+- **A list of tools instead of results.** A skills line is fine. Ten bullet points of technology names say nothing
+  about what you did with them.
+- **Numbers you cannot explain.** One number that falls apart under "how did you measure that?" makes the
+  interviewer doubt every other line.
+- **Overclaiming the capstone.** "AI platform serving customers" for a portfolio project ends the conversation
+  badly. Say what it is, and let the design and the evaluation speak.
+- **Only SAP Commerce words, or none.** Hybris-only vocabulary loses readers from other stacks; hiding it loses the
+  recruiters who search for it. Use both.
+- **A dead demo link.** A budget alert or an expired trial can take the service down. Check the link before every
+  application, and keep the video as a fallback.
+- **A README that only says how to build it.** A reviewer wants to know what it does, how you know it works, and
+  what you would do next.
+
+## Interview questions
+
+<details class="qa">
+<summary>Walk me through your resume.</summary>
+
+In about two minutes, newest first: the role, the system, and one result per job that I can go into depth on. I end
+with why I am looking now and what I want to work on next, so the interviewer has a choice of threads to pull. I do
+not read the bullet points aloud; the interviewer has them.
+
+</details>
+
+<details class="qa">
+<summary>This line says the checkout step got faster. How did you measure it?</summary>
+
+I name the source, the measure and the period: the monitoring dashboard's 95th percentile for that step, over the
+sale week before and after the release. Then what else changed in the same release, and how much of the change is
+mine. If I cannot separate my change from another one, I say so.
+
+</details>
+
+<details class="qa">
+<summary>Is your shopping agent in production?</summary>
+
+No, it is a portfolio project, and the README says so. What it shows is how I build an agent that keeps rules a
+model cannot break: prices only from services, no order without the customer's confirmation, and an evaluation set
+with prompt injection cases that I run on every change. I can show the latest result and the cases it fails.
+
+</details>
+
+<details class="qa">
+<summary>Your experience is mostly SAP Commerce. Why should we expect you to work well on our stack?</summary>
+
+Most of the work was general backend work inside SAP Commerce: a rules engine for prices, bulk imports, a search
+index, an order workflow with retries, and REST APIs. I can explain each in general terms, and the capstone shows
+the same ideas in plain Spring Boot, PostgreSQL and Kafka.
+
+</details>
+
+## Exercise
+
+**Rewrite your resume and your capstone's README.**
+
+You are done when:
+
+- Every line on the resume passes the "so what?" test: it says what changed, not only what you did.
+- Every number has its source written in a private note, and you can answer "how did you measure that?" for each.
+- Each SAP Commerce line also names the general idea.
+- The capstone is labelled a portfolio project, its README follows the order above, and it says what is simulated.
+- Someone who has never seen the project can find the evaluation result in the README in under a minute.
+- The repository is pinned on your GitHub profile.
+
+## Quiz
+
+<Quiz id="interview-resume" />
+
+## Sources
+
+<Sources />

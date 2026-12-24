@@ -341,13 +341,13 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: [],
   },
   {
-    id: 'capstone-agent', track: 'main', phase: 6, week: 19, hours: 8, status: PLANNED,
+    id: 'capstone-agent', track: 'main', phase: 6, week: 19, hours: 8, status: P,
     title: 'Capstone: the agent',
     summary: 'Tools, an MCP server, and a confirmation step before any order.',
     prerequisites: ['capstone-api', 'ai-tools', 'ai-mcp'],
   },
   {
-    id: 'capstone-evals', track: 'main', phase: 6, week: 19, hours: 4, status: PLANNED,
+    id: 'capstone-evals', track: 'main', phase: 6, week: 19, hours: 4, status: P,
     title: 'Capstone: evaluation',
     summary: 'An evaluation set of 30+ requests, including prompt injection attempts.',
     prerequisites: ['capstone-agent', 'ai-evals'],
@@ -371,7 +371,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: [],
   },
   {
-    id: 'interview-resume', track: 'main', phase: 6, week: 20, hours: 2, status: PLANNED,
+    id: 'interview-resume', track: 'main', phase: 6, week: 20, hours: 2, status: P,
     title: 'Interview: resume and portfolio',
     summary: 'A resume and project page that show the capstone and your real experience.',
     prerequisites: ['capstone-deploy'],
