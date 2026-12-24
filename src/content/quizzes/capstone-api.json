@@ -42,7 +42,7 @@
         "POST /checkouts/{id}/confirm"
       ],
       "answer": 3,
-      "explanation": "Confirming places the order and spends the customer's money. Only the customer's own app calls it. If the agent's tools could reach it, a prompt injection could too."
+      "explanation": "Confirming is the customer's yes, and it spends their money. The agent can ask for an order, which only pauses the turn. If a tool could call confirm itself, a prompt injection could approve its own order."
     },
     {
       "question": "Search for a size fails with a problem whose type is out-of-stock and an extra member unitsFree: 1. Why add that member?",

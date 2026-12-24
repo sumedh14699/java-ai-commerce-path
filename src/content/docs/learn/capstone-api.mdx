@@ -64,7 +64,7 @@ Every endpoint returns what the agent needs to decide, and nothing it should not
 | `GET /products/{sku}/stock?size=` | Units free to sell in that size |
 | `POST /carts/{cartId}/lines` | The cart, priced by the pricing module. Takes an `Idempotency-Key` |
 | `POST /carts/{cartId}/checkout` | A checkout: lines, total, a stock hold and when it expires |
-| `POST /checkouts/{id}/confirm` | The order. Called by the customer's app, never by the agent |
+| `POST /checkouts/{id}/confirm` | The order, once per checkout. This is the customer's yes: called by the customer's app, never by the agent or its tools |
 
 Search filters by stock and delivery date in the query, not afterwards, so the agent is never shown a product it
 cannot sell. The cart holds only SKUs and quantities, and checkout prices it again and holds the stock, as in
@@ -151,7 +151,8 @@ Other mistakes:
 - **Prices from the cache at checkout.** A cached price is fine for browsing. At checkout, price from the pricing
   module, or the customer pays a different amount from the one they approved.
 - **Letting the agent confirm orders.** The confirm endpoint is for the customer's app. If the agent's tools can
-  reach it, a prompt injection can too.
+  reach it, a prompt injection can too. The agent can only ask: its order tool pauses the turn until the
+  customer's app answers here, as in <LessonLink id="capstone-agent" />.
 - **Errors only as text.** "Something went wrong" leaves the agent to guess. A stable `type` lets it act, and lets
   your evaluation set check that it did.
 - **Real brands and prices in the seed data.** Use made-up products. Real names in a public demo invite questions you
