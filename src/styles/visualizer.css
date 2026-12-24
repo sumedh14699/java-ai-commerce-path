@@ -250,7 +250,11 @@
   text-transform: uppercase;
   color: var(--sl-color-gray-3);
 }
+/* position: relative makes the box the containing block of the visually hidden
+   state words inside cells. Without it, a hidden word in a cell past the right
+   edge is placed against an outer box, escapes the scroll box and widens the page. */
 .viz-panel__body {
+  position: relative;
   overflow-x: auto;
   padding-bottom: 0.25rem;
 }
