@@ -29,7 +29,7 @@ class CartPitfallsTest {
         // A ran out and was released
         holds.expire(NOON.plus(Duration.ofMinutes(11)), 100);
 
-        // A's payment arrives late, and this confirm does not check that A is still HELD
+        // A pays late, and this confirm does not check that A is still HELD
         jdbc.update("UPDATE stock_holds SET status = 'SOLD' WHERE order_ref = 'O-A'");
         jdbc.update("UPDATE stock SET on_hand = on_hand - 1, reserved = reserved - 1 WHERE sku = 'TR2-BLK-9'");
 
@@ -54,8 +54,28 @@ class CartPitfallsTest {
             jdbc.update("UPDATE stock SET reserved = reserved - 1 WHERE sku = 'TR2-BLK-9'");
         })).isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("stock_reserved_check");
 
-        // the CHECK refused a negative count; it fails every run until someone fixes it
+        // the CHECK refuses a negative count, so every run fails until it is fixed
         assertThat(CartDb.reserved("TR2-BLK-9")).isZero();
     }
     // endregion sweep-any-status
+
+    // region other-channel
+    @Test
+    void aTillThatSellsFromTheShelfCountWouldSellAHeldPair() {
+        holds.reserve("O-A", Map.of("TR2-BLK-9", 1), NOON, TEN_MINUTES);
+        holds.reserve("O-B", Map.of("TR2-BLK-9", 1), NOON, TEN_MINUTES);
+
+        // both pairs are held online, but the shop till sees two and sells one
+        assertThatThrownBy(() -> jdbc.update(
+                "UPDATE stock SET on_hand = on_hand - 1 WHERE sku = 'TR2-BLK-9'"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("held_within_shelf");
+
+        // a till that sells only what is available finds nothing to sell
+        assertThat(jdbc.update("""
+                UPDATE stock SET on_hand = on_hand - 1
+                WHERE sku = 'TR2-BLK-9' AND on_hand - reserved >= 1""")).isZero();
+        assertThat(CartDb.onHand("TR2-BLK-9")).isEqualTo(2);
+    }
+    // endregion other-channel
 }

@@ -41,16 +41,18 @@ class StockHoldsTest {
         assertThat(CartDb.reserved("TR2-BLK-9")).isZero();
     }
 
+    // region all-or-nothing
     @Test
     void ifAnyLineFallsShortNothingIsHeld() {
         Reservation answer = holds.reserve("O-1", Map.of("SOCK-M", 2, "TR2-BLK-9", 4), NOON, TEN_MINUTES);
 
         assertThat(answer).isEqualTo(new Reservation.OutOfStock("TR2-BLK-9", 4, 3));
-        // the socks line ran first and was rolled back with the rest, order row included
+        // the socks line ran first and was rolled back too, with the order row
         assertThat(holds.available("SOCK-M")).isEqualTo(10);
         assertThat(CartDb.jdbc().queryForObject("SELECT count(*) FROM stock_holds", Integer.class)).isZero();
         assertThat(holds.reserve("O-1", Map.of("SOCK-M", 2), NOON, TEN_MINUTES)).isInstanceOf(Held.class);
     }
+    // endregion all-or-nothing
 
     @Test
     void aSkuWithNoStockRowHasNoStock() {
@@ -58,6 +60,7 @@ class StockHoldsTest {
                 .isEqualTo(new Reservation.OutOfStock("NOPE", 1, 0));
     }
 
+    // region retry
     @Test
     void aRetryOfTheSameOrderHoldsNothingMore() {
         holds.reserve("O-1", Map.of("TR2-BLK-9", 2), NOON, TEN_MINUTES);
@@ -87,6 +90,7 @@ class StockHoldsTest {
                 .isEqualTo(new Reservation.OtherLines("O-1", Map.of("TR2-BLK-9", 2)));
         assertThat(holds.available("SOCK-M")).isEqualTo(10);
     }
+    // endregion retry
 
     @Test
     void aRepeatedPaymentEventSeesSoldAgainAndSellsOnce() {
@@ -97,6 +101,7 @@ class StockHoldsTest {
         assertThat(CartDb.onHand("TR2-BLK-9")).isEqualTo(1);
     }
 
+    // region late-payment
     @Test
     void theSweeperReleasesOnlyHoldsThatHaveRunOut() {
         holds.reserve("O-1", Map.of("TR2-BLK-9", 1), NOON, TEN_MINUTES);
@@ -108,7 +113,9 @@ class StockHoldsTest {
         assertThat(holds.confirm("O-1")).isEqualTo(Status.RELEASED);
         assertThat(holds.confirm("O-2")).isEqualTo(Status.SOLD);
     }
+    // endregion late-payment
 
+    // region whole-orders
     @Test
     void theSweeperReleasesWholeOrdersNeverHalfOfOne() {
         holds.reserve("O-1", Map.of("TR2-BLK-9", 1, "SOCK-M", 2), NOON, TEN_MINUTES);
@@ -123,16 +130,19 @@ class StockHoldsTest {
         assertThat(holds.expire(LATER, 1)).isEqualTo(1);
         assertThat(holds.expire(LATER, 1)).isZero();
     }
+    // endregion whole-orders
 
+    // region past-its-time
     @Test
     void aHoldPastItsTimeCanBeConfirmedUntilTheSweeperRuns() {
         holds.reserve("O-1", Map.of("TR2-BLK-9", 1), NOON, TEN_MINUTES);
 
-        // payment came back late, but the pair was still set aside, so nobody else has it
+        // a late payment, but the pair was still set aside: nobody else has it
         assertThat(holds.confirm("O-1")).isEqualTo(Status.SOLD);
         assertThat(holds.expire(NOON.plus(Duration.ofHours(1)), 100)).isZero();
         assertThat(CartDb.onHand("TR2-BLK-9")).isEqualTo(2);
     }
+    // endregion past-its-time
 
     @Test
     void aSoldOrderCannotBeReleased() {
@@ -153,6 +163,7 @@ class StockHoldsTest {
         assertThat(holds.available("TR2-BLK-9")).isEqualTo(3);
     }
 
+    // region last-pairs
     @Test
     void theLastPairsGoToExactlyAsManyShoppers() throws Exception {
         List<Callable<Reservation>> shoppers = new ArrayList<>();
@@ -172,6 +183,7 @@ class StockHoldsTest {
         assertThat(CartDb.reserved("TR2-BLK-9")).isEqualTo(3);
         assertThat(holds.available("TR2-BLK-9")).isZero();
     }
+    // endregion last-pairs
 
     // region race
     @Test

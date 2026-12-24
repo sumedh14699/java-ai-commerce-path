@@ -26,10 +26,10 @@ public final class StockHolds {
                 sku      text PRIMARY KEY,
                 on_hand  integer NOT NULL CHECK (on_hand >= 0),
                 reserved integer NOT NULL DEFAULT 0 CHECK (reserved >= 0),
-                CHECK (reserved <= on_hand)
+                CONSTRAINT held_within_shelf CHECK (reserved <= on_hand)
             );
 
-            -- one row per checkout: the status belongs to the order, not to each line
+            -- one row per checkout: the status belongs to the order, not to a line
             CREATE TABLE stock_holds (
                 order_ref  text PRIMARY KEY,
                 status     text NOT NULL DEFAULT 'HELD' CHECK (status IN ('HELD', 'SOLD', 'RELEASED')),
@@ -47,6 +47,7 @@ public final class StockHolds {
             """;
     // endregion schema
 
+    // region answers
     public enum Status { HELD, SOLD, RELEASED }
 
     /** The answer to a checkout asking for stock. */
@@ -58,12 +59,13 @@ public final class StockHolds {
         /** Nothing was set aside, because this line could not be met in full. */
         record OutOfStock(String sku, int wanted, int available) implements Reservation {}
 
-        /** This order's hold is already sold or released. Another checkout needs a new order reference. */
+        /** Already sold or released. A new attempt needs a new order reference. */
         record Finished(String orderRef, Status status) implements Reservation {}
 
-        /** This order reference already holds other lines: a bug in the caller, not a shortage. */
+        /** The order already holds other lines: a caller bug, not a shortage. */
         record OtherLines(String orderRef, Map<String, Integer> held) implements Reservation {}
     }
+    // endregion answers
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
@@ -75,8 +77,8 @@ public final class StockHolds {
 
     // region reserve
     /**
-     * Sets aside every line of one checkout, or none of them. Calling it again for the
-     * same order changes nothing.
+     * Sets aside every line of one checkout, or none of them. Calling it again for
+     * the same order changes nothing.
      */
     public Reservation reserve(String orderRef, Map<String, Integer> lines, Instant now, Duration holdFor) {
         if (lines.isEmpty()) {
@@ -97,12 +99,12 @@ public final class StockHolds {
             for (Map.Entry<String, Integer> line : new TreeMap<>(lines).entrySet()) {
                 String sku = line.getKey();
                 int wanted = line.getValue();
-                // check and change in one statement, so no other checkout gets in between
+                // one statement checks and changes, so no checkout gets in between
                 int updated = jdbc.update("""
                         UPDATE stock SET reserved = reserved + ?
                         WHERE sku = ? AND on_hand - reserved >= ?""", wanted, sku, wanted);
                 if (updated == 0) {
-                    // undoes the held lines and the order row, so a retry starts afresh
+                    // undoes the held lines and the order row, for a clean retry
                     status.setRollbackOnly();
                     return new Reservation.OutOfStock(sku, wanted, available(sku));
                 }
@@ -114,8 +116,8 @@ public final class StockHolds {
     }
 
     /**
-     * What an earlier attempt for this order left. Only a hold still waiting, for these
-     * same lines, is "held".
+     * What an earlier attempt for this order left. Only a hold still waiting, for
+     * these same lines, is "held".
      */
     private Reservation earlier(String orderRef, Map<String, Integer> lines) {
         Reservation.Held hold = jdbc.queryForObject("SELECT expires_at FROM stock_holds WHERE order_ref = ?",
@@ -133,17 +135,17 @@ public final class StockHolds {
 
     // region finish
     /**
-     * Payment went through: the held stock leaves the shelf. Returns the order's status
-     * afterwards, so a repeated payment event sees SOLD again, and a payment that came
-     * too late sees RELEASED.
+     * Payment went through: the held stock leaves the shelf. Returns the order's
+     * status afterwards, so a repeated payment event sees SOLD again, and a payment
+     * that came too late sees RELEASED.
      */
     public Status confirm(String orderRef) {
         return finish(orderRef, Status.SOLD);
     }
 
     /**
-     * The shopper gave up the checkout: the stock goes back on sale now, not when the
-     * hold runs out.
+     * The shopper gave up the checkout: the stock goes back on sale now, not when
+     * the hold runs out.
      */
     public Status release(String orderRef) {
         return finish(orderRef, Status.RELEASED);
@@ -169,14 +171,14 @@ public final class StockHolds {
     }
 
     /**
-     * Releases orders whose hold has run out, a batch of orders at a time. Returns how
-     * many it released.
+     * Releases orders whose hold has run out, a batch of orders at a time. Returns
+     * how many it released.
      */
     public int expire(Instant now, int batch) {
         return tx.execute(status -> {
-            // SKIP LOCKED passes over an order that a confirm is changing right now;
+            // SKIP LOCKED passes over an order a confirm is changing right now;
             // the next run looks again.
-            // MATERIALIZED picks the batch once, so the LIMIT counts each order once.
+            // MATERIALIZED: the batch is chosen on its own, before the update.
             List<Map<String, Object>> rows = jdbc.queryForList("""
                     WITH due AS MATERIALIZED (
                         SELECT order_ref FROM stock_holds
@@ -201,9 +203,11 @@ public final class StockHolds {
             return orders.size();
         });
     }
-    // endregion finish
 
-    /** Sold stock leaves the shelf; released stock goes back on sale. SKUs in order, like everything else. */
+    /**
+     * Sold stock leaves the shelf; released stock goes back on sale.
+     * A sorted map, so SKUs are locked in the same order as in reserve.
+     */
     private void settle(SortedMap<String, Integer> perSku, boolean sold) {
         perSku.forEach((sku, quantity) -> {
             if (sold) {
@@ -214,6 +218,7 @@ public final class StockHolds {
             }
         });
     }
+    // endregion finish
 
     private SortedMap<String, Integer> linesOf(String orderRef) {
         SortedMap<String, Integer> lines = new TreeMap<>();
