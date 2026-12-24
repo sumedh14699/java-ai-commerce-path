@@ -1,0 +1,382 @@
+---
+title: The JVM
+description: Where the JVM keeps memory, how G1 collects garbage, how a container limit sets the heap size, and how to profile a slow service with JDK Flight Recorder instead of guessing.
+lastVerified: 2026-12-24
+sources:
+  - title: "The Java Virtual Machine Specification, Java SE 21: Chapter 2, The Structure of the JVM"
+    url: https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-2.html
+    checked: 2026-12-24
+  - title: "HotSpot GC Tuning Guide, Release 21: Garbage Collector Implementation"
+    url: https://docs.oracle.com/en/java/javase/21/gctuning/garbage-collector-implementation1.html
+    checked: 2026-12-24
+  - title: "HotSpot GC Tuning Guide, Release 21: Available Collectors"
+    url: https://docs.oracle.com/en/java/javase/21/gctuning/available-collectors.html
+    checked: 2026-12-24
+  - title: "HotSpot GC Tuning Guide, Release 21: Ergonomics"
+    url: https://docs.oracle.com/en/java/javase/21/gctuning/ergonomics1.html
+    checked: 2026-12-24
+  - title: "HotSpot GC Tuning Guide, Release 21: Garbage-First (G1) Garbage Collector"
+    url: https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-g1-garbage-collector1.html
+    checked: 2026-12-24
+  - title: The java Command (Java SE 21)
+    url: https://docs.oracle.com/en/java/javase/21/docs/specs/man/java.html
+    checked: 2026-12-24
+  - title: The jcmd Command (Java SE 21)
+    url: https://docs.oracle.com/en/java/javase/21/docs/specs/man/jcmd.html
+    checked: 2026-12-24
+  - title: The jfr Command (Java SE 21)
+    url: https://docs.oracle.com/en/java/javase/21/docs/specs/man/jfr.html
+    checked: 2026-12-24
+  - title: jdk.jfr.Event (Java SE 21 API)
+    url: https://docs.oracle.com/en/java/javase/21/docs/api/jdk.jfr/jdk/jfr/Event.html
+    checked: 2026-12-24
+  - title: "Troubleshooting Guide, Release 21: Troubleshoot Memory Leaks"
+    url: https://docs.oracle.com/en/java/javase/21/troubleshoot/troubleshooting-memory-leaks.html
+    checked: 2026-12-24
+  - title: "JEP 328: Flight Recorder"
+    url: https://openjdk.org/jeps/328
+    checked: 2026-12-24
+  - title: "JEP 474: ZGC: Generational Mode by Default"
+    url: https://openjdk.org/jeps/474
+    checked: 2026-12-24
+  - title: "JEP 490: ZGC: Remove the Non-Generational Mode"
+    url: https://openjdk.org/jeps/490
+    checked: 2026-12-24
+  - title: "JEP 523: Make G1 the Default Garbage Collector in All Environments"
+    url: https://openjdk.org/jeps/523
+    checked: 2026-12-24
+  - title: Resource Management for Pods and Containers (Kubernetes)
+    url: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+    checked: 2026-12-24
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+A checkout request that was quick last month is slow now, or a service restarts every few days and nobody knows
+why. Guessing at the cause wastes days. The JDK ships the tools to measure it: a recorder you can leave running in
+production, a command that inspects a running process, and logs that show every garbage collection. Interviews ask
+how the JVM uses memory and how you would find a slow method or a leak, to see whether you measure first.
+
+## Core idea
+
+### Where things live
+
+The JVM specification describes several *run-time data areas*. Two matter most day to day.
+
+- The **heap** "is the run-time data area from which memory for all class instances and arrays is allocated". Every
+  thread shares it. Nobody frees objects by hand: "Heap storage for objects is reclaimed by an automatic storage
+  management system (known as a garbage collector)".
+- Each thread has its own **stack**, "created at the same time as the thread". A method call pushes a *frame* with
+  its local variables, and returning pops it. A local variable can hold a reference, but the object it points to is
+  on the heap. If calls go too deep, "the Java Virtual Machine throws a `StackOverflowError`".
+
+The specification also has a *method area* for per-class data. HotSpot, the JVM inside OpenJDK builds such as
+Temurin, keeps class metadata in native memory called *Metaspace*, outside the heap. Compiled code, direct NIO
+buffers, thread stacks and the collector's own data also live outside the heap.
+
+| Area | What it holds | Limited by | When it runs out |
+|---|---|---|---|
+| Heap | Objects and arrays | `-Xmx`, or `-XX:MaxRAMPercentage` | `OutOfMemoryError: Java heap space` |
+| Thread stack | Frames and local variables, one stack per thread | `-Xss` | `StackOverflowError` |
+| Metaspace | Class metadata | `-XX:MaxMetaspaceSize` | `OutOfMemoryError: Metaspace` |
+| Code cache, direct buffers | JIT-compiled code, NIO buffers | `-XX:ReservedCodeCacheSize`, `-XX:MaxDirectMemorySize` | Varies, but it counts towards the process's memory |
+
+So the memory a Java process uses is the heap **plus** everything in the last three rows. Keep that in mind when you
+size a container.
+
+### Garbage collection
+
+An object "is considered garbage and its memory can be reused by the VM when it can no longer be reached from any
+reference of any other live object in the running program". The collector starts from references it knows are live,
+such as local variables on thread stacks and static fields, and follows them. Anything it cannot reach is garbage.
+
+Checking every live object on every collection would be too slow for a large heap. Collectors in HotSpot are
+*generational* because of an observed pattern: "most objects survive for only a short period of time", and "a
+majority of objects 'die young.'" New objects go into a *young generation*. When it fills up, a *minor collection*
+cleans only that part, and its cost is "proportional to the number of live objects being collected", so a young
+generation full of dead objects is collected quickly. Objects that survive several collections move to the *old
+generation*.
+
+Oracle's GC tuning guide for Java 21 describes four collectors. OpenJDK builds such as the Temurin build used here
+also include a fifth, Shenandoah, which that guide does not cover.
+
+- **Serial**, `-XX:+UseSerialGC`: one thread does all the work. For one processor, or small data sets up to about
+  100 MB.
+- **Parallel**, `-XX:+UseParallelGC`: several threads, aiming at the highest throughput, when pauses of a second or
+  more are acceptable.
+- **G1**, `-XX:+UseG1GC`: a balance. It aims to meet a pause-time goal "with high probability, while achieving high
+  throughput".
+- **ZGC**, `-XX:+UseZGC -XX:+ZGenerational`: low latency, with "max pause times under a millisecond, but at the cost
+  of some throughput".
+
+In Java 21, the JVM picks G1 on a *server-class machine*, which it defines as one with "two or more processors and
+physical memory larger than or equal to 1792 MB", and Serial otherwise. A small container can fall below that line
+and get Serial without anyone choosing it. JEP 523 makes G1 the default everywhere, starting in Java 27. For ZGC,
+Java 21 needs `-XX:+ZGenerational` to get the generational mode; it became the default mode in Java 23 (JEP 474), and
+Java 24 removed the older mode (JEP 490).
+
+**How G1 works.** G1 "partitions the heap into a set of equally sized heap regions". At any time a region is empty or
+belongs to the young or the old generation, and objects too large for one region get *humongous* regions of their
+own. G1 alternates between two phases:
+
+1. **Young-only.** Young collections copy live objects out of eden regions. When the old generation passes a
+   threshold, G1 marks live objects in it *concurrently*, while the application keeps running.
+2. **Space reclamation.** *Mixed* collections clean the young regions plus some old ones, preferring old regions that
+   are quick to collect and would free the most space. They take a few at a time, so no single pause has to clean the
+   whole old generation.
+
+If the application runs out of memory before this can keep up, G1 falls back to a stop-the-world *Full GC* of the
+whole heap. Its default pause target is 200 ms, set by `-XX:MaxGCPauseMillis`, and it is "a soft goal".
+
+The tuning guide's advice is to measure before changing collectors: "first run your application and allow the VM to
+select a collector". Turn on GC logging with `-Xlog:gc` (or `-Xlog:gc*` for detail, which replaces the old
+`-XX:+PrintGCDetails`), so that you can see how often collections happen and how long they pause.
+
+### Heap size and containers
+
+Without `-Xmx`, the maximum heap is a percentage of the memory available to the JVM, set by
+`-XX:MaxRAMPercentage`: "The default value is 25 percent". On Linux, the JVM reads a container's memory limit
+(container support is on by default), so a container with a 2 GB limit gets a maximum heap of about 512 MB. That is
+often too small, and it is why a service can run out of heap while the container dashboard shows plenty of memory.
+
+The opposite mistake also happens. The kernel enforces a container's limit: "When a container uses more than its
+memory limit, the kernel may terminate it." Setting the heap to the whole limit leaves no room for Metaspace, thread
+stacks and the rest, so the process is killed from outside. There is no `OutOfMemoryError` and no heap dump; the
+process simply stops. Raise `MaxRAMPercentage` (the documentation's example is 75), and leave room for everything
+outside the heap.
+
+You can check the value a JVM is really using, which is safer than trusting a start-up script:
+
+<JavaExample file="java/jvm/MemoryReportTest.java" region="flags" test />
+
+### Is it using the CPU, or waiting?
+
+Ask this first when a service is slow, because the tools differ.
+
+- **Using the CPU.** A *sampling profiler* stops threads at intervals and records what each was running. Methods
+  that appear in many samples are where the time goes. JDK Flight Recorder (JFR) does this with its
+  `jdk.ExecutionSample` event: every 20 ms in its default settings, and every 10 ms in its `profile` settings.
+- **Waiting.** A thread blocked on a database, an HTTP call or a lock is not running Java code, so it barely appears
+  in CPU samples. You need events with a *duration* instead. JFR has built-in ones, such as `jdk.SocketRead` and
+  `jdk.ThreadPark`, recorded when they take 20 ms or more in the default settings. You can add your own for business
+  operations, such as a price lookup. A thread dump (`jcmd <pid> Thread.print`) also shows what every thread is
+  waiting for at that moment.
+
+JFR is part of the JDK, so there is nothing to install. Its default settings collect "a predefined set of information
+with low overhead, so it has minimal impact on performance and can be used with recordings that run continuously".
+The `profile` settings collect more, "but can have more overhead", so the documentation suggests using them "for
+short periods of time". JEP 328, which added JFR in Java 11, set a target of at most 1% overhead with its
+out-of-the-box settings on one benchmark; that was a design goal, not a promise for your service.
+
+## Working example
+
+The code is in the
+[examples project](https://github.com/sumedh14699/java-ai-commerce-path/tree/main/examples), and each file has tests.
+
+**A cart check that got slow as the catalogue grew.** For each SKU in an order, it asks whether the catalogue has
+it. `List.contains` scans the list, so this does about *order size × catalogue size* comparisons. With a small
+catalogue in testing, nobody noticed.
+
+<JavaExample file="java/jvm/MissingSkus.java" region="slow" />
+
+**Profiling it in a test.** The test starts a JFR recording with CPU samples every 10 ms, runs the slow check for one
+second, writes the recording to a file and reads it back. It checks that nearly every sample has `slow()` on its stack,
+and that the method running in most samples is inside the JDK: the list scan, not our own loop.
+
+<JavaExample file="java/jvm/HotMethodsTest.java" region="profile" test />
+
+`HotMethods.read` turns each sample into a thread name and a list of methods, running method first:
+
+<JavaExample file="java/jvm/HotMethods.java" region="read" />
+
+**The same thing on a real service.** Start a recording when the JVM starts, or attach to one that is already
+running, then summarise it with the `jfr` tool:
+
+```sh
+# at start-up
+java -XX:StartFlightRecording=filename=checkout.jfr,settings=profile -jar app.jar
+
+# or on a running JVM: find its process ID with `jcmd`, then
+jcmd <pid> JFR.start duration=60s filename=checkout.jfr settings=profile
+
+# after the recording has finished
+jfr view hot-methods checkout.jfr
+```
+
+On the slow version, one run on a laptop printed this (trimmed; your counts will differ):
+
+```text
+Method                                                          Samples Percent
+--------------------------------------------------------------- ------- -------
+java.util.ArrayList.indexOfRange(Object, int, int)                  205  98.56%
+dev.commercepath.java.jvm.MissingSkus.slow(List, List)                1   0.48%
+```
+
+Almost all the time is in `ArrayList.indexOfRange`, which is what `contains` calls.
+
+**The fix.** Put the catalogue in a `HashSet` first, so each check is one hash lookup.
+
+<JavaExample file="java/jvm/MissingSkus.java" region="fast" />
+
+The tests check that both versions give the same answer on random data. Profiling the fixed version again moved the
+top of the list to `java.util.HashMap.putVal`, at about three quarters of the samples. The set is now rebuilt on every
+call, which is the next thing to fix: that is the exercise. Profile, fix, and profile again, because the second
+bottleneck is often a surprise.
+
+**Measuring waiting with your own event.** CPU samples cannot show a slow call to the price service. A custom JFR
+event can. Its fields are stored with the event, along with its start time, duration and thread.
+
+<JavaExample file="java/jvm/PriceLookups.java" region="event" />
+
+`begin` and `end` time the call. `shouldCommit` is true only if a recording has enabled this event and the call took
+at least the recording's threshold, so fast lookups leave nothing in the recording.
+
+<JavaExample file="java/jvm/PriceLookups.java" region="lookup" />
+
+The test enables the event with a 150 ms threshold, runs 100 fast lookups and one that takes 300 ms, and finds exactly
+one event in the file: the slow one, with its SKU.
+
+<JavaExample file="java/jvm/PriceLookupsTest.java" region="record-slow" test />
+
+## What goes wrong
+
+Each case below with code is a test in `JvmPitfallsTest`.
+
+**A cache with no limit.** Anything a long-lived object can still reach is live, so the collector can never free it.
+A map that caches every new search query grows with every variation users type. Heap use after each collection
+creeps up until the service fails with `Java heap space`. Give every cache a size limit or an expiry; the
+<LessonLink id="java-collections" /> lesson builds a size-limited LRU map with `LinkedHashMap`, and shows how a key
+whose hash code changes gets stuck in a map in the same way.
+
+<JavaExample file="java/jvm/JvmPitfallsTest.java" region="unbounded" test />
+
+**Recursion over data that can loop.** Categories, bundles and referral chains come from people, and people make
+loops. Recursion that trusts the data to be a tree fills the thread's stack and throws `StackOverflowError`.
+`CategoryDepth.depth` walks up with a loop and a set of seen IDs instead, so a loop fails with a message naming the
+category, and a very deep tree cannot overflow the stack.
+
+<JavaExample file="java/jvm/JvmPitfallsTest.java" region="recursion" test />
+
+**Reading only the first line of an `OutOfMemoryError`.** The detail message says which limit was hit, and each
+needs a different fix. "Java heap space" means the heap is full: a leak, or a heap too small for the work.
+"GC overhead limit exceeded" means the collector "is running most of the time, and the Java application is making
+very slow progress".
+"Metaspace" means class metadata, so a larger `-Xmx` will not help. "Requested array size exceeds VM limit" means a
+single array was too large, however big the heap is:
+
+<JavaExample file="java/jvm/JvmPitfallsTest.java" region="array-limit" test />
+
+Start production services with `-XX:+HeapDumpOnOutOfMemoryError` and a `-XX:HeapDumpPath` on a disk that survives a
+restart, so the evidence of a full heap is kept.
+
+**Boxed numbers in hot code.** A `List<Long>` stores a reference to a separate `Long` object for each value, while a
+`long[]` stores the values themselves. The test counts the bytes the thread allocates for 100,000 prices each way, and
+the boxed version allocates more than twice as much. More allocation means more frequent young collections. It
+matters in hot paths and large in-memory data, not in ordinary code.
+
+<JavaExample file="java/jvm/JvmPitfallsTest.java" region="boxing" test />
+
+**A container killed with no error.** If the heap plus everything outside it goes over the container's memory limit,
+the kernel stops the process. The logs show no `OutOfMemoryError`, because the JVM never ran out of heap. When a
+container restarts with no Java error, compare its memory limit with the heap size and allow room for everything
+else.
+
+**Taking a heap dump without thinking.** `jcmd <pid> GC.heap_dump <file>` writes every object on the heap to a file.
+The jcmd documentation lists its impact as "High", and it requests a full collection first unless you pass `-all`.
+Take it from an instance that has been removed from the load balancer. The file contains everything that was in
+memory, including customer details and access tokens, so store it and delete it like production data.
+`jcmd <pid> GC.class_histogram` prints a short text summary instead: how many objects of each class are on the heap,
+and how many bytes they take. It contains no customer data, but jcmd lists its impact as "High" too, depending on the
+heap's size and content. Two histograms a few minutes apart show which classes keep growing.
+
+**Tuning flags before measuring.** Copying collector flags from a blog post before you have a GC log or a profile
+fixes nothing you can see. Measure, change one thing, and measure again.
+
+## Interview questions
+
+<details class="qa">
+<summary>What is the difference between the heap and the stack in Java?</summary>
+
+The heap holds every object and array, is shared by all threads, and is cleaned by the garbage collector. Each thread
+has its own stack of frames, one per method call in progress, holding that call's local variables and partial
+results. A local variable can hold a reference to an object, but the object itself is on the heap. Too many nested
+calls overflow a stack and throw `StackOverflowError`; running out of heap throws `OutOfMemoryError: Java heap space`.
+Class metadata is in neither: HotSpot keeps it in Metaspace, in native memory.
+
+</details>
+
+<details class="qa">
+<summary>How does garbage collection work, and why are collectors generational?</summary>
+
+An object is garbage when no live object can reach it. The collector starts from known live references, such as
+local variables and static fields, follows them, and reclaims what it cannot reach. Most objects die young, so new
+objects go into a young generation that is collected often and cheaply, because the cost depends on the few objects
+still alive. Survivors move to the old generation, which is collected less often. G1, the usual default, divides the
+heap into equal regions, marks the old generation concurrently while the application runs, and then cleans old
+regions a few at a time in mixed collections, aiming at a pause-time goal of 200 ms by default.
+
+</details>
+
+<details class="qa">
+<summary>A service has become slow. How do you find out why?</summary>
+
+First decide whether it is busy or waiting: compare CPU use with request latency, and look at a few thread dumps
+(`jcmd <pid> Thread.print`). If the CPU is busy, record a JFR profile and look at the hot methods, or at the GC log
+in case the collector is the one using the CPU. If threads are waiting, find what they wait for: database calls,
+other services, locks or a full connection pool. JFR's socket and lock events, or custom events with thresholds,
+show the slow calls with their durations. Then fix one thing and measure again with the same recording.
+
+</details>
+
+<details class="qa">
+<summary>How would you find a memory leak?</summary>
+
+The sign is heap use *after* each collection rising over time, which the GC log or heap metrics show. Two
+`jcmd <pid> GC.class_histogram` outputs taken some minutes apart show which classes keep growing. A heap dump, taken
+with `jcmd <pid> GC.heap_dump` or automatically with `-XX:+HeapDumpOnOutOfMemoryError`, shows what keeps those
+objects reachable: usually a static map, a cache with no limit, a listener that was never removed, or a key whose
+hash code changed. A heap dump pauses the JVM and contains real data, so take it from an instance out of the load
+balancer.
+
+</details>
+
+<details class="qa">
+<summary>A Java service in a container keeps being restarted with no error in its logs. What do you check?</summary>
+
+Whether the kernel killed it for going over the container's memory limit. The process uses more than the heap:
+Metaspace, thread stacks, compiled code, direct buffers and the collector's own data all count. If the heap is set
+close to the limit, the rest pushes the process over. Without heap flags, the JVM uses 25% of the container's limit
+for the maximum heap, which is often too small. I would set `-XX:MaxRAMPercentage` or `-Xmx` so that the heap leaves
+room for the rest, check the real value with `jcmd <pid> VM.flags`, and watch both heap use and the container's
+memory.
+
+</details>
+
+## Exercise
+
+**Build the set once.** The profile of `MissingSkus.fast` shows most of the time spent building the `HashSet`, on
+every call. Write a `Catalogue` class in your own copy of the examples project. Its constructor takes the list of
+SKUs and keeps them in a set; `missing(List<String> ordered)` returns the ordered SKUs that are not in the catalogue,
+in order, keeping duplicates.
+
+You are done when:
+
+1. JUnit tests pass for an empty catalogue, an empty order, an order with a SKU listed twice, and random data where
+   `missing` gives the same answer as `MissingSkus.slow`.
+2. Changing the list you passed to the constructor afterwards does not change the catalogue.
+3. A JFR profile of `missing` called in a loop for a few seconds, read with `jfr view hot-methods` or with
+   `HotMethods`, shows neither `ArrayList.indexOfRange` nor `HashMap.putVal` as the hottest method. The hottest is
+   now the set lookup itself, which is the work that has to happen.
+
+## Quiz
+
+<Quiz id="java-jvm" />
+
+## Sources
+
+<Sources />

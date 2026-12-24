@@ -127,19 +127,19 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['java-collections'],
   },
   {
-    id: 'java-concurrency', track: 'main', phase: 1, week: 2, hours: 6, status: PLANNED,
+    id: 'java-concurrency', track: 'main', phase: 1, week: 2, hours: 6, status: P,
     title: 'Concurrency',
     summary: 'Executors, CompletableFuture, locks and virtual threads.',
     prerequisites: ['java-collections'],
   },
   {
-    id: 'java-jvm', track: 'main', phase: 1, week: 3, hours: 5, status: PLANNED,
+    id: 'java-jvm', track: 'main', phase: 1, week: 3, hours: 5, status: P,
     title: 'The JVM',
     summary: 'Memory, garbage collection, and profiling a slow service.',
     prerequisites: ['java-concurrency'],
   },
   {
-    id: 'java-testing', track: 'main', phase: 1, week: 3, hours: 4, status: PLANNED,
+    id: 'java-testing', track: 'main', phase: 1, week: 3, hours: 4, status: P,
     title: 'Testing',
     summary: 'JUnit, Mockito and Testcontainers.',
     prerequisites: ['java-modern-syntax'],

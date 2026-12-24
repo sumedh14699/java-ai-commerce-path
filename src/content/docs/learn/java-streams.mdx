@@ -63,16 +63,12 @@ the steps before the next one starts, and a *short-circuiting* operation such as
 stops as soon as it has its answer. For `Stream.of("run-9", "cap-1", "sock-7", "bag-2")`, then
 `.map(toUpperCase)`, `.filter(startsWith "S")` and `.findFirst()`, the rows below happen in order, top to bottom:
 
-<div class="code-nowrap">
-
 | Element | `map` | `filter` | `findFirst` |
 |---|---|---|---|
 | `run-9` | `RUN-9` | dropped | waits |
 | `cap-1` | `CAP-1` | dropped | waits |
 | `sock-7` | `SOCK-7` | kept | returns it, stops |
 | `bag-2` | not read | | |
-
-</div>
 
 The test below records each call and checks exactly that order. Nothing at all runs until `findFirst` is called.
 

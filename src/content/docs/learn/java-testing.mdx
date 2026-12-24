@@ -1,0 +1,363 @@
+---
+title: Testing
+description: JUnit 6 for fast unit tests, Mockito for the services your code calls, and Testcontainers for tests against a real PostgreSQL, through a coupon, a checkout and an orders table.
+lastVerified: 2026-12-24
+sources:
+  - title: "JUnit User Guide 6.1.3: Overview"
+    url: https://docs.junit.org/6.1.3/overview.html
+    checked: 2026-12-24
+  - title: "JUnit 6.0 release notes"
+    url: https://docs.junit.org/6.0.3/release-notes.html
+    checked: 2026-12-24
+  - title: "JUnit User Guide 6.1.3: Parameterized Classes and Tests"
+    url: https://docs.junit.org/6.1.3/writing-tests/parameterized-classes-and-tests.html
+    checked: 2026-12-24
+  - title: "JUnit User Guide 6.1.3: Nested Tests"
+    url: https://docs.junit.org/6.1.3/writing-tests/nested-tests.html
+    checked: 2026-12-24
+  - title: "JUnit User Guide 6.1.3: Test Instance Lifecycle"
+    url: https://docs.junit.org/6.1.3/writing-tests/test-instance-lifecycle.html
+    checked: 2026-12-24
+  - title: Mockito 5.24.0 Javadoc
+    url: https://javadoc.io/static/org.mockito/mockito-core/5.24.0/org.mockito/org/mockito/Mockito.html
+    checked: 2026-12-24
+  - title: "JEP 451: Prepare to Disallow the Dynamic Loading of Agents"
+    url: https://openjdk.org/jeps/451
+    checked: 2026-12-24
+  - title: Testcontainers for Java
+    url: https://java.testcontainers.org/
+    checked: 2026-12-24
+  - title: "Testcontainers: JUnit 5 integration"
+    url: https://java.testcontainers.org/test_framework_integration/junit_5/
+    checked: 2026-12-24
+  - title: "Testcontainers: Postgres module"
+    url: https://java.testcontainers.org/modules/databases/postgres/
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: INSERT"
+    url: https://www.postgresql.org/docs/17/sql-insert.html
+    checked: 2026-12-24
+  - title: "PostgreSQL 17: Error Codes"
+    url: https://www.postgresql.org/docs/17/errcodes-appendix.html
+    checked: 2026-12-24
+---
+
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+Tests are what let you change a pricing rule on a Friday without breaking checkout. A suite that is slow gets run
+less, and a suite that fails at random gets ignored, so how you test matters as much as whether you do. Interviews
+ask how you test a service that calls other services and a database, how you test code that depends on the time,
+and when a mock is the wrong choice.
+
+## Core idea
+
+### What each kind of test replaces
+
+A test is cheap when it replaces slow or unreliable things, and believable when it does not replace the thing that
+might break. Different tests trade these differently.
+
+- **Unit tests** run one class, in memory, in milliseconds. `CouponRules` below needs nothing replaced. `Checkout`
+  calls a price service, a stock service and an orders store, so its unit tests replace them.
+- **Integration tests** run your code against the real thing it talks to: a database, a message broker, another
+  HTTP service. They take seconds, and they catch what unit tests cannot, such as SQL the database rejects.
+- **End-to-end tests** run the whole system the way a user does. They are the most believable and the slowest.
+
+A common rule of thumb, which is opinion rather than law: many unit tests for the rules, integration tests wherever
+your code meets something it does not own, and a few end-to-end tests for the paths that make money.
+
+### JUnit 6
+
+JUnit 6.0.0 was released on 30 September 2025. Its release notes list a Java 17 baseline, one version number for all
+JUnit artifacts, and the removal of APIs that JUnit 5 had deprecated. The annotations and assertions in tests are in
+the same `org.junit.jupiter.api` package as in JUnit 5, so most JUnit 5 tests read the same. The JUnit 4 engine,
+JUnit Vintage, is now deprecated. This project gets JUnit 6.1.3 from Spring Boot 4.2's dependency management.
+
+Things to know:
+
+- JUnit "creates a new instance of each test class before executing each test method". Instance fields start fresh
+  for every test; static fields, files and database rows do not.
+- `@ParameterizedTest` runs one test method for many inputs. `@CsvSource` gives each input as a line of
+  comma-separated values, which suits boundaries: one below a limit, exactly at it, one above.
+- `@Nested` inner classes group tests that share a situation, such as "during the offer". Only non-static inner
+  classes can be `@Nested`.
+- `assertThrows` checks that code throws, and `assertAll` runs several assertions and reports every one that fails,
+  instead of stopping at the first. The examples also use AssertJ's `assertThat`, which reads more like a sentence.
+- `@ExtendWith` adds behaviour to a test class. Mockito and Testcontainers both plug in this way.
+
+### Test doubles
+
+A *test double* stands in for a real collaborator. The names are used loosely, but the ideas are distinct:
+
+- A **stub** gives canned answers: "the price of `RUN-9` is ₹3,999".
+- A **mock** also records calls, so the test can check them: "stock for `RUN-9` was released once".
+- A **fake** is a small working implementation, such as an in-memory map instead of a database.
+
+Mockito creates stubs and mocks from an interface or class: `when(...).thenReturn(...)` stubs a call, `verify(...)`
+checks one, and an `ArgumentCaptor` captures what was passed so you can inspect it. On its own, Mockito "is a 'loose'
+mocking framework by default": an unstubbed call quietly returns `false`, `0`, `null` or an empty collection. Its JUnit
+extension, `MockitoExtension`, uses *strict stubs* instead, which fail a test that stubs a call it never makes, or
+whose code calls a stubbed method with different arguments.
+
+Mock the small interfaces your own code defines, such as `Checkout.Prices`, and test the class that implements them
+against the real system with an integration test. Mocking a database driver or an HTTP client to test your SQL or
+your request format tells you only that your code calls the mock the way you expected.
+
+### Testcontainers
+
+"Testcontainers for Java is a Java library that supports JUnit tests, providing lightweight, throwaway instances of
+common databases, Selenium web browsers, or anything else that can run in a Docker container." A test starts a real
+PostgreSQL of the version you choose, runs against it, and the container is removed afterwards. It needs Docker, or a
+runtime that speaks the Docker API, on the machine that runs the tests.
+
+`@Testcontainers` on the class finds fields marked `@Container` and starts them. "Containers declared as static fields
+will be shared between test methods"; an instance field gets a fresh container for every test, which is slower.
+Testcontainers 2 renamed its modules with a `testcontainers-` prefix, such as `testcontainers-postgresql`, and moved
+the PostgreSQL class to `org.testcontainers.postgresql.PostgreSQLContainer`; the old class in
+`org.testcontainers.containers` is deprecated.
+
+### Mockito on Java 21
+
+Mockito changes classes at run time with a *Java agent*. Mockito's documentation says that "Starting from Java 21, the
+JDK restricts the ability of libraries to attach a Java agent to their own JVM", and that the JVM will then always
+print a warning; JEP 451 added that warning in Java 21. The fix is to load Mockito as an agent when the test JVM
+starts. For Maven, Mockito's documentation gives this configuration, which this project uses:
+
+```xml
+<plugin>
+  <groupId>org.apache.maven.plugins</groupId>
+  <artifactId>maven-dependency-plugin</artifactId>
+  <executions>
+    <execution>
+      <goals>
+        <goal>properties</goal>
+      </goals>
+    </execution>
+  </executions>
+</plugin>
+<plugin>
+  <groupId>org.apache.maven.plugins</groupId>
+  <artifactId>maven-surefire-plugin</artifactId>
+  <configuration>
+    <argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar}</argLine>
+  </configuration>
+</plugin>
+```
+
+`@{argLine}` must already exist, so the project also defines an empty `<argLine/>` property. The `properties` goal is
+what sets `${org.mockito:mockito-core:jar}` to the path of the jar.
+
+## Working example
+
+The code is in the
+[examples project](https://github.com/sumedh14699/java-ai-commerce-path/tree/main/examples), and each file has tests.
+Amounts are whole paise.
+
+**A rule with no collaborators.** A coupon gives a percentage off, up to a cap, on baskets above a minimum, between two
+dates. The clock and the time zone are passed in, so a test can fix the moment and decide which calendar day it is.
+
+<JavaExample file="java/testing/CouponRules.java" region="rules" />
+
+One parameterized test covers the amounts, including the boundary on each side of the minimum and the cap. Each CSV
+line becomes one test in the report, named by the `name` pattern.
+
+<JavaExample file="java/testing/CouponRulesTest.java" region="amounts" test />
+
+The dates are tested at the edges, in Indian time. 18:30 UTC is midnight in India, so these four instants are the
+last second before the offer, its first second, its last second, and the first second after it.
+
+<JavaExample file="java/testing/CouponRulesTest.java" region="dates" test />
+
+**A service that calls three others.** `Checkout` depends only on three small interfaces, which it defines itself:
+
+<JavaExample file="java/testing/Checkout.java" region="ports" />
+
+It reserves stock for every line, prices each line from the price service, and saves the order. If anything fails
+after a reservation, it releases what it reserved.
+
+<JavaExample file="java/testing/Checkout.java" region="place" />
+
+**Stubbing and capturing with Mockito.** `@Mock` fields are created fresh for each test. The captor records the order
+passed to `save`, so the test can check the total that was really saved, not only the result returned.
+
+<JavaExample file="java/testing/CheckoutTest.java" region="placed" test />
+
+When the second line is out of stock, the first reservation must be released and nothing else called.
+`verifyNoInteractions` checks that the price service and the orders store were never touched.
+
+<JavaExample file="java/testing/CheckoutTest.java" region="out-of-stock" test />
+
+When the price service fails after both reservations, `InOrder` checks that both were released, in order, and the
+exception still reaches the caller.
+
+<JavaExample file="java/testing/CheckoutTest.java" region="failure" test />
+
+**Or no mocking library at all.** An interface with one method can be implemented with a lambda or a method
+reference, and a list can stand in for the orders table. These fakes are plain Java, and the test reads just as well.
+
+<JavaExample file="java/testing/CheckoutTest.java" region="fakes" test />
+
+**SQL that only PostgreSQL can check.** `JdbcOrders` saves an order once per *idempotency key*: a key the client
+sends with each request, so a retried request does not create a second order. It relies on `ON CONFLICT DO NOTHING`
+and `RETURNING`, which the PostgreSQL documentation lists as PostgreSQL extensions to the SQL standard. `RETURNING`
+gives back "each row actually inserted", so no row means the key was already there.
+
+<JavaExample file="java/testing/JdbcOrders.java" region="save" />
+
+The key protects the order row, not the stock. If a client retries a checkout with the same key, `Checkout` reserves
+the stock again before `save` returns the first order, and nothing releases that second reservation. A real service
+must key the reservation too, or look the key up before reserving; the cart and inventory lesson in phase 5 comes
+back to this.
+
+The test class starts one PostgreSQL 17 container for all its tests and empties the tables before each test. With
+`disabledWithoutDocker = true`, a machine without Docker reports these tests as skipped instead of failing them.
+
+<JavaExample file="java/testing/JdbcOrdersTest.java" region="container" test />
+
+Saving the same key twice keeps one order. Eight threads saving the same key at the same moment still keep one: the
+database's unique constraint decides, which no unit test with a mock could show.
+
+<JavaExample file="java/testing/JdbcOrdersTest.java" region="idempotent" test />
+
+The schema's `CHECK` constraint rejects a negative total, with PostgreSQL's error code `23514`, `check_violation`.
+
+<JavaExample file="java/testing/JdbcOrdersTest.java" region="constraint" test />
+
+## What goes wrong
+
+Each case below with code is a test in `TestingPitfallsTest`.
+
+**Reading the clock inside the code.** Code that calls `LocalDate.now()` gives a different answer depending on when
+and where the test runs, so a test can pass all day and fail after midnight. Worse, a server running in UTC is still
+on 31 March for the first five and a half hours of 1 April in India. Pass a `Clock` in, and decide the calendar day
+in the business's time zone.
+
+<JavaExample file="java/testing/TestingPitfallsTest.java" region="time-zone" test />
+
+**A stub the code never uses.** It usually means the test is not testing what its author thinks, for example because
+the code took another branch. Under strict stubs this fails the test with `UnnecessaryStubbingException`. Here a
+`MockitoSession` turns strict stubs on without the JUnit extension:
+
+<JavaExample file="java/testing/TestingPitfallsTest.java" region="unused-stub" test />
+
+**A stub with the wrong arguments.** A loose mock answers `false` to a call it was not stubbed for, so the test sees
+"out of stock" and the real mistake is hidden. Strict stubs throw `PotentialStubbingProblem` at the call instead.
+Mockito checks this only for calls made from outside the test's own source file, which is why this test goes through
+`Checkout`.
+
+<JavaExample file="java/testing/TestingPitfallsTest.java" region="mismatch" test />
+
+**`any()` for a primitive parameter.** `any()` returns `null`, and Java cannot pass `null` to an `int`. Use the
+matcher for the type, such as `anyInt()` or `anyLong()`.
+
+<JavaExample file="java/testing/TestingPitfallsTest.java" region="any-primitive" test />
+
+**Forgetting that unstubbed calls answer.** An unstubbed method returns `false`, `0`, `null`, an empty list or an empty
+`Optional`. A test that forgot a stub can still pass, for the wrong reason.
+
+<JavaExample file="java/testing/TestingPitfallsTest.java" region="defaults" test />
+
+**Testing against a different database.** An in-memory database in tests and PostgreSQL in production means the
+tests check a different SQL dialect, different locking and different error codes. Test SQL against the same database
+and major version that production runs.
+
+**Tests that depend on each other.** A new instance for each test method does not reset static fields, files or
+database rows. A test that passes alone and fails in the full run, or the other way round, is usually reading state
+another test left behind. Reset it in `@BeforeEach`, as `JdbcOrdersTest` does with `TRUNCATE`.
+
+**Sleeping instead of waiting.** `Thread.sleep(500)` to let background work finish is too short on a busy CI machine
+and too long everywhere else. Wait for the thing itself: a latch, a future with a timeout, or polling for a condition
+with a deadline. The <LessonLink id="java-concurrency" /> lesson's tests do this.
+
+**A green build that skipped the tests.** `disabledWithoutDocker = true` makes the container tests skip quietly where
+Docker is missing. That is right on a laptop, but in CI it would hide every database test behind a passing build.
+Check that CI reports the container tests as run, not skipped.
+
+**Verifying every call.** A test that checks every interaction breaks whenever the implementation changes, even when
+the behaviour is the same. Verify the calls that are the point of the test, such as "the stock was released", and
+check results for the rest. This is opinion, but a widely shared one.
+
+## Interview questions
+
+<details class="qa">
+<summary>What is the difference between a unit test and an integration test, and how many of each would you write?</summary>
+
+A unit test runs one class in memory, with its collaborators replaced, and takes milliseconds. An integration test
+runs code against the real thing it talks to, such as PostgreSQL or Kafka, and takes seconds. I write unit tests for
+business rules, such as pricing, coupons and state changes, because they are fast and pin down edge cases. I write
+integration tests for every adapter that talks to something I do not own: repositories, message consumers, HTTP
+clients. Then a few end-to-end tests cover the most important user paths. The aim is a suite that is fast enough to
+run on every change and trustworthy enough that a green run means something.
+
+</details>
+
+<details class="qa">
+<summary>What are mocks, stubs and fakes, and when would you not use a mock?</summary>
+
+A stub returns canned answers. A mock also records calls so the test can verify them. A fake is a simple working
+implementation, such as an in-memory repository. I use mocks for my own small interfaces at the edge of the code
+under test, where I need to check an interaction such as "stock was released". I avoid them for value objects, for
+code I do not own such as a JDBC driver or an HTTP client, and where a fake is simpler. Testing SQL with a mocked
+driver only proves that the code calls the mock the way I expected; an integration test against the real database
+proves the SQL works.
+
+</details>
+
+<details class="qa">
+<summary>How do you test code that depends on the current time?</summary>
+
+Do not call `LocalDate.now()` or `Instant.now()` inside the logic. Pass in a `java.time.Clock`, use
+`Clock.systemUTC()` in production, and `Clock.fixed(...)` in tests, so each test chooses its moment. Then test the
+boundaries: the last second before a coupon starts, its first second, its last second and the first second after.
+Also decide which time zone defines "today" for the business. For an Indian shop that is `Asia/Kolkata`; a server in
+UTC is still on the previous day until 05:30 India time.
+
+</details>
+
+<details class="qa">
+<summary>Why use Testcontainers instead of an in-memory database?</summary>
+
+Because the tests then run against the same database engine and version as production. SQL such as PostgreSQL's
+`ON CONFLICT` and `RETURNING`, constraints, locking and error codes are checked for real. An in-memory database is a
+different database with a different dialect, so tests can pass while production fails. The costs are that the tests
+need Docker and take seconds to start a container. I share one container per test class with a static field, and
+reset the data before each test.
+
+</details>
+
+<details class="qa">
+<summary>A test fails about one run in twenty. How do you deal with it?</summary>
+
+I treat it as a real bug, in the test or in the code, rather than re-running until it passes. Common causes are
+time (the clock or the time zone), order dependence (state left by another test), timing (sleeps, or missing waits
+for asynchronous work), random data without a fixed seed, and shared external state such as a database row or a
+port. I run the test alone and in a loop, then with the whole suite, to narrow it down. The fix is usually to inject
+the clock, reset state in `@BeforeEach`, replace a sleep with a proper wait, or fix a real race in the code.
+
+</details>
+
+## Exercise
+
+**Apply a coupon at checkout.** In your own copy of the examples project, give `Checkout` a `CouponRules` and add an
+overload `place(String idempotencyKey, String customerId, List<Line> lines, Coupon coupon)`. The order's total is the
+subtotal minus the coupon's discount; with no coupon, nothing changes.
+
+You are done when:
+
+1. A parameterized test covers subtotals one paisa below the coupon's minimum, exactly at it, and above its cap.
+2. A Mockito test uses an `ArgumentCaptor` to check that the order passed to `save` has the discounted total.
+3. Two tests with a fixed `Clock` show that the coupon applies at 23:59:59 India time on its last day and does not
+   apply one second later.
+4. A Testcontainers test saves a discounted order with `JdbcOrders` and reads back the same total, and your test run
+   reports it as run, not skipped.
+
+## Quiz
+
+<Quiz id="java-testing" />
+
+## Sources
+
+<Sources />
