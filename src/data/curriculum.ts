@@ -259,7 +259,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['ai-spring-ai', 'data-sql'],
   },
   {
-    id: 'ai-tools', track: 'main', phase: 4, week: 14, hours: 5, status: PLANNED,
+    id: 'ai-tools', track: 'main', phase: 4, week: 14, hours: 5, status: P,
     title: 'Tool calling',
     summary: 'Tool calling, permissions, and confirming risky actions.',
     prerequisites: ['ai-spring-ai'],

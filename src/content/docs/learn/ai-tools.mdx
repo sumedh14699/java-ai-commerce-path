@@ -1,0 +1,314 @@
+---
+title: Tool calling
+description: A shopping assistant that searches, checks stock and fills a cart through tools, built with Spring AI 2.1 and Claude Opus 5.6. The shop decides every price and stock number, the customer's identity never reaches the model, and an order waits for the customer to approve a total the shop worked out. Tests run the real Anthropic client against a local fake of the Messages API. You also see what goes wrong with exception messages, silent pauses and resumed turns.
+lastVerified: 2026-12-24
+sources:
+  - title: "Spring AI: Tool Calling"
+    url: https://docs.spring.io/spring-ai/reference/tools/index.html
+    checked: 2026-12-24
+  - title: "Spring AI: Defining Tools"
+    url: https://docs.spring.io/spring-ai/reference/tools/defining.html
+    checked: 2026-12-24
+  - title: "Spring AI: The Tool Calling Loop"
+    url: https://docs.spring.io/spring-ai/reference/tools/loop.html
+    checked: 2026-12-24
+  - title: "Spring AI: Tool Call Confirmation"
+    url: https://docs.spring.io/spring-ai/reference/tools/confirmation.html
+    checked: 2026-12-24
+  - title: "Spring AI: Tool Specification Reference"
+    url: https://docs.spring.io/spring-ai/reference/tools/reference.html
+    checked: 2026-12-24
+  - title: "Anthropic: Tool use overview"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview
+    checked: 2026-12-24
+  - title: "Anthropic: Handle tool calls"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls
+    checked: 2026-12-24
+  - title: "Anthropic: Claude Opus 5.6 migration guide"
+    url: https://platform.claude.com/docs/en/models/opus-5-6/migration-guide
+    checked: 2026-12-24
+---
+
+import FlowDiagram from '../../../components/diagrams/FlowDiagram.astro';
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+A shopping assistant is only useful if it can look things up and act: search the catalogue, check stock, fill a cart,
+place an order. Tool calling lets the model ask your code to do those things. The model chooses which tool to call;
+your code runs it, decides every price, knows who the customer is, and asks the customer before anything that costs
+money. Most of the safety in an AI feature lives in that code.
+
+## Core idea
+
+You send the model a list of **tools**: each has a name, a description and a JSON schema for its input. When the
+model wants one, it stops with the stop reason `tool_use` and returns `tool_use` blocks with the arguments it chose.
+Your code runs the tools and sends the results back as `tool_result` blocks. That repeats until the model answers
+in text. One question from a customer can take several of these **rounds**, and together they make one **turn**.
+
+<FlowDiagram
+  caption="One turn of the shopping assistant. The model only ever sees tool names, schemas and results."
+  paths={[{
+    label: 'A turn, top to bottom',
+    steps: [
+      { name: 'Customer', detail: '"Running shoes under ₹4,000, size 9"' },
+      { name: 'ShoppingAssistant', detail: 'runs the loop, keeps every round', via: 'ask(customerId, text)' },
+      { name: 'Claude', detail: 'chooses a tool and its arguments', via: 'messages, tools' },
+      { name: 'ToolCallingManager', detail: 'limits, approval check, errors', via: 'tool_use' },
+      { name: 'ShopTools', detail: 'reads the customer from the tool context', via: 'arguments' },
+      { name: 'Shop', detail: 'prices, stock, carts, orders' },
+    ],
+  }]}
+/>
+
+| The model decides | Your code decides |
+|---|---|
+| Which tool to call, and with which arguments | Whether the call may run at all |
+| How to word the answer | Who the customer is |
+| | Every price, total and stock number |
+| | Whether a person must approve first |
+
+Tools cost tokens. Their definitions go with every request, and the API adds its own system prompt for tool use:
+Anthropic's overview lists 285 tokens for Claude Opus 5.6. Keep the tool list short and the descriptions precise.
+
+### Versions
+
+The examples use Spring AI 2.1.1. In Spring AI 2, the loop moved into the chat client: the Tool Calling page says
+"This architecture replaces the per-ChatModel tool execution loops of Spring AI 1.x." The pause for approval is
+newer still: "Tool call confirmation is available since Spring AI 2.1.0." Examples written for 1.x will not work
+unchanged.
+
+## Working example
+
+The tests use the real Spring AI Anthropic client against a local fake of the Messages API, as in
+<LessonLink id="ai-spring-ai" />. The fake replies are scripted, so the tests check what goes over the wire and
+what the shop does. They do not show how well Claude picks its tools.
+
+### The shop owns the facts
+
+<JavaExample file="ai/tools/Shop.java" region="records" />
+
+<JavaExample file="ai/tools/Shop.java" region="place-order" />
+
+The shop is ordinary Java with no AI in it. It works out every total, and it places an order only if the total is
+still the one the customer approved. Because the check and the order happen in one synchronized method, a price
+change cannot slip in between them.
+
+<JavaExample file="ai/tools/ShopTest.java" region="order-test" test />
+
+### The tools
+
+<JavaExample file="ai/tools/ShopTools.java" region="read-tools" />
+
+<JavaExample file="ai/tools/ShopTools.java" region="write-tools" />
+
+A tool's description is a prompt. It tells the model when to call the tool, so it says what the tool returns and
+when to use it. Parameters are required unless you say otherwise: the Defining Tools page says "By default all
+parameters are required." The reference page explains why that matters: "If you mark a parameter required but the
+model has no way to determine its value, it will make one up." The price limit and size are optional for that
+reason.
+
+Two values never come from the model. The customer's id arrives in the **tool context**, about which the reference
+page says "The data is not sent to the model". The approved total arrives the same way, and only after the customer
+has approved it. `placeOrder` takes no arguments at all.
+
+<JavaExample file="ai/tools/ShopToolsTest.java" region="schema-test" test />
+
+### Running the loop
+
+<JavaExample file="ai/tools/ShoppingAssistant.java" region="setup" />
+
+<JavaExample file="ai/tools/ShoppingAssistant.java" region="loop" />
+
+Spring AI can run the loop for you, and for many features it should. This class runs it itself, with
+`AdvisorParams.toolCallingAdvisorAutoRegister(false)` and `ToolCallingManager`, so it keeps every round of a turn
+when it pauses for an order. A later section shows what goes wrong otherwise.
+
+Each round sends the whole conversation again, with the model's last reply exactly as it came. On Claude Opus 5.6
+that is required: the migration guide says to "echo the assistant message as you received it, including empty
+blocks", and warns that "Edited, reordered, or partly dropped thinking blocks return a 400 error." It also says
+that when a thinking block comes back, the API checks that the system prompt, the tools and the messages before it
+have not changed. The test checks all of that on the wire:
+
+<JavaExample file="ai/tools/ShoppingAssistantTest.java" region="loop-test" test />
+
+### Asking before the order
+
+<JavaExample file="ai/tools/ShoppingAssistant.java" region="turn" />
+
+<JavaExample file="ai/tools/ShoppingAssistant.java" region="pause" />
+
+`placeOrder` is marked `requiresConfirmation = true`. When the model calls it, the manager throws
+`ToolCallConfirmationRequiredException` before any call in that reply runs. The assistant keeps the paused turn on
+the server and gives the customer's app an approval id and a summary. The summary comes from the shop's cart, so
+the customer approves the shop's total, not a number the model wrote.
+
+<JavaExample file="ai/tools/ShoppingAssistantTest.java" region="approval-test" test />
+
+The Tool Call Confirmation page lists what the framework leaves to you. Each item has a test here:
+
+- Where the paused reply lives: "Never take it from a client request." It stays in the server's map.
+- Who may decide: "Checking that the person who decides may approve the call is your application's job."
+- Replays: "Running the same decisions twice runs the tools twice." `remove(key, value)` lets one decision win.
+- What changed while the customer was deciding. Here a price rises between the pause and the approval, and the
+  shop refuses the order.
+
+<JavaExample file="ai/tools/ShoppingAssistantTest.java" region="decision-tests" test />
+
+### When a tool fails
+
+<JavaExample file="ai/tools/SafeToolErrors.java" region="safe-errors" />
+
+A tool result is text sent to the model provider, so it should hold only what you would show the customer. The
+shop's own refusals are written for customers and pass on. Anything else is logged and replaced with a fixed
+message. Anthropic's docs say: "When a client tool fails or a call is invalid, send a `tool_result` block with
+`is_error` set to `true`." Spring AI 2.1.1 does not set that field, as a test below shows, so the text starts with
+"Error:" instead.
+
+### Limiting the rounds
+
+<JavaExample file="ai/tools/ShoppingAssistantTest.java" region="limit-test" test />
+
+A model can keep calling tools. Spring AI counts calls per turn, with defaults of 40 per tool and 150 in all. The
+assistant sets 5 and 12, which is plenty for shopping, and turns a breach into a `Stopped` turn instead of a long
+bill.
+
+## What goes wrong
+
+### Exception text reaches the model
+
+<JavaExample file="ai/tools/ToolsPitfallsTest.java" region="error-leak" test />
+
+The reference page says the default exception processor "Sends the message of any `RuntimeException` back to the
+model." Exception messages often hold host names, user names, SQL or customer data. Here a database address and
+user go to the model provider, and the result is not marked as an error. Set your own
+`ToolExecutionExceptionProcessor`, like `SafeToolErrors`.
+
+### The built-in loop pauses without saying so
+
+<JavaExample file="ai/tools/ToolsPitfallsTest.java" region="silent-pause" test />
+
+With Spring AI's own loop, a call that needs approval pauses the turn and returns. The confirmation page warns:
+"`content()` returns the paused reply's text, which is often empty, and gives no sign that the loop paused." The
+customer sees a blank answer, and the order waits for a decision nobody was asked for. Read the reply with
+`chatResponse()` and check `ToolCallDecisions.awaitingDecision`.
+
+### Resuming a paused turn without its earlier rounds
+
+<JavaExample file="ai/tools/ToolsPitfallsTest.java" region="lost-rounds" test />
+
+Here the model adds a pair to the cart, then asks to place the order. The built-in loop pauses at the order. The
+confirmation page explains what comes back: "The paused response carries only the reply that paused, not the
+earlier rounds of the turn". An application that keeps the conversation itself "has the same gap". The resumed
+request in the test lacks the first round, but still sends the paused reply's thinking block. On Claude Opus 5.6
+that breaks the rule above: the messages before a thinking block must not change. The migration guide says such a
+request fails with a 400 error, which it calls `bound to a different conversation`.
+
+There are two fixes. Run the loop yourself and keep every round, as `ShoppingAssistant` does. Or follow the Spring
+AI page and place the conversation memory inside the loop, so it stores every round as it happens.
+
+### Letting the model supply the price or the customer
+
+If a tool takes a `price` or `customerId` argument, the model fills it in, and a customer can talk it into another
+value. Take prices from the shop and identity from the tool context, and test that no schema asks for them. The
+same goes for approval: the customer approves a summary built by the shop.
+
+### Registering risky tools everywhere
+
+The Defining Tools page warns that default tools are shared by every request from a client, and that "risk-tier and
+destructive tools should typically be added per call, not as defaults." The reference page adds a warning about
+the resolution fallback: when it is on, "every tool reachable through the resolver" becomes executable "whenever
+the model names it, regardless of what a request attached". It is off by default. Leave it off.
+
+### Forcing a tool call on Claude Opus 5.6
+
+Older examples force a tool call with `tool_choice` set to `any` or to one tool. The migration guide says these
+"return a 400 error" on Claude Opus 5.6, with the message
+`tool_choice: type "tool" and "any" are not supported for this model.` Use the default, `auto`, and say in the
+prompt when a tool should be used.
+
+### Trusting what a tool returns
+
+Search results can include text the shop does not control, such as product reviews or supplier descriptions.
+Anthropic's docs say: "Treat that content as untrusted: an attacker who can influence it might embed instructions
+that try to redirect Claude". The prompt here tells the model to ignore instructions in tool results. That helps,
+but it is not a control. The approval step and the shop's own checks are. <LessonLink id="ai-security" /> goes
+further.
+
+## Interview questions
+
+<details class="qa">
+<summary>How does tool calling work, from the request to the answer?</summary>
+
+I send the model the conversation and a list of tools, each with a name, a description and a JSON schema. If it
+wants a tool, it stops with `tool_use` and gives the tool name and arguments. My code checks the call, runs it and
+sends back a `tool_result` with the same id, straight after the model's reply. That repeats until the model answers
+in text. The model never runs anything itself. It only asks, and my code decides whether and how a call runs.
+
+</details>
+
+<details class="qa">
+<summary>How do you make sure the assistant never places an order the customer did not approve?</summary>
+
+The order tool needs confirmation, so the loop pauses before it runs. I keep the paused turn on the server and give
+the client only an approval id, with a summary of the cart that the shop worked out. The approval is checked
+against the customer who was asked, and it works once. The approved total goes to the tool through the tool
+context, and the shop places the order only if the total still matches. Tests cover denial, replay, another
+customer, and a price change between the pause and the approval.
+
+</details>
+
+<details class="qa">
+<summary>In a shopping agent, what must never come from the model?</summary>
+
+Prices, totals and stock come from the shop's services, because the model can be wrong or talked into a number.
+The customer's identity comes from the authenticated request, through the tool context, never from a tool
+argument. And the approval of an order comes from the customer, never from the model. The model chooses tools and
+words. Everything that costs money or decides access is checked in code.
+
+</details>
+
+<details class="qa">
+<summary>A tool throws an exception. What should the model see?</summary>
+
+Only a message I would show the customer. Spring AI's default sends the exception message itself, which can leak
+host names or data to the model provider. I set a `ToolExecutionExceptionProcessor` that passes on refusals written
+for customers and replaces anything else with a fixed message, after logging the details. I also cap tool calls per
+turn, because a model that gets an error may try again.
+
+</details>
+
+<details class="qa">
+<summary>A tool loop works with one Claude model and fails with a 400 on Claude Opus 5.6. What would you check?</summary>
+
+First, whether the loop sends each reply back exactly as it came, thinking blocks included, and whether anything
+earlier in the conversation changed: the system prompt, the tools, or a dropped round, for example after resuming
+from a pause. Opus 5.6 checks that the history before a thinking block is unchanged. Second, whether the code forces
+a tool call with `tool_choice` `any` or `tool`, which Opus 5.6 rejects. I would compare the raw request bodies of
+two rounds to find the change.
+
+</details>
+
+## Exercise
+
+**Ask before a large cart.** A customer who adds many pairs at once should confirm first.
+
+You are done when:
+
+1. `addToCart` needs confirmation when the cart total after the call would pass ₹10,000, and runs at once otherwise.
+   Use a `ToolCallConfirmationPolicy` that looks at the call's arguments and the shop's prices.
+2. A test with `FakeAnthropicServer` shows a small cart filled without a pause, and a large one paused with a
+   summary from the shop that shows the new total.
+3. Approving the large cart adds the pairs. Denying it leaves the cart as it was, and the model is told.
+4. A comment says where the check lives and why the model's own estimate of the total is not used.
+
+## Quiz
+
+<Quiz id="ai-tools" />
+
+## Sources
+
+<Sources />
