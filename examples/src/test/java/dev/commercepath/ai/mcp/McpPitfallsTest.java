@@ -164,11 +164,9 @@ class McpPitfallsTest {
         JsonNode listed = result(send(mvc, null, "tools/list", Map.of()));
         JsonNode placeOrder = listed.path("tools").valueStream()
                 .filter(tool -> tool.path("name").asString().equals("placeOrder")).findFirst().orElseThrow();
-        System.out.println("MCP BRIDGED " + placeOrder);
         assertThat(placeOrder.has("annotations")).isFalse();   // nothing tells the client it needs approval
 
         JsonNode called = result(send(mvc, null, "tools/call", call("placeOrder", Map.of())));
-        System.out.println("MCP BRIDGED CALL " + called);
         // The call reached the method. Only the method's own check, that an approved total came with it, stopped it.
         assertThat(called.path("content").get(0).path("text").asString()).contains("without an approved total");
         assertThat(shop.orders()).isEmpty();

@@ -58,7 +58,6 @@ class McpSecurityTest {
     @Test
     void withoutATokenTheServerSaysWhereToGetOne() throws Exception {
         HttpResponse<String> response = post(null, null);
-        System.out.println("MCP 401 " + response.headers().map());
         assertThat(response.statusCode()).isEqualTo(401);
         // The URL is built from the request's own host: behind a proxy, the app must see the public host.
         assertThat(response.headers().firstValue("WWW-Authenticate")).hasValue("Bearer resource_metadata=\"http://"
@@ -75,7 +74,24 @@ class McpSecurityTest {
     void aTokenWithoutTheReadScopeIsForbidden() throws Exception {
         String noScope = TestTokens.customer(claims -> claims.audience(List.of(McpTokens.RESOURCE))
                 .claim("scope", "orders:read"));
-        assertThat(post(noScope, null).statusCode()).isEqualTo(403);
+        HttpResponse<String> response = post(noScope, null);
+        assertThat(response.statusCode()).isEqualTo(403);
+        // Which scope to ask for, and where to read about this server: what a client needs to step up.
+        assertThat(response.headers().firstValue("WWW-Authenticate")).hasValue("Bearer error=\"insufficient_scope\", "
+                + "scope=\"catalogue:read\", resource_metadata=\"http://localhost:" + port
+                + "/.well-known/oauth-protected-resource\"");
+    }
+
+    @Test
+    void otherPathsGetSpringsPlainRefusal() throws Exception {
+        try (HttpClient http = HttpClient.newHttpClient()) {
+            HttpResponse<String> response = http.send(HttpRequest.newBuilder(
+                    URI.create("http://localhost:" + port + "/actuator"))
+                    .header("Authorization", "Bearer " + McpTokens.reader("c-other-1")).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).isEqualTo(403);
+            assertThat(response.headers().firstValue("WWW-Authenticate").orElseThrow()).doesNotContain("scope=");
+        }
     }
 
     @Test
@@ -84,7 +100,6 @@ class McpSecurityTest {
             HttpResponse<String> response = http.send(HttpRequest.newBuilder(
                     URI.create("http://localhost:" + port + "/.well-known/oauth-protected-resource")).build(),
                     HttpResponse.BodyHandlers.ofString());
-            System.out.println("MCP METADATA " + response.body());
             JsonNode metadata = JsonMapper.builder().build().readTree(response.body());
             assertThat(metadata.path("resource").asString()).isEqualTo(McpTokens.RESOURCE);
             assertThat(metadata.path("authorization_servers").get(0).asString()).isEqualTo(TestTokens.ISSUER);
@@ -99,7 +114,6 @@ class McpSecurityTest {
     @Test
     void aPageFromAnotherSiteIsRefused() throws Exception {
         HttpResponse<String> response = post(McpTokens.reader("c-origin-1"), "https://evil.example");
-        System.out.println("MCP ORIGIN " + response.statusCode() + " " + response.body());
         assertThat(response.statusCode()).isEqualTo(403);
     }
 
@@ -107,7 +121,6 @@ class McpSecurityTest {
     void theShopsOwnPageAndClientsWithoutAnOriginAreServed() throws Exception {
         assertThat(post(McpTokens.reader("c-origin-2"), "https://shop.example.com").statusCode()).isEqualTo(200);
         HttpResponse<String> response = post(McpTokens.reader("c-origin-3"), null);
-        System.out.println("MCP LIST " + response.statusCode() + " " + response.headers().map() + " " + response.body());
         assertThat(response.statusCode()).isEqualTo(200);
     }
     // endregion origin-tests

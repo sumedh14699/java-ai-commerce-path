@@ -119,7 +119,6 @@ class McpHostTest {
         }
         String toolCall = sentToMcp.stream().filter(body -> body != null && body.contains("\"tools/call\""))
                 .findFirst().orElseThrow();
-        System.out.println("MCP TOOLS/CALL " + toolCall);
         assertThat(toolCall).contains("\"_meta\"").contains("\"sessionSecret\":\"s3cr3t\"");
         assertThat(api.requests()).allSatisfy(request -> assertThat(request.rawBody()).doesNotContain("s3cr3t"));
     }
