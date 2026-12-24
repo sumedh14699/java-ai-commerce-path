@@ -15,6 +15,9 @@ sources:
   - title: "Redis: DECR"
     url: https://redis.io/docs/latest/commands/decr/
     checked: 2026-12-24
+  - title: "Redis: Cluster specification, hash tags"
+    url: https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/
+    checked: 2026-12-24
   - title: "Redis: Key eviction"
     url: https://redis.io/docs/latest/develop/reference/eviction/
     checked: 2026-12-24
@@ -135,6 +138,15 @@ such as one-time passwords.
 
 <JavaExample file="design/cases/RedisDownTest.java" region="redis-down-test" test />
 
+A refused connection fails at once. A Redis that accepts connections and never answers is worse. Lettuce, the
+Redis client used here, waits 60 seconds for a command unless told otherwise, so failing open would still hold
+every search for a minute. Give the limiter's connection a timeout of a few hundred milliseconds:
+
+<JavaExample file="design/cases/RedisDownTest.java" region="hung-redis" test />
+
+With a 200 ms timeout the limiter fails open in under 5 seconds, the bound the test asserts. When this was checked,
+the same call with the default timeout waited about 61 seconds.
+
 RFC 9110 allows `Retry-After` to be a date or "a number of seconds to delay after receiving the response", and the
 number must be "a non-negative decimal integer". So a wait of 1.2 seconds is sent as 2, rounded up so the client
 does not come back too early.
@@ -195,10 +207,12 @@ sell more than 20, keep the site up, and let no customer take two.
 
 <JavaExample file="design/cases/FlashSaleNumbersTest.java" region="numbers" test />
 
-Every sale must change the same row, and a row can be changed by one transaction at a time. If each sale holds the
-lock for 5 ms, an assumption, that row allows about 200 sales a second while 3,300 buyers a second arrive. Making
-the row faster does not change the shape of the problem. Most buyers must be turned away before they reach the
-database.
+While units remain, every sale changes the same row, one transaction at a time. At 5 ms each, an assumption, the
+20 units are gone in a tenth of a second. After that the row's lock no longer matters, because
+`available >= 1` matches nothing. The problem is everyone else. Thousands of buyers a second would each open a
+transaction and hold a pooled connection, only to be told no, in a database the rest of the shop shares. If a
+quarter of them press at 10:00:00, Little's law asks for 250 connections at once. Most buyers must be turned away
+before they reach the database.
 
 <FlowDiagram
   caption="Redis turns away everyone after the first 20, so they never reach the database. PostgreSQL still decides who buys."
@@ -208,7 +222,7 @@ database.
       steps: [
         { name: 'Buyer' },
         { name: 'Sale API', via: 'HTTPS' },
-        { name: 'Redis stock gate', detail: 'take one unit if any are left', via: 'one script' },
+        { name: 'Redis stock gate', detail: 'take a unit if any are left; remember who got one', via: 'one script' },
         { name: 'PostgreSQL', detail: 'insert the order, then take one unit if available >= 1', via: 'only if the gate let them in' },
       ],
     },
@@ -220,7 +234,14 @@ database.
 <JavaExample file="design/cases/StockGateTest.java" region="gate-test" test />
 
 The gate takes a unit only when one is left, so the counter never goes below zero, and a unit given back is really
-available again. A missing counter is an error, not "sold out".
+available again. It also remembers who it let in. A buyer it let in before is let through again without taking a
+unit, because their request is probably a retry: the first attempt may have bought the last unit and then timed
+out. Without this, that buyer would be told "sold out" about a television they own. Only buyers who were let in
+can come back this way, so the database still sees about as many visits as there are units.
+
+A missing counter is an error, not "sold out", and giving a unit back never creates one. Both keys contain
+`{TV-55}`, a *hash tag*. In a Redis cluster, "only the substring between `{` and `}` is hashed in order to obtain
+the hash slot", so the two keys land in the same slot and one script can use both.
 
 <JavaExample file="design/cases/FlashSale.java" region="buy" />
 
@@ -232,13 +253,18 @@ right. The database is the authority; the gate is an optimisation.
 
 <JavaExample file="design/cases/FlashSaleTest.java" region="retry-test" test />
 
-The primary key on `(sku, customer_id)` makes a second press of Buy, or a retry after a timeout, a no-op, and its
-unit goes back to the gate. A purchase that fails in the database also gives its unit back.
+The primary key on `(sku, customer_id)` makes a second press of Buy, or a retry after a timeout, a no-op. The
+customer is told they already bought it, even after the last unit has gone. A purchase that fails in the database
+gives its unit back.
 
-Two things this case leaves to later lessons: holding a unit for a few minutes while the customer pays, and
-releasing it if they do not, are in <LessonLink id="commerce-cart-inventory" />. Many real sales also put buyers in
-a queue, a *waiting room*, and let them in at the rate the system can serve; the gate above is the simplest form of
-the same idea.
+One gap remains. If the instance dies after the gate took a unit and before the database committed, the counter is
+one too low. If that buyer retries, the gate lets them through again, and the database, which still has the unit,
+sells it to them, as the last test shows. If they never come back, the unit stays unsold until someone resets the
+counter from PostgreSQL. In my view, that is an acceptable cost in a sale, but say it out loud in an interview.
+
+Holding a unit for a few minutes while the customer pays, and releasing it if they do not, is in
+<LessonLink id="commerce-cart-inventory" />. Many real sales also put buyers in a queue, a *waiting room*, and let
+them in at the rate the system can serve; the gate above is the simplest form of the same idea.
 
 ### Order system
 
@@ -247,16 +273,24 @@ must never be charged without an order, and an order must never be confirmed wit
 another system, so every step can fail halfway.
 
 <FlowDiagram
-  caption="The order and its event are saved together. Everything after that reacts to events and must cope with seeing one twice."
+  caption="Each change to the order is saved with its event, and the confirmation waits for the payment. Every consumer must cope with seeing an event twice."
   paths={[
     {
       label: 'Placing an order',
       steps: [
         { name: 'Checkout', detail: 'POST /orders with an Idempotency-Key' },
-        { name: 'Order service', detail: 'saves the order and an OrderPlaced outbox row, in one transaction', via: 'HTTPS' },
+        { name: 'Order service', detail: 'saves the order, pending, and an OrderPlaced outbox row, in one transaction', via: 'HTTPS' },
         { name: 'Relay', detail: 'publishes unpublished outbox rows', via: 'reads the outbox' },
         { name: 'Kafka topic order-events', detail: 'key = order id', via: 'send' },
-        { name: 'Payment, stock and email consumers', detail: 'each ignores an event it has seen', via: 'consume' },
+        { name: 'Payment and stock consumers', detail: 'each ignores an event it has seen', via: 'consume' },
+      ],
+    },
+    {
+      label: 'Confirming it',
+      steps: [
+        { name: 'Payment consumer', detail: 'the provider says the payment succeeded' },
+        { name: 'Order service', detail: 'marks the order confirmed, with an OrderConfirmed outbox row', via: 'PaymentSucceeded, through Kafka' },
+        { name: 'Email consumer', detail: 'sends the confirmation, once', via: 'OrderConfirmed, through Kafka' },
       ],
     },
   ]}
@@ -271,7 +305,7 @@ answer each one with tests.
 | After saving, before publishing | No event, ever | The outbox: <LessonLink id="kafka-patterns">Kafka patterns</LessonLink> |
 | After publishing, before marking | The event twice | An idempotent consumer: <LessonLink id="kafka-patterns">Kafka patterns</LessonLink> |
 | The payment call times out | Charged or not? Unknown | Ask the provider, with the same key: <LessonLink id="resilience">Resilience</LessonLink> |
-| One event can never be handled | The partition stops | A dead-letter topic: <LessonLink id="kafka-patterns">Kafka patterns</LessonLink> |
+| One event can never be handled | Skipped after ten tries, or a stuck partition | A dead-letter topic: <LessonLink id="kafka-patterns">Kafka patterns</LessonLink> |
 
 The payment row deserves a sentence in any interview. A timeout means you do not know whether the customer was
 charged. Retrying with a new request might charge them twice; giving up might ship nothing to someone who paid. In
@@ -340,12 +374,13 @@ must be resolved, not retried as if it were new.
 <details class="qa">
 <summary>Design a rate limiter for an API that runs on twenty instances.</summary>
 
-I keep one token bucket per client in Redis, because a limit kept in each instance lets a client through once per
-instance. Each request runs one Lua script that refills the bucket from Redis's own clock, takes a token if there
+I keep one token bucket per client in Redis, because a limit kept in each instance gives a client the full limit
+on every instance. Each request runs one Lua script that refills the bucket from Redis's own clock, takes a token if there
 is one, and sets an expiry, all atomically, so two instances cannot take the same last token. A refused request
 gets `429` with `Retry-After` in whole seconds. I decide up front what happens when Redis is down: fail open for
-browsing, fail closed for things like one-time passwords. And I keep the script short, because Redis runs nothing
-else while it runs.
+browsing, fail closed for things like one-time passwords. I give the Redis client a short timeout, because a Redis
+that hangs would otherwise hold every request. And I keep the script short, because Redis runs nothing else while
+it runs.
 
 </details>
 
@@ -368,8 +403,10 @@ Overselling and falling over are different problems. For overselling, the databa
 `available = available - 1 WHERE available >= 1`, and a unique key per customer and product so a retry cannot take
 a second unit. For falling over, I put a counter in Redis in front: a script that takes a unit only if one is left,
 so only about as many buyers as there are units reach the database. If the counter is wrong, the database still
-sells the right number. I also handle the gaps: a unit goes back to the counter when a purchase fails, and a
-missing counter is an error, not "sold out".
+sells the right number. The counter also remembers who it let in, so a retry after a timeout is told it bought,
+not that the sale is over. A unit goes back when a purchase fails, and a missing counter is an error, not "sold
+out". One gap remains: if an instance dies between the counter and the database, that unit waits for the buyer's
+retry or for a reset from the database.
 
 </details>
 

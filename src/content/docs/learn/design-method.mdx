@@ -9,6 +9,9 @@ sources:
   - title: "Google SRE book, chapter 22: Addressing Cascading Failures"
     url: https://sre.google/sre-book/addressing-cascading-failures/
     checked: 2026-12-24
+  - title: "PostgreSQL 17: Table partitioning, limitations"
+    url: https://www.postgresql.org/docs/17/ddl-partitioning.html#DDL-PARTITIONING-DECLARATIVE-LIMITATIONS
+    checked: 2026-12-24
 ---
 
 import FlowDiagram from '../../../components/diagrams/FlowDiagram.astro';
@@ -115,9 +118,13 @@ One table holds the updates:
 
 | Column | Why |
 |---|---|
-| `event_id` | The courier's id for the update; unique, so a repeat is ignored |
+| `event_id`, `happened_at` | Unique together, so a repeat is ignored. `happened_at` also splits the table by month |
 | `order_id`, `happened_at` | Indexed together: one order's updates, in time order |
 | `status`, `received_at` | What happened, and when we heard about it |
+
+Why is the unique key two columns, when the courier's `event_id` is unique alone? Because the table is split by
+month, and PostgreSQL requires it: on a partitioned table, "the constraint's columns must include all of the
+partition key columns". A resend carries the same `happened_at`, so the pair still catches it.
 
 ### 4. Simple design
 
@@ -160,8 +167,8 @@ order id cannot help with an update the courier itself sent late.
 <JavaExample file="design/method/TrackingTimelineTest.java" region="timeline-test" test />
 
 The page orders updates by when they happened, not when they arrived, and a unique event id turns a repeat into a
-no-op. In the service, these rules are a unique key on `event_id` and a query ordered by `happened_at`; the
-idempotent consumer in <LessonLink id="kafka-patterns" /> is the same idea.
+no-op. In the service, these rules are the unique key on `event_id` and `happened_at`, and a query ordered by
+`happened_at`; the idempotent consumer in <LessonLink id="kafka-patterns" /> is the same idea.
 
 ### 6. Failures and trade-offs
 
@@ -170,10 +177,15 @@ idempotent consumer in <LessonLink id="kafka-patterns" /> is the same idea.
 | The consumer falls behind | An old status | Show "updated at 14:05"; alert on consumer lag |
 | A courier sends a bad update | Nothing changes | Send it to a dead-letter topic |
 | The database is down | An error | Page someone; the write path keeps queuing |
-| Traffic grows 10 times | Slower pages | Cache each order for 30 s; the 1-minute freshness target allows it |
+| Traffic grows 10 times | Slower pages | Add read replicas; the 1-minute freshness target allows their lag |
 
 The last row is a common follow-up question. Re-run the estimate at 3,500 reads a second, find the first thing that
-breaks, and change only that. Caching is covered in <LessonLink id="spring-caching" />.
+breaks, and change only that. A *read replica* is a copy of the database that follows the primary and answers
+reads. It is always a little behind, which the one-minute freshness target allows, as long as you watch the lag.
+
+The tempting answer, a cache, barely helps here, and the numbers show why. Each order's page is opened about five
+times a day, so two views of one order rarely fall within the same 30 seconds, and almost every read would miss. A
+cache pays off when many reads ask for the same thing; see <LessonLink id="spring-caching" />.
 
 ## What goes wrong
 
@@ -244,9 +256,10 @@ nothing, I don't spend time on it.
 <summary>The interviewer says: "Now it has ten times the traffic." What do you do?</summary>
 
 I re-run the estimates with the new numbers and look for the first thing that breaks, not for a new architecture.
-For the order tracking page, reads go to about 3,500 a second. If that is too much for the database, I cache each
-order for a short time, because the requirement allows a minute of staleness. If the writes become the limit, I
-add consumers to the group, up to one per partition. I change the one part that breaks, and say what it costs.
+For the order tracking page, reads go to about 3,500 a second. If that is too much for one database, I add read
+replicas, because the requirement allows a minute of staleness, and I watch their lag. I would not reach for a
+cache: each order is viewed about five times a day, so almost every read would miss. If the writes become the
+limit, I add consumers to the group, up to one per partition. I change the one part that breaks, and say what it costs.
 
 </details>
 
