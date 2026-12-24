@@ -18,6 +18,7 @@ export const registry: Record<string, () => Promise<AnyAlgorithm>> = {
   'backtracking': () => import('./backtracking.ts').then((m) => m.backtracking as AnyAlgorithm),
   'graphs': () => import('./graphs.ts').then((m) => m.graphs as AnyAlgorithm),
   'graphs-advanced': () => import('./graphs-advanced.ts').then((m) => m.graphsAdvanced as AnyAlgorithm),
+  'dp-1d': () => import('./dp-1d.ts').then((m) => m.dp1d as AnyAlgorithm),
 };
 
 export function hasAlgorithm(id: string): boolean {
