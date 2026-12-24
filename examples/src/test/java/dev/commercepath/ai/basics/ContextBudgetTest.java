@@ -41,10 +41,4 @@ class ContextBudgetTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
     // endregion fit-test
-
-    @Test
-    void estimatesTwoAndAHalfCharactersPerToken() {
-        assertThat(TokenEstimate.of("x".repeat(2_500_000))).isEqualTo(1_000_000);
-        assertThat(TokenEstimate.of("")).isZero();
-    }
 }

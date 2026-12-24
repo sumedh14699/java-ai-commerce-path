@@ -17,7 +17,7 @@ import org.springframework.ai.chat.model.ChatModel;
 import tools.jackson.databind.JsonNode;
 
 /** What Spring AI's Anthropic model really sends, checked against a local server instead of the paid API. */
-class AnthropicWireTest {
+class ClaudeModelsTest {
 
     // region wire-test
     @Test
@@ -32,6 +32,7 @@ class AnthropicWireTest {
             FakeAnthropicServer.Request sent = api.onlyRequest();
             assertThat(sent.path()).isEqualTo("/v1/messages");
             assertThat(sent.header("anthropic-version")).isEqualTo("2026-10-21");
+            assertThat(sent.header("authorization")).isEqualTo("Bearer test-key");
             JsonNode body = sent.body();
             assertThat(body.path("model").asString()).isEqualTo("claude-opus-5-6");
             assertThat(body.path("max_tokens").asInt()).isEqualTo(16_000);
