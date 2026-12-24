@@ -84,8 +84,8 @@ class SlidingWindowTest {
 
         @Test
         void findsRunsBetweenRepeats() {
-            assertThat(SlidingWindow.longestUniqueRun("abcabcbb")).isEqualTo(3);
-            assertThat(SlidingWindow.longestUniqueRun("pwwkew")).isEqualTo(3);
+            assertThat(SlidingWindow.longestUniqueRun("shopshoes")).isEqualTo(5);   // "pshoe"
+            assertThat(SlidingWindow.longestUniqueRun("teeth")).isEqualTo(3);       // "eth"
             assertThat(SlidingWindow.longestUniqueRun("dvdf")).isEqualTo(3);
         }
 
@@ -144,7 +144,7 @@ class SlidingWindowTest {
 
         @Test
         void findsTheShortestRun() {
-            assertThat(SlidingWindow.shortestRunWithSumAtLeast(new int[] {2, 3, 1, 2, 4, 3}, 7)).isEqualTo(2);
+            assertThat(SlidingWindow.shortestRunWithSumAtLeast(new int[] {1, 4, 2, 2, 5, 1, 3}, 9)).isEqualTo(3);   // 2 + 2 + 5
         }
 
         @Test

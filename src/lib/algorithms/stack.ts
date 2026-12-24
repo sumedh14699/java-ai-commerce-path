@@ -391,7 +391,7 @@ export const stack: Algorithm<StackInput, unknown> = {
   defaults: {
     mode: 'brackets',
     text: '{[()()]}',
-    prices: '73, 74, 75, 71, 69, 72, 76, 73',
+    prices: '120, 115, 118, 130, 125, 110, 140, 135',
     rule: 'AND(MEMBER, OR(COUPON, FIRST_ORDER), NOT(SALE_ITEM))',
     facts: 'MEMBER, COUPON',
   },
@@ -399,7 +399,7 @@ export const stack: Algorithm<StackInput, unknown> = {
     { label: 'Balanced: {[()()]}', values: { mode: 'brackets', text: '{[()()]}' } },
     { label: 'Crossed: ([)]', values: { mode: 'brackets', text: '([)]' } },
     { label: 'Left open: ((', values: { mode: 'brackets', text: '((' } },
-    { label: 'Daily prices', values: { mode: 'next-higher', prices: '73, 74, 75, 71, 69, 72, 76, 73' } },
+    { label: 'Daily prices', values: { mode: 'next-higher', prices: '120, 115, 118, 130, 125, 110, 140, 135' } },
     { label: 'Prices only fall', values: { mode: 'next-higher', prices: '9, 7, 5, 3' } },
     { label: 'Rule: applies', values: { mode: 'rule', rule: 'AND(MEMBER, OR(COUPON, FIRST_ORDER), NOT(SALE_ITEM))', facts: 'MEMBER, COUPON' } },
     { label: 'Rule: sale item blocks it', values: { mode: 'rule', rule: 'AND(MEMBER, OR(COUPON, FIRST_ORDER), NOT(SALE_ITEM))', facts: 'MEMBER, FIRST_ORDER, SALE_ITEM' } },

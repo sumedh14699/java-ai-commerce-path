@@ -46,7 +46,7 @@ What to watch:
 - Two Sum looks up the partner *before* adding the current value. That is why `[5]` with target 10 finds nothing: a
   value cannot pair with itself.
 - In the "shared bucket" preset, `SOCK-7` and `BOT-8` land in the same bucket. They are still different keys: the set
-  compares them with `equals` and keeps both.
+  compares them with `equals` and keeps both. The same happens to 4 and 12 in "Pair found": both go to bucket 4.
 
 ## Brute force first
 

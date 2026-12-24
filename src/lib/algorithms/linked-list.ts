@@ -367,14 +367,14 @@ export const linkedList: Algorithm<LinkedListInput, unknown> = {
     mode: 'reverse',
     values: '1, 2, 3, 4, 5',
     capacity: '2',
-    ops: 'put P1, put P2, get P1, put P3, get P2, get P1',
+    ops: 'put P1, put P2, put P3, get P2, put P4, get P1, get P2',
   },
   presets: [
     { label: 'Reverse 1 to 5', values: { mode: 'reverse', values: '1, 2, 3, 4, 5' } },
     { label: 'Reverse one node', values: { mode: 'reverse', values: '7' } },
     { label: 'Middle of 5', values: { mode: 'middle', values: '1, 2, 3, 4, 5' } },
     { label: 'Middle of 4: two middles', values: { mode: 'middle', values: '1, 2, 3, 4' } },
-    { label: 'Recently viewed, capacity 2', values: { mode: 'lru', capacity: '2', ops: 'put P1, put P2, get P1, put P3, get P2, get P1' } },
+    { label: 'Recently viewed, capacity 2', values: { mode: 'lru', capacity: '2', ops: 'put P1, put P2, put P3, get P2, put P4, get P1, get P2' } },
     { label: 'Update moves a key', values: { mode: 'lru', capacity: '2', ops: 'put A, put B, put A, put C, get B, get A' } },
   ],
   parse(values): ParseResult<LinkedListInput> {

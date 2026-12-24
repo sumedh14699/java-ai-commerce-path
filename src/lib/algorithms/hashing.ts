@@ -210,10 +210,10 @@ export const hashing: Algorithm<HashingInput, unknown> = {
     { name: 'target', label: 'Target', kind: 'number', showWhen: { field: 'mode', values: ['two-sum'] } },
     { name: 'ids', label: 'Event IDs (comma separated)', kind: 'text', help: 'Up to 10, each up to 12 characters.', showWhen: { field: 'mode', values: ['duplicates'] } },
   ],
-  defaults: { mode: 'two-sum', values: '2, 11, 7, 15, 3', target: '9', ids: 'ord-1, ord-2, ord-1, ord-3, ord-2' },
+  defaults: { mode: 'two-sum', values: '4, 12, 9, 6, 13', target: '15', ids: 'ord-1, ord-2, ord-1, ord-3, ord-2' },
   presets: [
-    { label: 'Pair found', values: { mode: 'two-sum', values: '2, 11, 7, 15, 3', target: '9' } },
-    { label: 'Duplicates: 3, 3', values: { mode: 'two-sum', values: '3, 3', target: '6' } },
+    { label: 'Pair found', values: { mode: 'two-sum', values: '4, 12, 9, 6, 13', target: '15' } },
+    { label: 'Duplicates: 5, 5', values: { mode: 'two-sum', values: '5, 5', target: '10' } },
     { label: 'No pair', values: { mode: 'two-sum', values: '1, 2, 3', target: '100' } },
     { label: 'Repeat deliveries', values: { mode: 'duplicates', ids: 'ord-1, ord-2, ord-1, ord-3, ord-2' } },
     { label: 'Shared bucket', values: { mode: 'duplicates', ids: 'SOCK-7, BOT-8, SOCK-7' } },

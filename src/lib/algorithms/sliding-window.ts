@@ -362,9 +362,9 @@ export const slidingWindow: Algorithm<SlidingWindowInput, unknown> = {
     { name: 'window', label: 'Window (seconds)', kind: 'number', showWhen: { field: 'mode', values: ['rate'] } },
     { name: 'limit', label: 'Limit per window', kind: 'number', showWhen: { field: 'mode', values: ['rate'] } },
   ],
-  defaults: { mode: 'unique', values: '4, 2, 12, 3, 8, 1, 9, 7', k: '3', text: 'abcabcbb', times: '1, 2, 3, 3, 5, 8, 9, 9, 10', window: '5', limit: '3' },
+  defaults: { mode: 'unique', values: '4, 2, 12, 3, 8, 1, 9, 7', k: '3', text: 'shopshoes', times: '1, 2, 3, 3, 5, 8, 9, 9, 10', window: '5', limit: '3' },
   presets: [
-    { label: 'Repeats: "abcabcbb"', values: { mode: 'unique', text: 'abcabcbb' } },
+    { label: 'Repeats: "shopshoes"', values: { mode: 'unique', text: 'shopshoes' } },
     { label: 'All the same: "aaaa"', values: { mode: 'unique', text: 'aaaa' } },
     { label: 'Empty text', values: { mode: 'unique', text: '' } },
     { label: 'Orders, k = 3', values: { mode: 'fixed', values: '4, 2, 12, 3, 8, 1, 9, 7', k: '3' } },
