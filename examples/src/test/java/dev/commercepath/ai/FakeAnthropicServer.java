@@ -5,11 +5,13 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Queue;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import tools.jackson.databind.JsonNode;
@@ -19,6 +21,10 @@ import tools.jackson.databind.json.JsonMapper;
  * A local stand-in for the Messages API. It records each request exactly as a real client sent it, and answers
  * with a fixed text and stop reason, so a test can check what a framework puts on the wire without a key. Replies
  * queued with {@link #thenReplying} are sent first, one per request, for conversations with several rounds.
+ *
+ * <p>Every request is also checked against {@link ApiRules}, the request rules on which the real API returns 400
+ * for Claude Opus 5.6. If a request broke one, {@link #close()} fails the test, unless the test has read the
+ * problems with {@link #ruleProblems()} to check them itself.
  */
 public final class FakeAnthropicServer implements AutoCloseable {
 
@@ -37,6 +43,10 @@ public final class FakeAnthropicServer implements AutoCloseable {
     private volatile List<Map<String, Object>> replyContent = List.of(textBlock("{}"));
     private volatile String stopReason = "end_turn";
     private final Queue<Reply> queued = new ConcurrentLinkedQueue<>();
+    /** tool_use id -> signatures of the thinking blocks before it, in each reply sent so far. */
+    private final Map<String, List<String>> toolUseThinking = new ConcurrentHashMap<>();
+    private final List<String> ruleProblems = new CopyOnWriteArrayList<>();
+    private volatile boolean problemsChecked;
 
     private record Reply(List<Map<String, Object>> content, String stopReason) {
     }
@@ -51,9 +61,15 @@ public final class FakeAnthropicServer implements AutoCloseable {
             Map<String, String> headers = new TreeMap<>();
             exchange.getRequestHeaders().forEach((k, v) -> headers.put(k.toLowerCase(Locale.ROOT), String.join(",", v)));
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            JsonNode json = JSON.readTree(body);
             requests.add(new Request(exchange.getRequestMethod(), exchange.getRequestURI().getPath(), headers,
-                    body, JSON.readTree(body)));
+                    body, json));
+            for (String problem : ApiRules.check(json, toolUseThinking)) {
+                ruleProblems.add(problem);
+                System.err.println("API-RULE " + problem);
+            }
             Reply next = queued.poll();
+            remember(next == null ? replyContent : next.content());
             byte[] reply = JSON.writeValueAsBytes(Map.of(
                     "id", "msg_test",
                     "type", "message",
@@ -68,6 +84,23 @@ public final class FakeAnthropicServer implements AutoCloseable {
             exchange.close();
         });
         server.start();
+    }
+
+    private void remember(List<Map<String, Object>> content) {
+        List<String> signatures = new ArrayList<>();
+        for (Map<String, Object> block : content) {
+            if ("thinking".equals(block.get("type"))) {
+                signatures.add(String.valueOf(block.get("signature")));
+            } else if ("tool_use".equals(block.get("type"))) {
+                toolUseThinking.put(String.valueOf(block.get("id")), List.copyOf(signatures));
+            }
+        }
+    }
+
+    /** Requests that broke a rule in {@link ApiRules}, one line each. Reading them stops close() failing on them. */
+    public List<String> ruleProblems() {
+        problemsChecked = true;
+        return List.copyOf(ruleProblems);
     }
 
     public static FakeAnthropicServer start() {
@@ -128,5 +161,8 @@ public final class FakeAnthropicServer implements AutoCloseable {
     @Override
     public void close() {
         server.stop(0);
+        if (!problemsChecked && !ruleProblems.isEmpty()) {
+            throw new AssertionError("A request would get HTTP 400 from the real API: " + ruleProblems);
+        }
     }
 }

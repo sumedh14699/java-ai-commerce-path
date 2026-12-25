@@ -231,8 +231,11 @@ not both, and check the raw body after every upgrade.
 
 Unlike Spring AI 2.1.1, LangChain4j's Anthropic builder still sends a temperature you set. The Claude Opus 5.6
 migration guide lists sampling parameters among the settings to remove, and the API returns `400` for them on this
-model. The test can only show what is sent: the fake server accepts anything, which is one more reason to run a
-small check against the real API before a release.
+model. The fake server in these tests checks every request against the rules this model enforces: no sampling
+parameters, no thinking setting other than adaptive, no forced tool choice, no prefill, no schema keywords outside
+JSON Schema, and thinking blocks sent back unchanged after a tool call. This test reads the problem it expects. Any
+other test whose request broke a rule would fail. A fake can still only check the rules someone wrote into it, so run
+a small check against the real API before a release.
 
 ### Two chat models in one application
 

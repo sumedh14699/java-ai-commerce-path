@@ -120,6 +120,8 @@ class Lc4jModelsTest {
             model.chat("hi");
 
             assertThat(api.onlyRequest().body().path("temperature").asDouble()).isZero();
+            assertThat(api.ruleProblems())   // the fake server applies the real API's rule
+                    .containsExactly("temperature is sent; Claude Opus 5.6 rejects sampling parameters");
         }
     }
     // endregion temperature
