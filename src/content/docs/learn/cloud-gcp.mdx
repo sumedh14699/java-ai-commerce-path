@@ -57,6 +57,12 @@ sources:
   - title: "Pub/Sub: Authentication for push subscriptions"
     url: https://docs.cloud.google.com/pubsub/docs/authenticate-push-subscriptions
     checked: 2026-12-25
+  - title: "gcloud reference: gcloud run deploy"
+    url: https://docs.cloud.google.com/sdk/gcloud/reference/run/deploy
+    checked: 2026-12-25
+  - title: "gcloud reference: gcloud pubsub subscriptions create"
+    url: https://docs.cloud.google.com/sdk/gcloud/reference/pubsub/subscriptions/create
+    checked: 2026-12-25
   - title: "IAM: Configure Workload Identity Federation with deployment pipelines"
     url: https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines
     checked: 2026-12-25
@@ -178,7 +184,8 @@ gcloud run services update-traffic stock-events --to-tags green=100
 ```
 
 To roll back, send all traffic to the revision before it with `--to-revisions REVISION=100`. A split you set
-stays: "all subsequent deployments use that traffic split pattern going forward". So after a rollback, a new
+stays: "all subsequent deployments use that traffic split pattern going forward". `--no-traffic` does the same:
+"After a deployment with this flag the LATEST revision will not receive traffic on future deployments." So a new
 revision gets no traffic until you give it some, or go back to `update-traffic --to-latest`.
 
 Each deploy also runs a health check. Cloud Run starts an instance of the new revision and waits for its startup
@@ -209,8 +216,8 @@ message, and nothing has to keep running between messages.
       label: 'A delivery that fails',
       steps: [
         { name: 'POST /pubsub/stock', detail: 'replies 400 or 503, or no reply in time' },
-        { name: 'Retry policy', detail: 'sends it again, after a backoff if one is set', via: 'a nack' },
-        { name: 'Dead-letter topic', detail: 'after about 5 attempts, kept for a person to read', via: 'still failing' },
+        { name: 'Retry policy', detail: 'sends it again after 10 seconds, then longer, up to 10 minutes', via: 'a nack' },
+        { name: 'Dead-letter topic', detail: 'after the set number of attempts; its own subscription keeps it to read or replay', via: 'still failing' },
       ],
     },
   ]}
@@ -234,7 +241,8 @@ A push endpoint lives by these rules:
   (global)."
 - **A dead-letter topic stops the loop.** After a set number of delivery attempts, between 5 and 100 with 5 as the
   default, Pub/Sub forwards the message to a dead-letter topic. The count is approximate. Pub/Sub's own service
-  agent needs the publisher role on that topic and the subscriber role on the subscription.
+  agent needs the publisher role on that topic and the subscriber role on the subscription. Attach a subscription
+  to the dead-letter topic too: that subscription is what keeps the forwarded messages for someone to read.
 - **Only Pub/Sub may call the endpoint.** Deploy the service with `--no-allow-unauthenticated`. Give the
   subscription a service account (`--push-auth-service-account`) that has `roles/run.invoker` on this service.
   Pub/Sub then sends a signed token with each push, and "For Cloud Run only, there is a built-in authentication
@@ -280,7 +288,10 @@ steps:
 ```
 
 The new revision gets no traffic. A later step tests the `candidate` URL and then moves traffic with the same
-action's `tag_traffic` input. <LessonLink id="capstone-deploy" /> builds that check for the capstone.
+action's `tag_traffic` input. <LessonLink id="capstone-deploy" /> builds that check for the capstone. My reading
+of the flag's description: `--no-traffic` hands the traffic to the revision that had it before, and the first
+deploy of a service has no such revision. So deploy the first revision without `no_traffic`, and use this flow
+from the second deploy on.
 
 ## Working example
 
@@ -323,10 +334,12 @@ There are three outcomes:
 - **204 when the event is applied, and also when it is skipped.** Skipping an old or repeated event is a success:
   the index already holds something at least as new.
 - **400 when the message can never be read**: not JSON, not base64, no data, or no version. Pub/Sub treats it like
-  any other nack and sends it again. The dead-letter topic is what stops it, after about five attempts, and keeps
-  it for someone to read.
+  any other nack and sends it again. The dead-letter topic is what stops it, after the set number of attempts.
 - **503 when the index is down.** That is not the message's fault, so a nack is right, and the retry policy's
-  backoff spaces out the attempts until the index is back.
+  backoff spaces out the attempts. The attempt count cannot tell a 503 from a 400, though. Set enough attempts to
+  outlast the outages you plan for. With delays capped at 600 seconds, the retry policy alone cannot spread 20
+  attempts over more than about 3 hours. An event that is dead-lettered anyway can be published again later, and
+  the version check makes that safe: if a newer level has arrived since, the old one is skipped.
 
 The endpoint checks no token itself. The service is deployed with `--no-allow-unauthenticated`, so Cloud Run
 turns away any request without a valid token from an account with `roles/run.invoker` before it reaches this code.
@@ -351,8 +364,8 @@ request in flight finishes. Meanwhile Cloud Run sends new requests to other inst
 
 <JavaExample file="cloud/gcp/StartupProbeTest.java" region="probe-test" test />
 
-The test holds back an `ApplicationRunner`, which stands in for startup work such as loading the index from a
-snapshot. While it waits, a TCP connection succeeds, which is all Cloud Run's default probe checks, and a push is
+The test holds back an `ApplicationRunner`, which stands in for startup work such as loading read-only reference
+data, like the list of valid warehouses. While it waits, a TCP connection succeeds, which is all Cloud Run's default probe checks, and a push is
 already being processed. `/startup` returns 503 until the runner finishes, because Spring Boot counts the
 application as ready only "as soon as application and command-line runners have been called". Point an HTTP
 startup probe at it:
@@ -369,15 +382,17 @@ and nothing else.
 
 ### Wiring it to Pub/Sub
 
-These commands follow Google's Pub/Sub tutorial and dead-letter page, with this service's names. They were not run
-for this lesson.
+These commands follow Google's Pub/Sub tutorial, its dead-letter page and the `gcloud` reference, with this
+service's names. They were not run for this lesson.
 
 ```bash
+gcloud config set run/region REGION
 SA=PROJECT_ID.iam.gserviceaccount.com
+AGENT=service-PROJECT_NUMBER@gcp-sa-pubsub.iam.gserviceaccount.com
 
-# The service, private, running as its own service account.
+# The service: private, running as its own service account.
 gcloud iam service-accounts create stock-events
-gcloud run deploy stock-events --source . --region REGION \
+gcloud run deploy stock-events --source . \
   --no-allow-unauthenticated --service-account stock-events@$SA
 
 # The identity Pub/Sub pushes as. It may call this one service.
@@ -385,17 +400,35 @@ gcloud iam service-accounts create stock-events-pusher
 gcloud run services add-iam-policy-binding stock-events \
   --member=serviceAccount:stock-events-pusher@$SA \
   --role=roles/run.invoker
+# Lets Pub/Sub create the token it sends with each push.
+gcloud projects add-iam-policy-binding PROJECT_ID \
+  --member=serviceAccount:$AGENT \
+  --role=roles/iam.serviceAccountTokenCreator
 
-# The subscription: authenticated push and a dead-letter topic.
+# The topics, and a subscription that keeps what is dead-lettered.
+gcloud pubsub topics create stock-changed
+gcloud pubsub topics create stock-changed-dead
+gcloud pubsub subscriptions create stock-changed-dead-review \
+  --topic stock-changed-dead
+
+# The push subscription: token, deadline, backoff, dead-letter topic.
 gcloud pubsub subscriptions create stock-index --topic stock-changed \
   --push-endpoint=SERVICE_URL/pubsub/stock \
   --push-auth-service-account=stock-events-pusher@$SA \
-  --dead-letter-topic=stock-changed-dead --max-delivery-attempts=5
+  --ack-deadline=600 \
+  --min-retry-delay=10s --max-retry-delay=600s \
+  --dead-letter-topic=stock-changed-dead --max-delivery-attempts=20
+
+# Lets Pub/Sub forward to the dead-letter topic and ack the original.
+gcloud pubsub topics add-iam-policy-binding stock-changed-dead \
+  --member=serviceAccount:$AGENT --role=roles/pubsub.publisher
+gcloud pubsub subscriptions add-iam-policy-binding stock-index \
+  --member=serviceAccount:$AGENT --role=roles/pubsub.subscriber
 ```
 
-Two steps are left out here. The dead-letter topic needs the publisher and subscriber grants to Pub/Sub's service
-agent described above. To space out retries, set an exponential backoff retry policy with `--min-retry-delay` and
-`--max-retry-delay`.
+`--ack-deadline` is how long Pub/Sub waits for the reply before it tries again, and a late reply counts as a
+failed attempt. Google's tutorial sets 600 seconds, which leaves room for a cold start of the JVM. The two retry
+flags set an exponential backoff policy, here at its default delays.
 
 ## What goes wrong
 
@@ -425,6 +458,15 @@ A map that keeps the last write shows 4 in stock for a SKU that sold out, becaus
 Searches now offer a product that cannot be bought. Keeping a set of seen message IDs would not help: the late
 event has its own ID, and a publisher's retry makes a copy with a new ID too. Compare the producer's version, as
 the index does. <LessonLink id="kafka-patterns" /> makes the same point for Kafka consumers.
+
+### A short outage fills the dead-letter topic with good events
+
+The delivery count does not ask why a delivery failed. With the default policy, which resends at once, and the
+default of 5 attempts, every event that arrives while the search store is down can use up its attempts during one
+short outage. Each one goes to the dead-letter topic, and those SKUs keep a stale stock level until their next
+change. Use a backoff and more attempts, as in the commands above. Then treat the dead-letter subscription as work
+to do: once the store is back, publish the data of those messages to `stock-changed` again. Because of the
+version check, a replayed event that has since been overtaken is skipped.
 
 ### One bad message slows every message
 
@@ -529,20 +571,22 @@ long-lived is stored, so there is no key to leak or rotate.
 
 ## Exercise
 
-**Load the index at startup without losing pushes.** Add an `ApplicationRunner` that loads every stock level from
-a `StockSnapshot` interface into the index before the service reports ready. In the tests, `StockSnapshot` is a
-fake that returns a fixed list and can be made to wait or to fail.
+**Share the index between instances.** Each push reaches one instance. With two instances, the in-memory index in
+this lesson would soon hold different levels on each, which breaks rule 3 of the contract. Write
+`JdbcStockIndex`, which keeps the levels in a PostgreSQL table and applies the same rule with one conditional
+write: insert the row if there is none, and otherwise update it only where the stored version is lower. Start
+PostgreSQL with Testcontainers, as in <LessonLink id="java-testing" />.
 
 You are done when:
 
-1. A test shows `/startup` returning 503 while the snapshot loads and 200 after it.
-2. A test pushes version 5 of a SKU while the load is running, with version 3 of that SKU in the snapshot, and
-   the index ends with version 5, whichever finishes first.
-3. A test shows that when the snapshot fails, the application fails to start, so the revision would be marked
-   unhealthy instead of serving with an empty index.
-4. You have written the `gcloud run deploy` flags for an HTTP startup probe whose `failureThreshold` times
-   `periodSeconds` covers twice your measured load time, and you have said what happens if that would exceed
-   600 seconds.
+1. A test starts two application contexts on one database, pushes an event to the first, and reads the new level
+   through the second.
+2. A test sends versions 1 to 50 of one SKU, in shuffled order and at the same time, split between both contexts,
+   and the table ends at version 50.
+3. A test shows that an older version arriving after a newer one is acked with 204 and changes nothing, and that
+   a database that cannot be reached gives 503.
+4. You can explain in two sentences why the conditional write needs no lock and no transaction around a separate
+   read and write.
 
 ## Quiz
 
