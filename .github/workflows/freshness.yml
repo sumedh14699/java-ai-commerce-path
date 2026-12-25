@@ -1,0 +1,79 @@
+name: Freshness report
+
+# Once a month: fetch every external link the lessons show, check each
+# practice problem on LeetCode, and list lessons whose lastVerified date is
+# older than src/lib/freshness.ts allows. The result goes into one open issue
+# labelled "freshness", which is updated each month instead of adding more.
+#
+# This workflow never blocks a deploy. It fails only when a link is broken,
+# so that GitHub emails the owner; "could not check" results do not fail it.
+#
+# GitHub turns scheduled workflows off in a public repository after 60 days
+# with no activity. Turn it back on from the Actions tab.
+
+on:
+  schedule:
+    - cron: '17 3 1 * *'   # 03:17 UTC on the 1st, 08:47 in India
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: freshness
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Check links and lesson dates
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check external links and lesson dates
+        id: check
+        continue-on-error: true
+        run: npm run check:external -- --report freshness.md
+
+      - name: Update the freshness issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ATTENTION: ${{ steps.check.outputs.attention }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ ! -f freshness.md ]; then
+            printf '# Freshness report\n\nThe check did not finish.\n' > freshness.md
+          fi
+          printf '\n[Full log](%s)\n' "$RUN_URL" >> freshness.md
+          gh label create freshness --repo "$REPO" --force \
+            --color ededed --description "Monthly link and fact check"
+          number=$(gh issue list --repo "$REPO" --state open --label freshness \
+            --json number --jq '.[0].number // empty')
+          if [ -z "$number" ]; then
+            gh issue create --repo "$REPO" --title "Freshness report" \
+              --label freshness --body-file freshness.md
+          else
+            gh issue edit "$number" --repo "$REPO" --body-file freshness.md
+            # Editing an issue sends no notification; a comment does.
+            if [ "$ATTENTION" = "true" ]; then
+              gh issue comment "$number" --repo "$REPO" \
+                --body "This month's report needs attention. See the issue description."
+            fi
+          fi
+
+      - name: Fail if a link is broken
+        if: steps.check.outcome == 'failure'
+        run: |
+          echo "::error::A link is broken, or the check did not finish. See the freshness issue."
+          exit 1

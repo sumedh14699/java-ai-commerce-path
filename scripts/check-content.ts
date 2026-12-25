@@ -7,6 +7,8 @@
  *   questions and a quiz; DSA lessons have a registered visualizer and a
  *   2/3/1 practice ladder; all imported Java exists and has a test.
  * Pages: no pasted Java, no links that skip the base path, no placeholders.
+ * Warnings, which do not fail the check: lessons whose lastVerified date is
+ *   older than src/lib/freshness.ts allows.
  *
  *   npm run check
  */
@@ -16,6 +18,8 @@ import { fileURLToPath } from 'node:url';
 import { fastPath, lessonEntryId, lessons, phases, type Lesson } from '../src/data/curriculum.ts';
 import { LADDER_SHAPE, problems } from '../src/data/problems.ts';
 import { DSA_TEMPLATE, INTERVIEW_QUESTIONS, MAIN_TEMPLATE } from '../src/data/templates.ts';
+import { freshness, lastVerifiedIn } from '../src/lib/freshness.ts';
+import { toLocalDate } from '../src/lib/revision.ts';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const docsDir = join(root, 'src', 'content', 'docs');
@@ -26,6 +30,8 @@ const registryFile = join(root, 'src', 'lib', 'algorithms', 'registry.ts');
 
 const errors: string[] = [];
 const fail = (message: string) => errors.push(message);
+const warnings: string[] = [];
+const today = toLocalDate();
 
 // ---------------------------------------------------------------- curriculum
 const EXPECTED = { main: 43, dsa: 18 };
@@ -195,6 +201,15 @@ for (const lesson of lessons) {
     }
   }
   checkJavaImports(lesson, body);
+  const verified = lastVerifiedIn(source);
+  if (verified) {
+    const f = freshness(lesson.id, verified, today);
+    if (f.due) {
+      warnings.push(
+        `${lesson.id}: facts last checked ${f.ageDays} days ago (${verified}); due after ${f.limitDays}`,
+      );
+    }
+  }
 }
 
 // --------------------------------------------------------- every page rules
@@ -222,6 +237,11 @@ for (const file of walk(quizDir).filter((f) => f.endsWith('.json'))) {
   if (!ids.has(id)) fail(`Quiz ${id}.json does not match any lesson ID`);
 }
 
+if (warnings.length > 0) {
+  console.warn(`Warning: ${warnings.length} lesson(s) are due for a fact check:\n`);
+  for (const w of warnings) console.warn(`  - ${w}`);
+  console.warn('');
+}
 if (errors.length > 0) {
   console.error(`Content check failed with ${errors.length} problem(s):\n`);
   for (const e of errors) console.error(`  - ${e}`);

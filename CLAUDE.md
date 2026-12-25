@@ -26,6 +26,7 @@ npm run test:e2e     # Playwright
 npm run test:java    # Java examples
 npm run build        # production build
 npm run check:links  # internal link check over the build, with the base path
+npm run check:external  # fetch external links and practice problems (monthly, not in verify)
 npm run preview      # serve the build with the Pages base path
 npm run verify       # everything CI runs
 npm run book         # print every lesson into book/java-ai-commerce-path.pdf (after build)

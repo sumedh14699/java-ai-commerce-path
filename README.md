@@ -34,6 +34,7 @@ npm run dev          # local site at http://localhost:4321/java-ai-commerce-path
 | `npm run test:java` | Java examples' tests through the Maven Wrapper (needs JDK 21+) |
 | `npm run build` | Production build into `dist/` |
 | `npm run check:links` | Internal link check over `dist/`, including the base path |
+| `npm run check:external` | Fetch every external link and check every practice problem on LeetCode (not part of `verify`) |
 | `npm run preview` | Serve the build with the GitHub Pages base path |
 | `npm run verify` | Everything CI runs, in the same order |
 | `npm run book` | Print every lesson as one A4 PDF into `book/` (gitignored), after `npm run build` |
@@ -44,6 +45,22 @@ Before the first `npm run test:e2e`, install the browser once with `npx playwrig
 
 For a visual review, run `npm run preview` and then `node scripts/screenshots.ts` to capture every page at 360px and
 desktop width in both themes, into `test-results/screenshots/`.
+
+## Keeping facts current
+
+Outside sites change without warning, so two checks run apart from the build and never block a deploy.
+
+- `npm run check:external` fetches every external link in the lessons. A 404, a 410 or a host that does not
+  resolve fails it. So does a practice problem whose title, difficulty or free status has changed on LeetCode.
+  Sites that turn scripts away (403, 429, 5xx, timeouts) are listed under "could not check" for a person to open.
+- [src/lib/freshness.ts](src/lib/freshness.ts) says when a lesson is due for a fact check: 90 days after its
+  `lastVerified` date for fast-moving topics (AI libraries, MCP, agentic commerce, Cloud Run), 365 days for the
+  rest. `npm run check` prints a warning for each lesson that is due, without failing.
+
+The **Freshness report** workflow runs both on the 1st of each month and writes the result into one open issue
+labelled `freshness`. It comments on that issue when something needs attention, and fails only when a link is
+broken. To run it now, open **Actions > Freshness report > Run workflow**. After fixing a lesson, recheck its
+claims against the official documentation and update `lastVerified`.
 
 ## Deploying to GitHub Pages
 
