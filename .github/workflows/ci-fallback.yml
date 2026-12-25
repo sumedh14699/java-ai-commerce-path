@@ -1,0 +1,44 @@
+name: Start CI when a push did not
+
+# GitHub has not started a workflow from any push or pull request in this
+# repository (checked on 25 December 2026); only manual runs start. Until that
+# is fixed, this job looks at main's newest commit and starts CI for it if no
+# CI run exists for that commit. CI then tests it and, on main, deploys it.
+#
+# A run started with GITHUB_TOKEN can start another workflow only through
+# workflow_dispatch, which is what `gh workflow run` uses.
+#
+# GitHub turns scheduled workflows off in a public repository after 60 days
+# with no activity. Turn it back on from the Actions tab.
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'   # temporary: proving that schedules fire here
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: ci-fallback
+  cancel-in-progress: false
+
+jobs:
+  start-ci:
+    name: Start CI for main if it has no run
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Look for a CI run for main's newest commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          sha=$(gh api "repos/$REPO/commits/main" --jq .sha)
+          runs=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$sha" --jq .total_count)
+          echo "main is at $sha with $runs CI run(s)"
+          if [ "$runs" -eq 0 ]; then
+            gh workflow run ci.yml --repo "$REPO" --ref main
+            echo "Started CI for $sha"
+          fi
