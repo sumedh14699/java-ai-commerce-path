@@ -2,6 +2,7 @@ package dev.commercepath.dsa.twopointers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.commercepath.dsa.twopointers.TwoPointers.Bounds;
 import dev.commercepath.dsa.twopointers.TwoPointers.Pair;
 import java.util.Arrays;
 import java.util.Optional;
@@ -90,6 +91,85 @@ class TwoPointersTest {
                 int count = TwoPointers.removeDuplicates(values);
                 assertThat(Arrays.copyOf(values, count)).containsExactly(expected);
             }
+        }
+    }
+
+    /** The second worked problem. It has no visualizer. */
+    @Nested
+    class ThreeWayPartition {
+
+        /** Checks the three groups, and that no value was lost or added. */
+        private void assertPartitioned(int[] before, int[] after, int pivot, Bounds bounds) {
+            int firstWrong = -1;   // one assertion, not one per value: the large test has a million
+            for (int i = 0; i < after.length && firstWrong < 0; i++) {
+                boolean right = i < bounds.equalStart() ? after[i] < pivot
+                        : i < bounds.greaterStart() ? after[i] == pivot
+                        : after[i] > pivot;
+                if (!right) {
+                    firstWrong = i;
+                }
+            }
+            assertThat(firstWrong).as("first index in the wrong group").isEqualTo(-1);
+            int[] sortedBefore = before.clone();
+            int[] sortedAfter = after.clone();
+            Arrays.sort(sortedBefore);
+            Arrays.sort(sortedAfter);
+            assertThat(Arrays.equals(sortedAfter, sortedBefore)).as("same values as before").isTrue();
+        }
+
+        private Bounds partitionAndCheck(int[] values, int pivot) {
+            int[] before = values.clone();
+            Bounds bounds = TwoPointers.partitionThreeWay(values, pivot);
+            assertPartitioned(before, values, pivot, bounds);
+            return bounds;
+        }
+
+        @Test
+        void makesThreeGroups() {
+            int[] values = {2, 0, 2, 1, 1, 0};
+            assertThat(partitionAndCheck(values, 1)).isEqualTo(new Bounds(2, 4));
+            assertThat(values).containsExactly(0, 0, 1, 1, 2, 2);
+        }
+
+        @Test
+        void handlesEmptyAndOne() {
+            assertThat(partitionAndCheck(new int[] {}, 5)).isEqualTo(new Bounds(0, 0));
+            assertThat(partitionAndCheck(new int[] {3}, 5)).isEqualTo(new Bounds(1, 1));
+            assertThat(partitionAndCheck(new int[] {5}, 5)).isEqualTo(new Bounds(0, 1));
+            assertThat(partitionAndCheck(new int[] {9}, 5)).isEqualTo(new Bounds(0, 0));
+        }
+
+        @Test
+        void handlesDuplicatesAndAPivotThatIsNotPresent() {
+            assertThat(partitionAndCheck(new int[] {4, 4, 4, 4}, 4)).isEqualTo(new Bounds(0, 4));
+            assertThat(partitionAndCheck(new int[] {7, 1, 7, 1, 7}, 4)).isEqualTo(new Bounds(2, 2));
+        }
+
+        @Test
+        void handlesTheExtremeIntValues() {
+            int[] values = {Integer.MAX_VALUE, 0, Integer.MIN_VALUE, Integer.MAX_VALUE};
+            assertThat(partitionAndCheck(values, Integer.MAX_VALUE)).isEqualTo(new Bounds(2, 4));
+            assertThat(partitionAndCheck(values.clone(), Integer.MIN_VALUE)).isEqualTo(new Bounds(0, 1));
+        }
+
+        @Test
+        void agreesWithCountingOnRandomInput() {
+            Random random = new Random(21);
+            for (int trial = 0; trial < 2_000; trial++) {
+                int[] values = random.ints(random.nextInt(15), -5, 6).toArray();
+                int pivot = random.nextInt(13) - 6;
+                int below = (int) Arrays.stream(values).filter(v -> v < pivot).count();
+                int equal = (int) Arrays.stream(values).filter(v -> v == pivot).count();
+                assertThat(partitionAndCheck(values, pivot)).isEqualTo(new Bounds(below, below + equal));
+            }
+        }
+
+        @Test
+        void handlesALargeInput() {
+            int[] values = new Random(5).ints(1_000_000, 0, 3).toArray();
+            int below = (int) Arrays.stream(values).filter(v -> v == 0).count();
+            int equal = (int) Arrays.stream(values).filter(v -> v == 1).count();
+            assertThat(partitionAndCheck(values, 1)).isEqualTo(new Bounds(below, below + equal));
         }
     }
 }

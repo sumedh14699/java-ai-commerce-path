@@ -4,11 +4,11 @@
       "question": "A page gets 10 million views a day, and the busiest hour is 3 times busier than the average. What rate should the design be sized for?",
       "options": [
         "About 116 views a second",
-        "About 350 views a second",
         "10 million views a second",
+        "About 350 views a second",
         "About 3,500 views a second"
       ],
-      "answer": 1,
+      "answer": 2,
       "explanation": "10,000,000 / 86,400 is about 116 a second on average. Customers do not spread out evenly, so the busiest hour, about 3 × 116, is what the system must survive."
     },
     {
@@ -25,34 +25,34 @@
     {
       "question": "A courier's DELIVERED update (happened at 14:00) arrives first; its OUT_FOR_DELIVERY update (happened at 09:00) arrives an hour later. What should the tracking page show?",
       "options": [
-        "Delivered, because the status is the update that happened last, whenever it arrived",
+        "An error, because updates must arrive in order",
         "Out for delivery, because it is the newest update received",
         "Both, and let the customer decide",
-        "An error, because updates must arrive in order"
+        "Delivered, because the status is the update that happened last, whenever it arrived"
       ],
-      "answer": 0,
+      "answer": 3,
       "explanation": "Arrival order is not event order. Ordering by the time each update happened, and ignoring repeats by event id, keeps the page right however the updates arrive."
     },
     {
       "question": "You are asked to \"design a flash sale\". What is the best first step?",
       "options": [
-        "Draw a load balancer, the services and a message queue",
-        "Choose between SQL and NoSQL",
         "Agree what the system must do and how much load it must handle, and write the assumptions down",
+        "Choose between SQL and NoSQL",
+        "Draw a load balancer, the services and a message queue",
         "Start with the hardest part, the inventory update"
       ],
-      "answer": 2,
+      "answer": 0,
       "explanation": "Every later choice must point back to a requirement or a number. Without them you cannot defend any box you draw, and you may design the wrong system."
     },
     {
       "question": "Which of these is a service level objective (SLO)?",
       "options": [
-        "99% of tracking page loads complete in under 300 ms, measured over 30 days",
         "The share of tracking page loads that complete in under 300 ms",
+        "99% of tracking page loads complete in under 300 ms, measured over 30 days",
         "The tracking page must never be slow",
         "The average page load time"
       ],
-      "answer": 0,
+      "answer": 1,
       "explanation": "An SLO is a target for a measured value. The share of fast page loads is the indicator (SLI); the SLO puts a number and a time window on it. \"Never slow\" cannot be measured or met."
     }
   ]

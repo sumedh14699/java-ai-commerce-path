@@ -306,8 +306,11 @@ test here reaches Google Cloud.
 
 The job signs in with Workload Identity Federation, as in <LessonLink id="cloud-gcp" />. Checking out the code,
 signing in, and building and pushing the image come before the steps below and are left out. These steps follow
-the `deploy-cloudrun` and `setup-gcloud` READMEs and Google's worker pool page. They were not run for this
-lesson.
+the `deploy-cloudrun` and `setup-gcloud` READMEs and Google's worker pool page. They were not run against a
+Google Cloud project for this lesson. On 25 December 2026, each action input was checked against the `action.yml`
+of the version used, and the `gcloud` commands, `gcloud run worker-pools deploy` included, were run through gcloud
+CLI 596.0.2 with no account signed in. That checks that each command and flag exists, and the format of some
+values. It does not show what Google Cloud would do with them.
 
 ```yaml
 - id: deploy

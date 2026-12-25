@@ -103,6 +103,18 @@ class Lc4jModelsTest {
 
             api.answering("{\"category\":\"running shoes\"}", "refusal");
             assertThat(reader.read("Running shoes")).isEqualTo(new NotUnderstood("the model did not finish: OTHER"));
+
+            // Claude Opus 5.6 can stop a schema-bound answer with this reason,
+            // as an HTTP 200. Cut-off JSON fails to parse; JSON that parses
+            // still arrives as OTHER, not STOP.
+            String failed = "schema_enforcement_failed";
+            api.answering("{\"category\":\"running sh", failed);
+            var cutOff = reader.read("Running shoes");
+            assertThat(cutOff).isEqualTo(new NotUnderstood(
+                    "the answer was not the JSON that was asked for"));
+            api.answering("{\"maxPriceRupees\":4000}", failed);
+            assertThat(reader.read("Running shoes")).isEqualTo(
+                    new NotUnderstood("the model did not finish: OTHER"));
         }
     }
     // endregion stop-reasons
@@ -120,6 +132,8 @@ class Lc4jModelsTest {
             model.chat("hi");
 
             assertThat(api.onlyRequest().body().path("temperature").asDouble()).isZero();
+            assertThat(api.ruleProblems())   // the fake server applies the real API's rule
+                    .containsExactly("temperature is sent; Claude Opus 5.6 rejects sampling parameters");
         }
     }
     // endregion temperature

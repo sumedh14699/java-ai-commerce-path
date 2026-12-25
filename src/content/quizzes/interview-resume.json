@@ -15,44 +15,44 @@
       "question": "You remember checkout got \"about 40% faster\", but you have no dashboard or report to show it. What should the line say?",
       "options": [
         "Improved checkout performance by 40%",
-        "Describe the concrete change and outcome you can check, and leave out the number",
+        "Leave out the whole achievement",
         "Improved checkout performance by about 40-50%",
-        "Leave out the whole achievement"
+        "Describe the concrete change and outcome you can check, and leave out the number"
       ],
-      "answer": 1,
+      "answer": 3,
       "explanation": "A number that falls apart under \"how did you measure that?\" costs more than it gains. Describe what you changed and an outcome you can back."
     },
     {
       "question": "How should you describe SAP Commerce work for a team that does not use it?",
       "options": [
-        "Remove every mention of SAP Commerce",
+        "Keep the product's name and add the general idea, such as price rules in a rules engine",
         "Use only SAP Commerce terms, so recruiters find them",
         "Write it as general Java work with no product names",
-        "Keep the product's name and add the general idea, such as price rules in a rules engine"
+        "Remove every mention of SAP Commerce"
       ],
-      "answer": 3,
+      "answer": 0,
       "explanation": "The product's name speaks to readers who know it; the general term speaks to everyone else. Both on the same line serve both."
     },
     {
       "question": "An interviewer asks whether your capstone shopping agent is in production. What is the strongest answer?",
       "options": [
-        "No; it is a portfolio project. Then what it shows: rules enforced in code, and an evaluation set with its latest result",
         "Yes, it runs on Google Cloud",
+        "No; it is a portfolio project. Then what it shows: rules enforced in code, and an evaluation set with its latest result",
         "It is basically production-ready",
         "It depends on how you define production"
       ],
-      "answer": 0,
+      "answer": 1,
       "explanation": "Overclaiming fails at the first question about traffic or customers. Saying what it is, and what it demonstrates, keeps the conversation on your design."
     },
     {
       "question": "What should a capstone README put near the top, after what the project does?",
       "options": [
         "A list of every dependency and its version",
-        "The demo, the architecture, and how you know it works, such as the evaluation result",
+        "A list of the technologies you plan to learn next",
         "The full build log",
-        "A list of the technologies you plan to learn next"
+        "The demo, the architecture, and how you know it works, such as the evaluation result"
       ],
-      "answer": 1,
+      "answer": 3,
       "explanation": "A reviewer spends a few minutes on it. They want to see it work, how it is built, and the evidence that it keeps its rules."
     }
   ]

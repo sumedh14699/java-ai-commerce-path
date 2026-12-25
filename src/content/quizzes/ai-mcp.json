@@ -3,23 +3,23 @@
     {
       "question": "An MCP server is built from Spring AI's stateless Spring MVC transport and the SDK's server, with nothing else in front of it. Who can call its tools?",
       "options": [
-        "Only MCP clients that complete the initialize handshake",
         "Anyone who can reach the endpoint, with no credentials, including a web page through the browser",
+        "Only MCP clients that complete the initialize handshake",
         "Only clients on the same machine",
         "Only clients that send an MCP-Protocol-Version header"
       ],
-      "answer": 1,
+      "answer": 0,
       "explanation": "The transports check no credentials, and the legacy ones check no Origin header by default either. Spring AI's docs say the default endpoint lets any network-accessible client list and call every tool. A security layer such as Spring Security has to sit in front, even on localhost, because a browser page can reach localhost through cross-origin requests and DNS rebinding."
     },
     {
       "question": "The MCP server's token decoder checks the signature, issuer and expiry, but not the audience. What can go wrong?",
       "options": [
         "Nothing: the issuer is trusted, so its tokens are fine",
-        "Tokens expire too late",
         "A token the same issuer gave for another API, or one stolen from it, also works on the MCP server",
+        "Tokens expire too late",
         "The server cannot read the token's scopes"
       ],
-      "answer": 2,
+      "answer": 1,
       "explanation": "The MCP authorization spec says servers must check that a token was issued specifically for them as the audience, and must not accept or pass on any other token. Here the audience is the MCP server's own URL, so a token for the shop's REST API gets a 401."
     },
     {
@@ -36,12 +36,12 @@
     {
       "question": "An @McpTool method throws new IllegalStateException(\"Stock lookup failed\", sqlException), where the SQLException names the database user and host. With Spring AI 2.1.1's defaults, what does the client get?",
       "options": [
-        "A JSON-RPC error with a generic message",
-        "An error result with only \"Stock lookup failed\"",
         "An error result with both messages, the database details included, joined by the operating system's line separator",
+        "An error result with only \"Stock lookup failed\"",
+        "A JSON-RPC error with a generic message",
         "Nothing: the call times out"
       ],
-      "answer": 2,
+      "answer": 0,
       "explanation": "Spring AI builds the error text from the exception's message and its root cause's message. A safe outer message does not hide the root cause. Return the result yourself, as ToolResults does, and keep the details in your logs."
     },
     {

@@ -232,7 +232,9 @@ The docs warn that "Models often add something around the JSON they were asked f
 markdown code fence, but not a sentence. Check every field after parsing, and handle the exception. Spring AI also has
 native structured output, switched on with `spec.useProviderStructuredOutput()`, where the provider constrains the
 answer to the schema. It is "**not enabled by default**", and the lesson's checks would still be needed for values
-such as dates in the past.
+such as dates in the past. With a schema in the request, Claude Opus 5.6 can also stop with
+`schema_enforcement_failed`: an HTTP 200 whose JSON may be cut off or may not match the schema. Spring AI 2.1.1
+does not count that stop as completed, so the reader rejects it, as a test against the fake server shows.
 
 ### Setting a temperature
 

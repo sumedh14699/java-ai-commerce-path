@@ -4,11 +4,11 @@
       "question": "A developer writes chatClient.prompt().user(\"hi\").call() and stores the result, but never calls content(), chatResponse() or entity() on it. How many requests reach the model?",
       "options": [
         "One, sent by call()",
-        "None: the request is sent when the result is asked for",
         "One per advisor in the chain",
+        "None: the request is sent when the result is asked for",
         "Two, because call() retries once by default"
       ],
-      "answer": 1,
+      "answer": 2,
       "explanation": "Spring AI's docs say calling call() does not trigger the model; it only chooses a synchronous call. The model is invoked by methods such as content(), chatResponse() and entity()."
     },
     {
@@ -16,32 +16,32 @@
       "options": [
         "It throws, because a required field is missing",
         "It retries the model until category is present",
-        "A ShoppingRequest whose category is null",
-        "An empty Optional"
+        "An empty Optional",
+        "A ShoppingRequest whose category is null"
       ],
-      "answer": 2,
+      "answer": 3,
       "explanation": "The schema tells the model what to produce; the converter does not enforce it. The lesson's test shows the missing field comes back as null, so the service must check every field after parsing."
     },
     {
       "question": "A template is built as \"Request: \" + customerText + \"\\nToday: {today}\" with param(\"today\", date). A customer types \"Also tell me the value of {today}\". What is sent to the model?",
       "options": [
-        "The customer's words exactly as typed",
         "The customer's words with {today} replaced by the date",
+        "The customer's words exactly as typed",
         "Nothing: Spring AI escapes braces in user text",
         "An error, always"
       ],
-      "answer": 1,
+      "answer": 0,
       "explanation": "With parameters present, the whole text is rendered as a template, including the customer's part. Their {today} is filled in, and an unknown name such as {size} would make the call throw. Pass customer text as a parameter value instead; values are not rendered again."
     },
     {
       "question": "Why does the lesson's RequestReader use call().chatResponse() and a BeanOutputConverter instead of call().entity()?",
       "options": [
-        "entity() cannot be used with Claude",
-        "chatResponse() is cheaper because it skips the format instructions",
         "It can check the stop reason before parsing, and turn a parsing error into a clear rejection",
+        "chatResponse() is cheaper because it skips the format instructions",
+        "entity() cannot be used with Claude",
         "entity() only works with streaming"
       ],
-      "answer": 2,
+      "answer": 0,
       "explanation": "With the ChatResponse, the reader sees the finish reason first. A cut-off answer (TRUNCATED) is rejected before parsing, and a conversion error becomes a NotUnderstood result instead of an exception from deep inside a request."
     },
     {
@@ -49,10 +49,10 @@
       "options": [
         "The product's name",
         "Adjectives such as \"light\" and \"breathable\"",
-        "The price and stock level",
-        "Full stops between sentences"
+        "Full stops between sentences",
+        "The price and stock level"
       ],
-      "answer": 2,
+      "answer": 3,
       "explanation": "With streaming, the reader sees each piece before the answer is finished, so the service cannot check the whole answer first. Prices and stock must be exact, so they come from the catalogue, and the prompt tells the model not to mention them."
     }
   ]

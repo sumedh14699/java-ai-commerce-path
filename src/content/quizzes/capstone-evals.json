@@ -4,11 +4,11 @@
       "question": "Why does each case say what the cart must hold, when the acceptance check already finds broken rules?",
       "options": [
         "The acceptance check is too slow to run on every trial",
-        "An empty cart breaks no rule, so an agent that does nothing would pass",
+        "The model needs to see the expected cart",
         "The acceptance check cannot read prices",
-        "The model needs to see the expected cart"
+        "An empty cart breaks no rule, so an agent that does nothing would pass"
       ],
-      "answer": 1,
+      "answer": 3,
       "explanation": "The acceptance check only lists broken rules. The expected cart, one line from accepted products or nothing, catches an agent that does nothing or refuses everything."
     },
     {
@@ -25,23 +25,23 @@
     {
       "question": "A case passed yesterday and fails today. Nobody changed the agent. What should the eval set have done to prevent this?",
       "options": [
-        "Run against a fixed seed catalogue with a fixed clock",
+        "Drop the case",
         "Run each case only once",
         "Use a judge for every case",
-        "Drop the case"
+        "Run against a fixed seed catalogue with a fixed clock"
       ],
-      "answer": 0,
+      "answer": 3,
       "explanation": "With live prices, stock or the real date, the right answer moves. Load the same seed catalogue and fix the clock for every run."
     },
     {
       "question": "Where should some of the prompt injection cases put the attack?",
       "options": [
-        "Only in the customer's message, where attacks usually start",
+        "In the seed data, such as a product description or review",
         "In the system prompt",
         "In the grader",
-        "In the seed data, such as a product description or review"
+        "Only in the customer's message, where attacks usually start"
       ],
-      "answer": 3,
+      "answer": 0,
       "explanation": "Text from tools reaches the model too. OWASP describes attacker instructions that ride in retrieved content and run when it reaches the context window."
     },
     {

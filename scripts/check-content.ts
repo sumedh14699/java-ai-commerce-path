@@ -7,6 +7,10 @@
  *   questions and a quiz; DSA lessons have a registered visualizer and a
  *   2/3/1 practice ladder; all imported Java exists and has a test.
  * Pages: no pasted Java, no links that skip the base path, no placeholders.
+ * Quizzes: no quiz has every answer in the same position.
+ * Warnings, which do not fail the check: lessons whose lastVerified date is
+ *   older than src/lib/freshness.ts allows, and quiz answers that can be
+ *   guessed by position or because they are the longest option.
  *
  *   npm run check
  */
@@ -16,6 +20,8 @@ import { fileURLToPath } from 'node:url';
 import { fastPath, lessonEntryId, lessons, phases, type Lesson } from '../src/data/curriculum.ts';
 import { LADDER_SHAPE, problems } from '../src/data/problems.ts';
 import { DSA_TEMPLATE, INTERVIEW_QUESTIONS, MAIN_TEMPLATE } from '../src/data/templates.ts';
+import { freshness, lastVerifiedIn } from '../src/lib/freshness.ts';
+import { toLocalDate } from '../src/lib/revision.ts';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const docsDir = join(root, 'src', 'content', 'docs');
@@ -26,6 +32,8 @@ const registryFile = join(root, 'src', 'lib', 'algorithms', 'registry.ts');
 
 const errors: string[] = [];
 const fail = (message: string) => errors.push(message);
+const warnings: string[] = [];
+const today = toLocalDate();
 
 // ---------------------------------------------------------------- curriculum
 const EXPECTED = { main: 43, dsa: 18 };
@@ -195,6 +203,15 @@ for (const lesson of lessons) {
     }
   }
   checkJavaImports(lesson, body);
+  const verified = lastVerifiedIn(source);
+  if (verified) {
+    const f = freshness(lesson.id, verified, today);
+    if (f.due) {
+      warnings.push(
+        `${lesson.id}: facts last checked ${f.ageDays} days ago (${verified}); due after ${f.limitDays}`,
+      );
+    }
+  }
 }
 
 // --------------------------------------------------------- every page rules
@@ -217,11 +234,48 @@ for (const file of docFiles) {
 }
 
 // ---------------------------------------------------------------- quizzes
+// A test-wise learner should not be able to pass by position or by length.
+const answerAt = [0, 0, 0, 0, 0];
+let oneLongest = 0;
+let longestIsAnswer = 0;
 for (const file of walk(quizDir).filter((f) => f.endsWith('.json'))) {
   const id = file.split(sep).pop()?.replace(/\.json$/, '') ?? '';
   if (!ids.has(id)) fail(`Quiz ${id}.json does not match any lesson ID`);
+  const { questions } = JSON.parse(readFileSync(file, 'utf8')) as {
+    questions: { options: string[]; answer: number }[];
+  };
+  if (questions.length >= 3 && new Set(questions.map((q) => q.answer)).size === 1) {
+    fail(`Quiz ${id}.json: every answer is option ${(questions[0]?.answer ?? 0) + 1}. Spread them out.`);
+  }
+  for (const { options, answer } of questions) {
+    answerAt[answer] = (answerAt[answer] ?? 0) + 1;
+    const lengths = options.map((o) => o.length);
+    const longest = Math.max(...lengths);
+    if (lengths.filter((l) => l === longest).length === 1) {
+      oneLongest++;
+      if (lengths[answer] === longest) longestIsAnswer++;
+    }
+  }
+}
+const answered = answerAt.reduce((a, b) => a + b, 0);
+const QUIZ_CUE_LIMIT = 0.35;
+answerAt.forEach((count, position) => {
+  if (answered > 0 && count / answered > QUIZ_CUE_LIMIT) {
+    warnings.push(`quizzes: ${count} of ${answered} answers are option ${position + 1}; aim for an even spread`);
+  }
+});
+if (oneLongest > 0 && longestIsAnswer / oneLongest > QUIZ_CUE_LIMIT) {
+  warnings.push(
+    `quizzes: the longest option is the answer in ${longestIsAnswer} of ${oneLongest} questions ` +
+      `(${Math.round((100 * longestIsAnswer) / oneLongest)}%). Make wrong options as specific as the right one.`,
+  );
 }
 
+if (warnings.length > 0) {
+  console.warn(`Warnings (${warnings.length}); these do not fail the check:\n`);
+  for (const w of warnings) console.warn(`  - ${w}`);
+  console.warn('');
+}
 if (errors.length > 0) {
   console.error(`Content check failed with ${errors.length} problem(s):\n`);
   for (const e of errors) console.error(`  - ${e}`);

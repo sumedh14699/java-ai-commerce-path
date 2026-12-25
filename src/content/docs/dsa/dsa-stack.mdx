@@ -89,6 +89,31 @@ whatever is left on the stack has no answer
 The tests cover empty input, one element, equal prices (equal is not higher), prices that only fall or only rise,
 100,000 nested brackets, half a million prices, and random input checked against the brute force.
 
+### Second worked problem: a pop that knows both edges
+
+Find the largest rectangle that fits under a bar chart, where every bar is 1 wide. The brute force tries every range
+of bars, with the lowest bar in the range setting the height. That is O(n²).
+
+**The better idea.** The best rectangle has the full height of its lowest bar, and it stretches left and right until
+a lower bar stops it. A stack of bars with strictly rising heights finds both edges at once. When a bar arrives that
+is no taller than the top, the top bar has found its right edge. Its left edge is the bar just under it on the stack:
+every bar between those two was at least as tall, and was popped earlier. A height of 0 after the last bar pops whatever is
+left, so no bar is forgotten.
+
+<JavaExample file="dsa/stack/Stacks.java" region="largest-rectangle" />
+
+For the heights `[2, 4, 5, 3, 1, 3]`, the answer is 9: height 3 across the bars 4, 5 and 3. The bar of height 3 pops
+the 5 and the 4 when it arrives. It is popped itself when the 1 arrives, which is its right edge, and the 2 under it on
+the stack is its left edge.
+
+Each bar is pushed once and popped once, so the time is O(n) and the stack is O(n). When two bars are equal, the
+earlier one is popped when the later one arrives, so its rectangle is cut short. That loses nothing: the later bar has
+the same height and the same left edge, and it gets the full width when it is popped. The area is a `long`, because
+two bars of `Integer.MAX_VALUE` already overflow an `int`.
+
+Its tests cover no bars, one bar, equal heights, heights that only rise or only fall, bars of `Integer.MAX_VALUE`, a
+negative height, half a million bars, and random input checked against trying every range.
+
 ## Complexity
 
 | Method | Time | Space |
@@ -97,6 +122,7 @@ The tests cover empty input, one element, equal prices (equal is not higher), pr
 | Days until higher, brute force | O(n²) | O(1) beyond the output |
 | Days until higher, monotonic stack | O(n) amortised | O(n) for the stack |
 | Promotion rule with t tokens | O(t) | O(t): the frames and the values they hold |
+| Largest rectangle under n bars | O(n) amortised | O(n) for the stack |
 
 Each item is pushed once and popped at most once. Count pushes and pops, not loop levels.
 
@@ -117,6 +143,9 @@ Each item is pushed once and popped at most once. Count pushes and pops, not loo
   away, but the distance needs the index.
 - **Getting the comparison wrong in a monotonic stack.** `<` and `<=` give different answers when values repeat.
   Decide whether an equal value counts as "higher" before you write the loop.
+- **Taking a popped bar's own position as its left edge.** In the largest rectangle, the rectangle starts just after
+  the bar under it on the stack. The bars in between were at least as tall and were popped earlier, but they still
+  count.
 - **Iterating the stack in the wrong order.** Iterating an `ArrayDeque` used as a stack goes from top to bottom.
   `java.util.Stack` iterates from bottom to top.
 
@@ -156,5 +185,6 @@ Explain it aloud in 60 seconds, without notes:
 3. Why `ArrayDeque` and not `Stack`, and what goes wrong when you compare `Character` values with `==`.
 4. How the promotion rule evaluator handles `AND(MEMBER, NOT(SALE_ITEM))`, frame by frame.
 5. When you would choose recursion instead of an explicit stack, and when you would not.
+6. How the largest-rectangle stack knows both edges of a bar at the moment it pops it.
 
 Then pick the "Daily prices" preset, change one price, and say which days will be popped before you press Next.

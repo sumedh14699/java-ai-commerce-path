@@ -48,7 +48,9 @@ public final class SmokeCheck {
             HttpResponse<String> probe = send(
                     HttpRequest.newBuilder(tagUrl.resolve("/startup")), end);
             ready = probe != null && probe.statusCode() == 200;
-            last = describe(probe);
+            if (probe != null) {
+                last = describe(probe); // not a request the deadline cut short
+            }
             if (!ready) {
                 Thread.sleep(pause);
             }

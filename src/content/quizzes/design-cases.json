@@ -14,12 +14,12 @@
     {
       "question": "Why does the Redis rate-limit script read the time with redis.call('TIME') instead of receiving it from the application?",
       "options": [
-        "Because the instances' clocks can disagree, and every instance must refill the bucket by the same clock",
+        "Because Redis rejects scripts that do not call TIME",
         "Because Lua scripts cannot receive arguments",
         "Because TIME makes the script faster",
-        "Because Redis rejects scripts that do not call TIME"
+        "Because the instances' clocks can disagree, and every instance must refill the bucket by the same clock"
       ],
-      "answer": 0,
+      "answer": 3,
       "explanation": "With the time from Redis, one clock decides every refill. Since Redis 7.0 scripts are replicated by their effects only, so calling TIME and then writing is allowed."
     },
     {
@@ -27,10 +27,10 @@
       "options": [
         "to_tsquery, because it supports the most operators",
         "LIKE '%' || input || '%', because it needs no index",
-        "similarity, because it handles typos",
-        "websearch_to_tsquery, because it accepts raw text and never raises a syntax error"
+        "websearch_to_tsquery, because it accepts raw text and never raises a syntax error",
+        "similarity, because it handles typos"
       ],
-      "answer": 3,
+      "answer": 2,
       "explanation": "to_tsquery expects query syntax and fails on two words without an operator between them. websearch_to_tsquery accepts ordinary text and understands quotes and a minus sign."
     },
     {
@@ -47,12 +47,12 @@
     {
       "question": "The order service's call to the payment provider times out. What should it do?",
       "options": [
-        "Mark the order as failed and tell the customer to try again",
-        "Send a new payment request with a new idempotency key",
         "Keep the order pending and resolve it: ask the provider for the payment's status, or repeat the request with the same key",
+        "Send a new payment request with a new idempotency key",
+        "Mark the order as failed and tell the customer to try again",
         "Confirm the order, because most payments succeed"
       ],
-      "answer": 2,
+      "answer": 0,
       "explanation": "A timeout means the outcome is unknown. A new request may charge twice; failing the order may keep money for nothing. Resolving with the same key, or asking for the status, is safe either way."
     }
   ]

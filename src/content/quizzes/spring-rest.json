@@ -14,24 +14,24 @@
     {
       "question": "A well-formed POST /orders asks for a SKU that is not in the catalogue. Which response fits best?",
       "options": [
-        "422 Unprocessable Content, with a problem detail naming the unknown SKU",
         "404 Not Found",
+        "422 Unprocessable Content, with a problem detail naming the unknown SKU",
         "500 Internal Server Error",
         "200 OK with an error message in the body"
       ],
-      "answer": 0,
+      "answer": 1,
       "explanation": "The URL exists and the JSON is valid, but the server cannot carry out the request, which is what RFC 9110 defines 422 for. 404 would say /orders itself is missing, 500 blames the server, and 200 hides the failure from clients and monitoring."
     },
     {
       "question": "The request body breaks one of its @Min constraints. Which exception does Spring MVC raise?",
       "code": "@PostMapping(\"/quotes\")\nString quote(@RequestHeader(\"Coupon-Code\") @Size(max = 12) String couponCode,\n             @Valid @RequestBody OrderRequest request) {\n    return \"ok\";\n}",
       "options": [
-        "MethodArgumentNotValidException, as for any @Valid body",
         "HandlerMethodValidationException, because a constraint directly on a parameter turns on method validation",
+        "MethodArgumentNotValidException, as for any @Valid body",
         "ConstraintViolationException, thrown straight from Hibernate Validator",
         "None: the controller runs, and must check the body itself"
       ],
-      "answer": 1,
+      "answer": 0,
       "explanation": "@Size on the header parameter makes Spring validate the whole method, which also covers the @Valid body, and failures arrive as HandlerMethodValidationException. Handle both exceptions so the error format does not depend on the method signature."
     },
     {
@@ -39,21 +39,21 @@
       "options": [
         "1.0, because it is the oldest version",
         "None: it gets a 400 response",
-        "Whichever controller method was declared first",
-        "2.0, because an optional version with no default uses the most recent one"
+        "2.0, because an optional version with no default uses the most recent one",
+        "Whichever controller method was declared first"
       ],
-      "answer": 3,
+      "answer": 2,
       "explanation": "Spring's documentation says that when the version is optional, the most recent version is used. So adding 2.0 silently changes the format for every client that never sent a version. Set a default version for those clients."
     },
     {
       "question": "With the Jackson 3.1 defaults used in this lesson, a client sends a line {\"sku\": \"RUN-9\", \"quantity\": 1, \"quantty\": 2}. What happens?",
       "options": [
-        "400, because quantty is not a known property",
         "The order is placed with quantity 1, and quantty is ignored",
+        "400, because quantty is not a known property",
         "The order is placed with quantity 2, because the last value wins",
         "500, because Jackson cannot map the body"
       ],
-      "answer": 1,
+      "answer": 0,
       "explanation": "A new Jackson 3 JsonMapper ignores properties it does not know, so a misspelt optional field is silently lost. Validation catches it only when the correctly spelt field is required and therefore missing."
     }
   ]

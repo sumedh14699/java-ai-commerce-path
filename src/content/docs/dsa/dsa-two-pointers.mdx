@@ -93,6 +93,38 @@ while left < right:
 The tests cover empty input, one element, duplicates, negative values, overflow, a million-element input, and random
 input checked against the brute force.
 
+### Second worked problem: three groups in one pass
+
+Rearrange an array in place into three groups: values below a pivot, then values equal to it, then values above it.
+The order inside each group does not matter. Sorting would do it in O(n log n); three pointers do it in one pass.
+
+The pointers split the array into four regions, and every step keeps this true:
+
+| Region | Holds |
+|---|---|
+| `[0, low)` | values below the pivot |
+| `[low, mid)` | values equal to the pivot |
+| `[mid, high]` | values not looked at yet |
+| `(high, end)` | values above the pivot |
+
+<JavaExample file="dsa/twopointers/TwoPointers.java" region="three-way" />
+
+**Why it works.** Each step looks at `values[mid]`, the first unknown value, and the unknown region shrinks by one. A
+value below the pivot is swapped to the end of the "below" region. A value above it is swapped to the front of the
+"above" region. An equal value stays where it is. After a swap with `high`, `mid` must not move, because the value
+that arrived from the right has not been looked at. After a swap with `low`, `mid` can move: the value that arrived
+from `low` was already known to equal the pivot, or `low` and `mid` were the same position. When the unknown region is
+empty, every value is in its group. That takes at most n steps, so the time is O(n) and the extra space is O(1).
+
+This is often called the Dutch national flag problem, after the flag's three stripes. An interview version sorts
+colour codes 0, 1 and 2: that is this method with pivot 1. Three-way quicksort uses the same partition, so values equal
+to the pivot are finished after one pass instead of being sorted again. The partition is not stable: two items in the
+same group can end up in a different order from the one they started in. With plain numbers nobody can tell, but
+with objects, such as orders grouped by status, it can matter.
+
+Its tests cover empty input, one value, values all equal to the pivot, a pivot that is not in the array, the smallest
+and largest `int` values, a million values, and random input checked against counting.
+
 ## Complexity
 
 | Method | Time | Space |
@@ -101,6 +133,7 @@ input checked against the brute force.
 | Pair sum, two pointers on sorted input | O(n) | O(1) |
 | Sort first, then two pointers | O(n log n) | What the sort needs: O(log n) for an `int[]`, up to O(n) for objects |
 | Remove repeats in place | O(n) | O(1) |
+| Three groups around a pivot | O(n) | O(1) |
 | Merge two sorted lists of sizes a and b | O(a + b) | O(a + b) for the output |
 
 The reason is the same each time: every step moves a pointer forward (or inward), and no pointer moves back.
@@ -119,6 +152,8 @@ The reason is the same each time: every step moves a pointer forward (or inward)
 - **Skipping duplicates incorrectly.** In 3Sum, skip repeated values only after using one of them, or you lose valid
   triples.
 - **Forgetting the leftovers in a merge.** When one list runs out, the rest of the other still has to be copied.
+- **Moving `mid` after a swap with `high`.** In the three-way partition, the value that arrives from the right has not
+  been looked at yet. Moving on skips it, and a large value can stay in the middle group.
 - **Overflow** in `values[left] + values[right]`. Add as `long`.
 
 ## Engineering use
@@ -151,5 +186,6 @@ Explain it aloud in 60 seconds, without notes:
 3. Why the time is O(n) even though there are two pointers.
 4. When to choose a hash map instead, and what each choice costs in time and memory.
 5. Why the price list merge checks the order of its input, and why it can work on files too big for memory.
+6. What the four regions of the three-way partition hold, and why `mid` stays put after a swap with `high`.
 
 Then pick the dedupe preset, change the values, and say where `write` will be after each step before you press Next.

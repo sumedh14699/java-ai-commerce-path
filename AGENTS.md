@@ -265,7 +265,7 @@ Finish and verify each phase before starting the next.
 - [x] **E. Phases 1 to 3 content**, then the fast path
 - [x] **F. Phases 4 and 5 content**
 - [x] **G. Capstone and interview pages**
-- [x] **H. Final pass:** accessibility, mobile, performance, links, facts (done on 2026-12-25 for all 61 lessons. The four `docs.hibernate.org` links still returned 526, a certificate error for the whole Hibernate site, so recheck them later)
+- [x] **H. Final pass:** accessibility, mobile, performance, links, facts (done on 2026-12-25 for all 61 lessons. Rechecked later that day: the four `docs.hibernate.org` links, and hibernate.org itself, still return 526, so the site is down for everyone and the links are kept. The monthly **Freshness report** workflow (`npm run check:external`) lists them until they answer again)
 
 Phase B sets the quality bar. Get the owner's approval on it before producing more lessons.
 

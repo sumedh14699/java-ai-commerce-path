@@ -3,12 +3,12 @@
     {
       "question": "The capstone runs on two Cloud Run instances. The agent pauses an order on instance A and keeps the paused reply in a map in memory. The customer's confirm reaches instance B. What happens?",
       "options": [
-        "Cloud Run sends the confirm to instance A, because it remembers which instance served the customer",
         "Instance B finds no paused reply, so the order cannot be resumed; the paused reply belongs in PostgreSQL next to the checkout",
+        "Cloud Run sends the confirm to instance A, because it remembers which instance served the customer",
         "Instance B copies the map from instance A",
         "It works, because Redis holds a copy of every instance's memory"
       ],
-      "answer": 1,
+      "answer": 0,
       "explanation": "Instances share nothing in memory, and any idle instance can be stopped at any time. State that must survive between two requests goes in the database. Redis is a cache in this design, never the record."
     },
     {
@@ -16,43 +16,43 @@
       "options": [
         "The spend cap pauses them once the amount is reached",
         "The alerts-only budget deletes them at 100%",
-        "Nothing stops them: the alerts-only budget only sends emails, and the spend cap covers only Cloud Run in that project",
-        "Google Cloud stops every service in the project at the first alert"
+        "Google Cloud stops every service in the project at the first alert",
+        "Nothing stops them: the alerts-only budget only sends emails, and the spend cap covers only Cloud Run in that project"
       ],
-      "answer": 2,
+      "answer": 3,
       "explanation": "An alerts-only budget doesn't cap usage. A spend cap budget covers one project and one eligible service, and doesn't pause fixed usage of persistent resources. Memorystore bills for its provisioned capacity and Kafka until the cluster is deleted, so teardown is the control."
     },
     {
       "question": "A new revision is deployed with --no-traffic. At startup it renames a column that the current revision reads. What happens?",
       "options": [
         "Nothing, because a revision with no traffic does not start",
-        "The new revision fails, but customers are unaffected",
+        "The current revision, which serves every customer, starts failing on queries that use the old column name",
         "Cloud Run undoes the rename when the smoke check fails",
-        "The current revision, which serves every customer, starts failing on queries that use the old column name"
+        "The new revision fails, but customers are unaffected"
       ],
-      "answer": 3,
+      "answer": 1,
       "explanation": "No traffic keeps customers away from the new revision, not its side effects. It still starts and connects to the real database. Schema changes must work with the version still running: add first, remove in a later release."
     },
     {
       "question": "Your smoke check posts to /checkouts/{random id}/confirm without a token and gets 404. Should the check pass?",
       "options": [
-        "No. Only 401 shows the security rule refused it. A 404 can mean the route is missing, or that the request reached the handler with no token",
-        "Yes, because the checkout was not confirmed",
         "Yes, because 404 is a client error, like 401",
+        "Yes, because the checkout was not confirmed",
+        "No. Only 401 shows the security rule refused it. A 404 can mean the route is missing, or that the request reached the handler with no token",
         "Only if the response took less than a second"
       ],
-      "answer": 0,
+      "answer": 2,
       "explanation": "A check that accepts any refusal passes when the security rule is gone, because a made-up checkout id is not found either way. Requiring exactly 401 tests the rule itself. The random id means even a broken rule cannot confirm a real checkout."
     },
     {
       "question": "Why does the capstone check its settings before calling SpringApplication.run, instead of letting Spring fail later?",
       "options": [
-        "Spring Boot cannot read environment variables",
         "It lists every bad setting in one message, without values, and stops before the port opens, so the deployment health check fails and the revision never gets traffic",
+        "Spring Boot cannot read environment variables",
         "It makes the service start faster for every request",
         "Cloud Run requires a settings check before it starts a container"
       ],
-      "answer": 1,
+      "answer": 0,
       "explanation": "Spring stops at the first failure it meets, and some settings, such as a model key, are used only by the first request that needs them. The check names each problem at once, never prints a value that may be a secret, and exits before the startup probe can pass."
     }
   ]

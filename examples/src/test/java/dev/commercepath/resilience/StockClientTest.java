@@ -16,7 +16,7 @@ import org.springframework.web.client.RestClientException;
 class StockClientTest {
 
     static StockClient client(FakeServer server) {
-        return new StockClient(StockClient.restClient(server.url(), Duration.ofMillis(200), Duration.ofMillis(300)));
+        return new StockClient(StockClient.restClient(server.url(), Duration.ofSeconds(1), Duration.ofSeconds(1)));
     }
 
     @BeforeAll
@@ -39,7 +39,7 @@ class StockClientTest {
     @Test
     void aServiceThatDoesNotAnswerFailsAfterTheReadTimeout() {
         try (FakeServer silent = new FakeServer(exchange -> {
-            FakeServer.pause(3_000);
+            FakeServer.pause(5_000);
             FakeServer.reply(exchange, 200, "7");
         })) {
             long start = System.nanoTime();
@@ -47,7 +47,7 @@ class StockClientTest {
             assertThatThrownBy(() -> client(silent).available("RUN-9"))
                     .isInstanceOf(ResourceAccessException.class)
                     .hasRootCauseInstanceOf(HttpTimeoutException.class);
-            assertThat(millisSince(start)).isLessThan(2_000);   // about 300 ms, not 3 s
+            assertThat(millisSince(start)).isLessThan(3_000);   // about 1 s, not 5 s
         }
     }
 
@@ -58,10 +58,10 @@ class StockClientTest {
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, body.length);   // headers at once
             try (OutputStream out = exchange.getResponseBody()) {
-                for (byte b : body) {                          // then one byte every 600 ms
+                for (byte b : body) {                          // then one byte a second
                     out.write(b);
                     out.flush();
-                    FakeServer.pause(600);
+                    FakeServer.pause(1_000);
                 }
             }
         })) {
@@ -72,7 +72,7 @@ class StockClientTest {
                     .isNotInstanceOf(ResourceAccessException.class)
                     .hasCauseInstanceOf(HttpMessageNotReadableException.class)
                     .hasMessageContaining("Error while extracting response");
-            assertThat(millisSince(start)).isLessThan(2_000);   // about 300 ms, not 3 s
+            assertThat(millisSince(start)).isLessThan(3_000);   // about 1 s, not 5 s
         }
     }
     // endregion timeout-test

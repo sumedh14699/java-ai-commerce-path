@@ -10,6 +10,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.resilience.InvocationRejectedException;
@@ -27,6 +28,11 @@ class RecommendationsTest {
     });
     final FakeServer stockService = new FakeServer(exchange -> FakeServer.reply(exchange, 200, "7"));
     final ExecutorService requestThreads = Executors.newFixedThreadPool(3);   // a small web server's worker threads
+
+    @BeforeAll
+    static void warmUp() {
+        FakeServer.warmUp();
+    }
 
     @AfterEach
     void stop() {
@@ -54,7 +60,7 @@ class RecommendationsTest {
                     StockClient.restClient(slowRecommendations.url(), Duration.ofSeconds(1), Duration.ofSeconds(30))));
             context.refresh();
             Recommendations recommendations = context.getBean(Recommendations.class);
-            StockClient stock = new StockClient(StockClient.restClient(stockService.url(), Duration.ofSeconds(1), Duration.ofSeconds(1)));
+            StockClient stock = new StockClient(StockClient.restClient(stockService.url(), Duration.ofSeconds(1), Duration.ofSeconds(5)));
 
             List<Future<List<String>>> pages = List.of(
                     requestThreads.submit(() -> productPage(recommendations)),
@@ -62,7 +68,7 @@ class RecommendationsTest {
                     requestThreads.submit(() -> productPage(recommendations)));
             Future<Integer> checkout = requestThreads.submit(() -> stock.available("RUN-9"));
 
-            assertThat(checkout.get(5, TimeUnit.SECONDS)).isEqualTo(7);   // the third page was refused, freeing a thread
+            assertThat(checkout.get(10, TimeUnit.SECONDS)).isEqualTo(7);   // the third page was refused, freeing a thread
             slowRecommendations.awaitCalls(2);
             assertThat(slowRecommendations.calls).hasValue(2);   // two pages wait; the limit let no third call through
             assertThat(pages.stream().filter(Future::isDone).toList()).hasSize(1);

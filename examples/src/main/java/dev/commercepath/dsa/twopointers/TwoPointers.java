@@ -70,4 +70,41 @@ public final class TwoPointers {
         return write;
     }
     // endregion dedupe
+
+    // region three-way
+    /** Where the middle and right groups start after a three-way partition. */
+    public record Bounds(int equalStart, int greaterStart) {
+    }
+
+    /**
+     * O(n), O(1) space: puts values below the pivot first, then values equal
+     * to it, then values above it. The order inside a group is not kept.
+     * Invariant: [0, low) is below, [low, mid) is equal, [mid, high] has not
+     * been looked at, and (high, end) is above.
+     */
+    public static Bounds partitionThreeWay(int[] values, int pivot) {
+        int low = 0;
+        int mid = 0;
+        int high = values.length - 1;
+        while (mid <= high) {
+            if (values[mid] < pivot) {
+                swap(values, low, mid);
+                low++;
+                mid++;      // the value from low was equal, or it was mid
+            } else if (values[mid] > pivot) {
+                swap(values, mid, high);
+                high--;     // mid stays: the value from high is new
+            } else {
+                mid++;
+            }
+        }
+        return new Bounds(low, mid);
+    }
+
+    private static void swap(int[] values, int i, int j) {
+        int kept = values[i];
+        values[i] = values[j];
+        values[j] = kept;
+    }
+    // endregion three-way
 }

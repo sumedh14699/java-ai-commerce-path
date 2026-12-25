@@ -27,7 +27,7 @@ class StockRetriesTest {
     }
 
     static StockClient client(FakeServer server) {
-        return new StockClient(StockClient.restClient(server.url(), Duration.ofMillis(200), Duration.ofMillis(300)));
+        return new StockClient(StockClient.restClient(server.url(), Duration.ofSeconds(1), Duration.ofSeconds(1)));
     }
 
     // region retry-test
@@ -60,7 +60,7 @@ class StockRetriesTest {
             try (OutputStream out = exchange.getResponseBody()) {
                 out.write('1');
                 out.flush();
-                FakeServer.pause(1_000);   // the rest of the body never arrives in time
+                FakeServer.pause(3_000);   // the rest of the body never arrives in time
                 out.write("2345".getBytes(StandardCharsets.UTF_8));
             }
         })) {
@@ -81,7 +81,7 @@ class StockRetriesTest {
         try (FakeServer server = new FakeServer(exchange -> {
             String key = exchange.getRequestHeaders().getFirst("Idempotency-Key");
             if (keysSeen.add(key) && reservations.incrementAndGet() == 1) {
-                FakeServer.pause(1_000);   // done, but the answer arrives after the client gave up
+                FakeServer.pause(3_000);   // done, but the answer arrives after the client gave up
             }
             FakeServer.reply(exchange, 201, "");
         })) {

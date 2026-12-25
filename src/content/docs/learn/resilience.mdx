@@ -92,10 +92,14 @@ attempt. In my runs, an address that never answered failed after about 310 ms ev
 The connect timeout applies only when a new connection is opened; at 200 ms, it fails a little sooner when the
 service cannot be reached at all.
 
+The tests on this page use a 1-second limit, not 300 ms. On a machine with every core busy, a healthy call to a
+local test server sometimes took longer than 300 ms, and the tests failed for the wrong reason. The limit works the
+same way at either length.
+
 <JavaExample file="resilience/StockClientTest.java" region="timeout-test" test />
 
-Both tests send a request that would take 3 seconds. In my runs both failed after about 310 ms; the tests assert
-only "under 2 seconds", so a slow CI machine does not fail them. The difference is in what Spring throws:
+Both tests send a request that would take 5 seconds. In my runs both failed after about 1 second; the tests
+assert only "under 3 seconds", so a slow machine does not fail them. The difference is in what Spring throws:
 
 - **No headers in time:** `ResourceAccessException`, caused by an `HttpTimeoutException`. This is the exception
   you expect from a timeout.
@@ -126,7 +130,7 @@ choice is defensible; the test records which one this code made.
 
 <JavaExample file="resilience/StockRetriesTest.java" region="idempotency-test" test />
 
-The first request reserved the item, but its answer arrived after the 300 ms limit, so the client tried again. The
+The first request reserved the item, but its answer arrived after the client's time limit, so it tried again. The
 retry carried the same key, and the stock service answered without reserving a second time. Two requests, one
 reservation. The key is made once, *before* the retries begin; the server side of this is in
 <LessonLink id="spring-rest" hash="idempotency-keys">the REST lesson's idempotency keys</LessonLink>.

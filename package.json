@@ -15,6 +15,7 @@
     "test:java": "node scripts/test-java.ts",
     "build": "astro build",
     "check:links": "node scripts/check-links.ts",
+    "check:external": "node scripts/check-external.ts",
     "preview": "astro preview",
     "book": "node scripts/book.ts",
     "verify": "npm run check && npm run test && npm run test:java && npm run build && npm run check:links && npm run test:e2e"

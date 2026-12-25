@@ -3,12 +3,12 @@
     {
       "question": "An order service publishes PLACED, PAID and SHIPPED events with the order id as the key, to a topic with six partitions. What does Kafka guarantee about the order a consumer sees?",
       "options": [
-        "All events in the topic arrive in the order they were sent",
-        "No order at all, because six partitions are read in parallel",
         "Each order's events arrive in the order they were sent, while the partition count stays the same",
+        "No order at all, because six partitions are read in parallel",
+        "All events in the topic arrive in the order they were sent",
         "Events arrive in order only if the producer waits for each send"
       ],
-      "answer": 2,
+      "answer": 0,
       "explanation": "Order holds within a partition, and the same key always maps to the same partition. Events of different orders can interleave. Adding partitions changes where a key goes, which breaks the guarantee for events across the change."
     },
     {
@@ -27,10 +27,10 @@
       "options": [
         "They are read again, because auto-commit gives at-least-once delivery",
         "They are read again, because offsets are committed only on close()",
-        "Kafka keeps them in a retry topic until a worker acknowledges them",
-        "They may be skipped, because the next poll can commit their offsets before they are processed"
+        "They may be skipped, because the next poll can commit their offsets before they are processed",
+        "Kafka keeps them in a retry topic until a worker acknowledges them"
       ],
-      "answer": 3,
+      "answer": 2,
       "explanation": "Auto-commit commits, inside poll(), the offsets of records earlier polls returned. That is at-least-once only if each batch is processed before the next poll. With a hand-off, the commit can run ahead of the work, as the lesson's test shows."
     },
     {
@@ -49,10 +49,10 @@
       "options": [
         "All of them, from the earliest offset",
         "The last 7 days, the default retention",
-        "Only events written after it has been assigned its partitions",
-        "None, until someone commits a starting offset for the group"
+        "None, until someone commits a starting offset for the group",
+        "Only events written after it has been assigned its partitions"
       ],
-      "answer": 2,
+      "answer": 3,
       "explanation": "With no committed offset, the default reset policy is latest, so the group starts at the end of each partition. Set earliest, or by_duration in Kafka 4.4, if the service needs the history."
     }
   ]

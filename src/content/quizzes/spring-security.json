@@ -5,21 +5,21 @@
       "options": [
         "200, because the signature is valid",
         "403, because the token lacks a scope",
-        "401 with invalid_token, because the token was not issued for this API",
-        "404, so the API does not reveal that it exists"
+        "404, so the API does not reveal that it exists",
+        "401 with invalid_token, because the token was not issued for this API"
       ],
-      "answer": 2,
+      "answer": 3,
       "explanation": "Without an audience check, a token issued for any API of the same authorization server would work everywhere. An invalid token, for whatever reason, gets 401 and error=\"invalid_token\" under RFC 6750."
     },
     {
       "question": "Customer c-42 sends a valid token with scope orders:read and asks for GET /orders/ord-2, which belongs to c-77. What does this lesson's controller do, and why?",
       "options": [
         "Returns the order, because the scope allows reading orders",
-        "Returns 403, so the customer knows the order exists but is not theirs",
+        "Returns 404, the same as for a missing order, after comparing the order's customer with the token's sub",
         "Returns 401, so the client asks for a new token",
-        "Returns 404, the same as for a missing order, after comparing the order's customer with the token's sub"
+        "Returns 403, so the customer knows the order exists but is not theirs"
       ],
-      "answer": 3,
+      "answer": 1,
       "explanation": "Scopes say what kind of action is allowed, not which records. The ownership check is code, using sub from the signed token. The same 404 for both cases avoids confirming which order ids exist."
     },
     {
@@ -37,22 +37,22 @@
       "question": "@PreAuthorize refuses a call, and the application's @RestControllerAdvice has a handler for every Exception. What does the client get, as this lesson's test shows?",
       "options": [
         "403, because Spring Security always handles AccessDeniedException first",
-        "500, because the catch-all handles the AccessDeniedException thrown inside the controller call",
+        "200, because the advice swallows the exception",
         "401, because the advice clears the security context",
-        "200, because the advice swallows the exception"
+        "500, because the catch-all handles the AccessDeniedException thrown inside the controller call"
       ],
-      "answer": 1,
+      "answer": 3,
       "explanation": "Method security throws inside the controller call, where Spring MVC's exception handlers see it before Spring Security. An advice with higher precedence that throws it again lets Spring Security answer 403."
     },
     {
       "question": "Which of these does Spring Security's default JWT validation accept, as this lesson's tests show?",
       "options": [
-        "A token with no exp claim at all",
         "A token whose exp was five minutes ago",
+        "A token with no exp claim at all",
         "A token with the RFC 9068 type at+jwt",
         "A token with alg none"
       ],
-      "answer": 0,
+      "answer": 1,
       "explanation": "The default timestamp check tests exp only when it is present, so the example adds a validator that requires it. Five minutes is beyond the default 60-second clock skew, at+jwt fails the default type check, and an unsigned token is refused."
     }
   ]

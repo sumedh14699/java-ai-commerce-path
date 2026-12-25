@@ -5,33 +5,33 @@
       "code": "public long discountPaise(long pricePaise, int percent) {\n    return pricePaise * (percent / 100);\n}",
       "options": [
         "34,990",
-        "0",
+        "It does not compile, because an int is multiplied by a long",
         "34,990.0, rounded to 34,990",
-        "It does not compile, because an int is multiplied by a long"
+        "0"
       ],
-      "answer": 1,
+      "answer": 3,
       "explanation": "percent / 100 divides two ints first, and integer division rounds toward 0, so 10 / 100 is 0 and the whole result is 0. Multiply first and round once with a stated rule, for example with BigDecimal and RoundingMode.HALF_UP."
     },
     {
       "question": "A class counts coupon uses in a HashMap keyed by customerId + code. Which pair of calls shares one count?",
       "options": [
-        "tryUse(\"C1\", \"2SAVE\") and tryUse(\"C12\", \"SAVE\")",
-        "tryUse(\"C1\", \"SAVE\") and tryUse(\"C1\", \"save\")",
         "tryUse(\"C1\", \"SAVE\") and tryUse(\"C2\", \"SAVE\")",
+        "tryUse(\"C1\", \"SAVE\") and tryUse(\"C1\", \"save\")",
+        "tryUse(\"C1\", \"2SAVE\") and tryUse(\"C12\", \"SAVE\")",
         "None: string keys are compared by value, so different customers never collide"
       ],
-      "answer": 0,
+      "answer": 2,
       "explanation": "Both join to \"C12SAVE\". Strings are compared by value, which is exactly the problem: the joined values are equal. A record with two components, such as Use(customerId, code), keeps the parts apart."
     },
     {
       "question": "Why does ConcurrentHashMap.compute fix the check-then-act race in tryUse?",
       "options": [
-        "Because ConcurrentHashMap locks the whole map for every call",
+        "Because its documentation says the entire method invocation is performed atomically, so the check and the update for that key happen as one step",
         "Because it retries the function until no other thread has changed the value",
         "It does not: a separate synchronized block is still needed around it",
-        "Because its documentation says the entire method invocation is performed atomically, so the check and the update for that key happen as one step"
+        "Because ConcurrentHashMap locks the whole map for every call"
       ],
-      "answer": 3,
+      "answer": 0,
       "explanation": "The Javadoc for compute says \"The entire method invocation is performed atomically\". Other updates may wait while it runs, so two requests cannot both read the old count. It does not lock the whole map, and reads are not blocked."
     },
     {
@@ -39,21 +39,21 @@
       "options": [
         "The class name does not follow the team's naming style",
         "A missing Javadoc comment on a public method",
-        "Every discount under 100% comes out as zero",
-        "The method could be written as a stream"
+        "The method could be written as a stream",
+        "Every discount under 100% comes out as zero"
       ],
-      "answer": 2,
+      "answer": 3,
       "explanation": "Order findings by harm: wrong money or lost data first, then concurrency, then the class's contract and design, then style. A money bug left until after the naming comments suggests you cannot tell what matters."
     },
     {
       "question": "The fixed CouponUsesFixed runs on three instances of the service behind a load balancer. With a limit of 1, how many times can one customer use the coupon?",
       "options": [
         "Once, because ConcurrentHashMap is thread-safe",
-        "Never, because the instances block each other",
         "Up to three times, because each instance keeps its own count in memory",
+        "Never, because the instances block each other",
         "Once, but only if the load balancer uses sticky sessions"
       ],
-      "answer": 2,
+      "answer": 1,
       "explanation": "Thread safety is inside one JVM. Each instance has its own map, so a customer whose requests reach all three can use the coupon three times, and a restart forgets the counts. The limit belongs in the database, for example a row per use with a unique key."
     }
   ]

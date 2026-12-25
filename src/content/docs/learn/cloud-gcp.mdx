@@ -122,6 +122,10 @@ There are three common ways to build the image from a Spring Boot project:
   `ENTRYPOINT ["java", "-jar", "application.jar"]`. The shell form runs Java under `/bin/sh -c`, "which does not
   pass signals", so the JVM never sees Cloud Run's SIGTERM and gets no graceful shutdown.
 
+The `gcloud` commands on this page leave out `--region`, so set a default once with
+`gcloud config set run/region REGION`. Without it, `gcloud run services update-traffic` stops with "You must
+specify a region".
+
 ### The container contract, rule by rule
 
 1. **Listen on the port in `PORT`.** "Cloud Run injects the PORT environment variable into the ingress
@@ -383,7 +387,11 @@ and nothing else.
 ### Wiring it to Pub/Sub
 
 These commands follow Google's Pub/Sub tutorial, its dead-letter page and the `gcloud` reference, with this
-service's names. They were not run for this lesson.
+service's names. They were not run against a Google Cloud project for this lesson. On 25 December 2026, every
+`gcloud` command on this page was run through gcloud CLI 596.0.2 with no account signed in. That checks that each
+command and flag exists, and the format of many values, such as `KEY=VALUE` lists, traffic percentages and
+durations. It does not check every value: a malformed `--member` or an `--ack-deadline` out of range got as far as
+asking for an account. And it does not show what Google Cloud would do with any of them.
 
 ```bash
 gcloud config set run/region REGION

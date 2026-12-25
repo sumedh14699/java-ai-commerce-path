@@ -15,44 +15,44 @@
       "question": "Your story says \"checkout got 70% faster\". The interviewer asks how you measured it. What do you need to be able to say?",
       "options": [
         "Only that the team agreed it was faster",
-        "Where the number came from, what it was before and over what period, which measure it is, and how much of the change was yours",
+        "Nothing: interviewers do not check numbers",
         "The exact code change, line by line",
-        "Nothing: interviewers do not check numbers"
+        "Where the number came from, what it was before and over what period, which measure it is, and how much of the change was yours"
       ],
-      "answer": 1,
+      "answer": 3,
       "explanation": "A number helps only if it survives the follow-up. Know its source, its baseline and period, whether it is a percentile or an average, and which part your change explains."
     },
     {
       "question": "Which sentence uses \"we\" and \"I\" well?",
       "options": [
-        "\"We needed checkout working by evening; I traced the slow step, and my lead reviewed my fix.\"",
+        "\"The team did well, and I was part of it.\"",
         "\"We found the bug and we fixed it the same night.\"",
         "\"I led everything, and the team just tested it.\"",
-        "\"The team did well, and I was part of it.\""
+        "\"We needed checkout working by evening; I traced the slow step, and my lead reviewed my fix.\""
       ],
-      "answer": 0,
+      "answer": 3,
       "explanation": "Use \"we\" for the team's situation and goal, and \"I\" for each action that was yours, while naming what others did. Amazon's guidance says interviewers want to hear what you personally accomplished."
     },
     {
       "question": "A real number from your incident is confidential. What should you do?",
       "options": [
-        "Invent a precise number that sounds right",
+        "Use what you can share, such as a percentage or \"from about four seconds to about one\", and say that you have changed details",
         "Leave all numbers out of the story",
         "Share it anyway, since the interview is private",
-        "Use what you can share, such as a percentage or \"from about four seconds to about one\", and say that you have changed details"
+        "Invent a precise number that sounds right"
       ],
-      "answer": 3,
+      "answer": 0,
       "explanation": "Rounded or relative numbers you can defend keep the story data-forward without breaking your contract. An invented precise number falls apart under the first follow-up."
     },
     {
       "question": "Asked about a mistake, which answer is strongest?",
       "options": [
         "\"I work too hard and sometimes forget to take breaks.\"",
-        "A real mistake, what you did when you noticed, how you limited the damage, and what you changed so it would not happen again",
         "A mistake a colleague made that you fixed",
+        "A real mistake, what you did when you noticed, how you limited the damage, and what you changed so it would not happen again",
         "\"I cannot think of a mistake I have made at work.\""
       ],
-      "answer": 1,
+      "answer": 2,
       "explanation": "The question tests whether you own mistakes and learn from them. A disguised strength or someone else's mistake avoids the question, and the change you made afterwards is the most important part."
     }
   ]

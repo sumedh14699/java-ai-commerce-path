@@ -21,6 +21,7 @@ final class ShopStub implements AutoCloseable {
 
     /** How many /startup calls answer 503 before it answers 200; -1 for never ready. */
     volatile int notReadyFor = 0;
+    volatile Duration startupDelay = Duration.ZERO;
     volatile int stockStatus = 200;
     volatile String stockBody = "{\"sku\":\"RUN-9\",\"size\":\"9\",\"available\":3}";
     volatile Duration stockDelay = Duration.ZERO;
@@ -61,6 +62,7 @@ final class ShopStub implements AutoCloseable {
         if (method.equals("GET") && target.equals("/startup")) {
             int call = startupCalls.incrementAndGet();
             boolean ready = notReadyFor >= 0 && call > notReadyFor;
+            Thread.sleep(startupDelay);
             reply(exchange, ready ? 200 : 503, "");
         } else if (method.equals("GET") && target.startsWith("/products/")) {
             Thread.sleep(stockDelay);

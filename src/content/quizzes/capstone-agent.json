@@ -3,12 +3,12 @@
     {
       "question": "The model replies with two tool calls: addToCart, then placeOrder. placeOrder is marked requiresConfirmation. What runs before the customer answers?",
       "options": [
-        "addToCart, because it does not need confirmation",
-        "Both, and the order waits for payment",
         "Nothing from that reply",
+        "Both, and the order waits for payment",
+        "addToCart, because it does not need confirmation",
         "placeOrder, because it was asked for last"
       ],
-      "answer": 2,
+      "answer": 0,
       "explanation": "Spring AI's tool calling manager checks the whole reply first. If any call needs confirmation, it throws ToolCallConfirmationRequiredException and nothing of the reply runs."
     },
     {
@@ -26,22 +26,22 @@
       "question": "Why confirm a frozen checkout rather than check that the cart's total has not changed?",
       "options": [
         "A checkout is faster to look up",
-        "Totals can be negative after a discount",
+        "A total does not say what was bought: a different size at the same price passes, and an approved total can be used again",
         "The model cannot read totals",
-        "A total does not say what was bought: a different size at the same price passes, and an approved total can be used again"
+        "Totals can be negative after a discount"
       ],
-      "answer": 3,
+      "answer": 1,
       "explanation": "The checkout holds the exact lines, prices and total under an id. Confirming it orders those lines once, and a repeat returns the same order."
     },
     {
       "question": "When the customer approves a paused reply, you allow only the placeOrder call and send no decision for the reply's addToCart call. What does Spring AI 2.1.1 do?",
       "options": [
         "Runs placeOrder and skips addToCart",
-        "Refuses with IllegalArgumentException and runs nothing",
         "Runs both, since addToCart needs no confirmation",
+        "Refuses with IllegalArgumentException and runs nothing",
         "Asks the model again"
       ],
-      "answer": 1,
+      "answer": 2,
       "explanation": "Every call of the reply needs a decision, including calls the policy did not flag. Decide every call: allow the order, and deny the rest with a message."
     },
     {
@@ -49,10 +49,10 @@
       "options": [
         "All four, with the order marked requiresConfirmation",
         "Only search, since MCP is read-only",
-        "Search and stock with a read scope, and add-to-cart with a cart scope; no order tool",
-        "The order tool only, since hosts have their own search"
+        "The order tool only, since hosts have their own search",
+        "Search and stock with a read scope, and add-to-cart with a cart scope; no order tool"
       ],
-      "answer": 2,
+      "answer": 3,
       "explanation": "On an MCP server nothing reads the confirmation mark; the host decides whether a person approves. A host that wants to buy sends the customer to the shop's app to confirm the checkout."
     }
   ]

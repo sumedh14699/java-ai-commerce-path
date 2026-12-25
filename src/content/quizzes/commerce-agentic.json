@@ -3,11 +3,11 @@
     {
       "question": "An agent's checkout request includes its own unit prices. What should the shop do with them?",
       "options": [
-        "Use them if they are within 10% of the list price",
         "Ignore them: take SKUs and quantities only, and price the checkout from the shop's own list",
+        "Use them if they are within 10% of the list price",
         "Use them, and refund or charge the difference later if they were wrong"
       ],
-      "answer": 1,
+      "answer": 0,
       "explanation": "Anything the agent sends may come from text it read, including a review that claims a fake price. The rules are only as good as their input, so the shop prices every checkout itself and keeps it as priced."
     },
     {
@@ -23,11 +23,11 @@
     {
       "question": "Why does AgentCheckout mark the mandate used in the same transaction that places the order?",
       "options": [
-        "So that two completions with one mandate cannot both buy, and a failed order leaves the mandate unused",
         "Because PostgreSQL needs an UPDATE and an INSERT to share a transaction",
+        "So that two completions with one mandate cannot both buy, and a failed order leaves the mandate unused",
         "So that the order's total can be read back from the mandate later"
       ],
-      "answer": 0,
+      "answer": 1,
       "explanation": "The mandate row is locked, so completions with one mandate take turns, and the claim and the order commit together or not at all. Without the claim, an agent could split a purchase into checkouts that each pass the limit."
     },
     {
@@ -43,11 +43,11 @@
     {
       "question": "A shop's fraud system blocks most purchases made through an AI platform's cloud browser. Which response fits the guidance quoted in this lesson?",
       "options": [
-        "Accept every request that carries a User-Signals header",
+        "Authenticate the agent and verify the header before using the signals it relays, and decide per agent",
         "Turn off fraud checks for requests from agents",
-        "Authenticate the agent and verify the header before using the signals it relays, and decide per agent"
+        "Accept every request that carries a User-Signals header"
       ],
-      "answer": 2,
+      "answer": 0,
       "explanation": "Signals about the shopper are only as trustworthy as the agent that sends them, and the business still owns its fraud decisions. Blocking every agent as a bot, or trusting every header, are both mistakes."
     }
   ]

@@ -5,32 +5,32 @@
       "options": [
         "The second UPDATE failed with a serialization error",
         "The second request waited, saw 0 and declined",
-        "Both customers were sold the one item, and nothing reported an error",
-        "The CHECK (available >= 0) constraint rejected the second write"
+        "The CHECK (available >= 0) constraint rejected the second write",
+        "Both customers were sold the one item, and nothing reported an error"
       ],
-      "answer": 2,
+      "answer": 3,
       "explanation": "This is a lost update. Read Committed does not stop it, both writes set a valid value, and no statement fails. A conditional UPDATE, a FOR UPDATE lock or a version check prevents it."
     },
     {
       "question": "Twenty concurrent requests run UPDATE stock SET available = available - 1 WHERE sku = 'SOX-1' AND available >= 1 at Read Committed, with 10 in stock. How many change a row?",
       "options": [
-        "Exactly 10, because a waiting UPDATE re-checks its WHERE against the newly committed row",
-        "Possibly more than 10, because each statement read the count before the others committed",
         "Only 1, because the row is locked by the first",
+        "Possibly more than 10, because each statement read the count before the others committed",
+        "Exactly 10, because a waiting UPDATE re-checks its WHERE against the newly committed row",
         "None, because Read Committed cannot run concurrent updates on one row"
       ],
-      "answer": 0,
+      "answer": 2,
       "explanation": "PostgreSQL makes the second updater wait for the first, then re-evaluates the WHERE clause on the updated version of the row. Once the count reaches 0, the remaining updates match no row."
     },
     {
       "question": "Each campaign redemption reads the sum of existing redemptions, then inserts a new row if the budget allows. Under which PostgreSQL isolation level can two concurrent redemptions no longer both succeed and overspend?",
       "options": [
-        "Read Uncommitted",
+        "Serializable",
         "Read Committed",
         "Repeatable Read",
-        "Serializable"
+        "Read Uncommitted"
       ],
-      "answer": 3,
+      "answer": 0,
       "explanation": "This is write skew: the transactions read the same rows but write different ones, so no row lock or update conflict stops them. Only Serializable detects that no one-at-a-time order gives this result, and aborts one of them with 40001."
     },
     {
@@ -47,12 +47,12 @@
     {
       "question": "checkout() and award() are both @Transactional with the default propagation. checkout() calls award(), which throws an exception that triggers rollback, and checkout() catches it and returns normally. What happens?",
       "options": [
-        "The order commits and the points are skipped",
-        "Only award()'s insert is rolled back",
         "Spring rolls back everything and throws UnexpectedRollbackException when checkout() tries to commit",
+        "Only award()'s insert is rolled back",
+        "The order commits and the points are skipped",
         "The exception is swallowed and nothing is written, with no error"
       ],
-      "answer": 2,
+      "answer": 0,
       "explanation": "With REQUIRED both methods share one transaction, and award()'s failure marks it rollback-only. Catching the exception does not clear the mark, so the commit becomes a rollback and Spring says so with UnexpectedRollbackException."
     }
   ]

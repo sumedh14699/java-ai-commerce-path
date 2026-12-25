@@ -69,6 +69,20 @@ class ClaudeModelsTest {
     }
     // endregion thinking-test
 
+    /** Claude Opus 5.6 can stop a schema-bound answer with this reason, as an HTTP 200 with cut-off JSON. */
+    @Test
+    void anAnswerStoppedForNotMatchingTheSchemaIsRejected() {
+        try (FakeAnthropicServer api = FakeAnthropicServer.start()
+                .answering("{\"category\":\"running sh", "schema_enforcement_failed")) {
+            RequestReader reader = new RequestReader(
+                    ChatClient.create(ClaudeModels.create("test-key", api.baseUrl(), Duration.ofSeconds(5))),
+                    RequestReaderTest.NOON_IN_INDIA);
+
+            assertThat(reader.read("Running shoes"))
+                    .isEqualTo(new NotUnderstood("the model did not finish: schema_enforcement_failed"));
+        }
+    }
+
     // region timeout-test
     @Test
     void anApiThatNeverAnswersFailsAfterTheTimeoutAndOneRetry() throws IOException {

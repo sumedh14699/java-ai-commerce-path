@@ -17,44 +17,44 @@
       "options": [
         "The list without the new item, because records are immutable",
         "It throws UnsupportedOperationException when the caller adds the item",
-        "The list with the new item, because the record holds the caller's list",
-        "A copy made when the accessor is called"
+        "A copy made when the accessor is called",
+        "The list with the new item, because the record holds the caller's list"
       ],
-      "answer": 2,
+      "answer": 3,
       "explanation": "Record fields are final, but a final field can point to a mutable list. Without List.copyOf in a compact constructor, the record shares the caller's list and sees every change to it."
     },
     {
       "question": "Why does this switch not compile?",
       "code": "return switch (o) {\n    case Card card -> 180;\n    case Card card when card.network().equals(\"AMEX\") -> 250;\n    default -> 0;\n};",
       "options": [
-        "The guarded case can never match, because the plain Card case before it catches every card",
-        "Guards are not allowed on type patterns",
         "The same variable name is used twice",
+        "Guards are not allowed on type patterns",
+        "The guarded case can never match, because the plain Card case before it catches every card",
         "A switch over Object must not have a default"
       ],
-      "answer": 0,
+      "answer": 2,
       "explanation": "Labels are tried from top to bottom. The unguarded Card case dominates the guarded one, so javac rejects the guarded one as unreachable. Put the guarded, narrower case first."
     },
     {
       "question": "A sealed interface gains a new record, Wallet. Which switches over that interface now fail to compile?",
       "options": [
-        "All of them",
+        "Those that list each permitted record and have no default",
         "Those that have a default",
         "None; Wallet is reported at run time",
-        "Those that list each permitted record and have no default"
+        "All of them"
       ],
-      "answer": 3,
+      "answer": 0,
       "explanation": "A switch that lists each kind without a default is checked for completeness, so it stops compiling until Wallet is handled. A default catches Wallet silently, which is why a default on a sealed type hides new kinds."
     },
     {
       "question": "Which of these needs --enable-preview to compile with Java 21?",
       "options": [
         "case Card(var network, var last4) ->",
-        "case Card(var network, _) ->",
+        "case CashOnDelivery cash when total > LIMIT ->",
         "sealed interface PaymentMethod permits Card, Upi {}",
-        "case CashOnDelivery cash when total > LIMIT ->"
+        "case Card(var network, _) ->"
       ],
-      "answer": 1,
+      "answer": 3,
       "explanation": "Record patterns, sealed types and guards are standard in Java 21. The unnamed pattern _ was a preview in Java 21 and became standard in Java 22."
     }
   ]
