@@ -72,6 +72,23 @@ class SmokeCheckTest {
     }
     // endregion strict-test
 
+    /**
+     * Replies take 800 ms, so the third request starts with about 300 ms left
+     * and the deadline cuts it short. The message still gives the last reply.
+     */
+    @Test
+    void aRequestTheDeadlineCutsShortDoesNotHideTheLastReply() throws Exception {
+        try (ShopStub shop = new ShopStub()) {
+            shop.notReadyFor = -1;
+            shop.startupDelay = Duration.ofMillis(800);
+
+            List<String> failures = check(shop, Duration.ofSeconds(2));
+
+            assertThat(failures).containsExactly("not ready within PT2S, last: 503");
+            assertThat(shop.startupCalls.get()).isGreaterThanOrEqualTo(3);
+        }
+    }
+
     // region deadline-test
     @Test
     void aRevisionThatNeverGetsReadyFailsAtTheDeadline() throws Exception {
