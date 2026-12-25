@@ -227,7 +227,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['design-method'],
   },
   {
-    id: 'cloud-gcp', track: 'main', phase: 3, week: 11, hours: 5, status: PLANNED,
+    id: 'cloud-gcp', track: 'main', phase: 3, week: 11, hours: 5, status: P,
     title: 'Shipping to GCP',
     summary: 'Containers, Cloud Run, Pub/Sub and CI/CD.',
     prerequisites: ['spring-rest'],

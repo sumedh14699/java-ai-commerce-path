@@ -1,0 +1,59 @@
+{
+  "questions": [
+    {
+      "question": "A Spring Boot 4 service runs on Cloud Run with Spring Boot's default shutdown settings. Cloud Run sends SIGTERM while a 20-second request is running. What happens to the request?",
+      "options": [
+        "It finishes, because Spring Boot's graceful shutdown waits up to 30 seconds",
+        "It is cut off: Cloud Run sends SIGKILL 10 seconds after SIGTERM, before Spring Boot's 30-second wait ends",
+        "It finishes, because Cloud Run waits for every running request before it stops an instance",
+        "Spring Boot rejects it at once with a 503"
+      ],
+      "answer": 1,
+      "explanation": "Cloud Run's SIGTERM starts a 10-second period that ends in SIGKILL. Spring Boot's spring.lifecycle.timeout-per-shutdown-phase defaults to 30 seconds, so the process is killed first. Set the timeout below 10 seconds and keep requests shorter than it."
+    },
+    {
+      "question": "A Pub/Sub push endpoint receives a message whose data is not valid JSON, and it returns 400. What does Pub/Sub do?",
+      "options": [
+        "Drops the message, because a 4xx status means the request was wrong",
+        "Acknowledges it, because the endpoint replied",
+        "Treats it as a negative acknowledgement and sends it again; with a dead-letter topic set, it forwards the message there after about the configured number of attempts",
+        "Returns the message to the publisher"
+      ],
+      "answer": 2,
+      "explanation": "Only 102, 200, 201, 202 and 204 acknowledge a push. Every other status is a nack, 4xx included. Without a dead-letter topic the message keeps coming back, and the nacks add to a push backoff that slows the whole subscription."
+    },
+    {
+      "question": "Which value lets a push subscriber recognise a repeat or a late, older stock event reliably?",
+      "options": [
+        "The Pub/Sub message ID",
+        "The publish time",
+        "A version number that the producer puts in the event, such as the stock row's version",
+        "The deliveryAttempt field"
+      ],
+      "answer": 2,
+      "explanation": "A redelivery keeps its message ID, but a publisher's retry creates a copy with a new ID, and an older event has its own ID anyway. Publish time says when Pub/Sub received it, not which change is newer. A version that rises with every change orders any two events for the same key."
+    },
+    {
+      "question": "A Cloud Run service with default settings runs a Kafka consumer on a background thread. It consumes during the day and stops at night. What is the most likely cause?",
+      "options": [
+        "Cloud Run blocks outbound connections when traffic is low",
+        "With request-based billing, the instance has CPU only while it handles requests, so the background consumer stops when no requests arrive",
+        "Kafka consumers cannot connect from containers",
+        "The consumer group rebalances every night"
+      ],
+      "answer": 1,
+      "explanation": "Request-based billing is the default, and it allocates CPU only during request processing. Google's Java guide says message receivers such as Kafka clients will not work when the application has no requests. Use a worker pool, instance-based billing, or Pub/Sub push."
+    },
+    {
+      "question": "A service needs 90 seconds to load its index at startup. You replace the default TCP startup probe with an HTTP startup probe on /startup and set only the path. What happens?",
+      "options": [
+        "It works, because a startup probe allows 240 seconds by default",
+        "It works, because Cloud Run always waits 4 minutes",
+        "The probe passes as soon as the port opens",
+        "The HTTP probe's defaults allow 3 attempts 10 seconds apart, about 30 seconds, so the container is shut down before it is ready"
+      ],
+      "answer": 3,
+      "explanation": "The 240 seconds belong to the default TCP probe. A probe you configure uses failureThreshold 3 and periodSeconds 10 unless you set them, and a probe that has not succeeded within failureThreshold times periodSeconds shuts the container down. Set both numbers to cover the load time."
+    }
+  ]
+}
