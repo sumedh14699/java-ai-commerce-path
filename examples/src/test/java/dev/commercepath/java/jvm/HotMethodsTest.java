@@ -50,7 +50,7 @@ class HotMethodsTest {
 
     // region profile
     @Test
-    void aProfileOfTheSlowVersionPointsAtTheListScan(@TempDir Path dir) throws Exception {
+    void aProfileOfTheSlowVersionPointsAtSlow(@TempDir Path dir) throws Exception {
         List<String> catalogue = skus("CAT-", 20_000);
         List<String> ordered = skus("ORD-", 500);   // none of these are in the catalogue
         Path file = dir.resolve("profile.jfr");
@@ -75,17 +75,14 @@ class HotMethodsTest {
         }
         assertThat(mine).hasSizeGreaterThan(10);
 
-        // Nearly every sample is under slow(), inside the list scan it calls.
+        // Nearly every sample is under slow().
         long inSlow =
                 onStack(mine, "dev.commercepath.java.jvm.MissingSkus.slow");
-        long inScan = onStack(mine, "java.util.ArrayList.indexOf");
-        List<Count> top = HotMethods.self(mine, 3);   // shown if a check fails
+        List<Count> top = HotMethods.self(mine, 3);   // shown if it fails
         assertThat(inSlow).as("self time: %s", top)
                 .isGreaterThanOrEqualTo(mine.size() * 8L / 10);
-        assertThat(inScan).as("self time: %s", top)
-                .isGreaterThanOrEqualTo(mine.size() * 8L / 10);
-        // Not checked: the method on top of each sample. It changed with
-        // what this JVM had run before; the frames under it did not.
+        // Not checked: which method inside slow() is on top. In one CI run
+        // it was slow() itself; on a laptop, a method the loop never calls.
     }
 
     /** How many samples have the method anywhere on their stack. */
