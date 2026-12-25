@@ -54,6 +54,9 @@ sources:
   - title: "Delete a Managed Service for Apache Kafka cluster"
     url: https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/delete-cluster
     checked: 2026-12-25
+  - title: "Managed Service for Apache Kafka: Configure SASL authentication"
+    url: https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/authentication-kafka
+    checked: 2026-12-25
   - title: "Cloud Billing: Create, edit, or delete budgets and budget alerts"
     url: https://docs.cloud.google.com/billing/docs/how-to/budgets
     checked: 2026-12-25
@@ -134,8 +137,9 @@ Each part, and why it is there:
 
 - **A Cloud Run service, `shop`**, runs the API from <LessonLink id="capstone-api" />, the agent and the MCP server.
   Requests come in and answers go out, which is what a service is for. It is public at the Cloud Run level
-  (`--allow-unauthenticated`), and the application checks each customer's token, as in
-  <LessonLink id="spring-security" />. My reasoning: Cloud Run's own check accepts only tokens for Google accounts
+  (`--allow-unauthenticated`), and the application decides which routes need a customer's token, as in
+  <LessonLink id="spring-security" />. In this guide, `/startup` and the catalogue and stock reads are open, like a
+  shop's product pages. Carts, checkouts, confirm, decline and the agent need the customer's token. My reasoning: Cloud Run's own check accepts only tokens for Google accounts
   that hold the invoker role. A shop's customers, a demo page and MCP hosts have no such accounts.
 - **A Cloud Run worker pool, `shop-worker`**, runs the same image with a different role: the outbox relay from
   <LessonLink id="kafka-patterns" /> and the Kafka consumers. They are loops, and <LessonLink id="cloud-gcp" />
@@ -196,6 +200,9 @@ spring.ai.anthropic.api-key=${ANTHROPIC_API_KEY}
 spring.kafka.bootstrap-servers=${KAFKA_SERVERS}
 ```
 
+The worker also needs Kafka client settings for TLS and SASL, which are left out here. Take them from Google's
+Configure SASL authentication page, listed in the sources. This lesson did not check those settings.
+
 `DB_PASSWORD` and `ANTHROPIC_API_KEY` come from Secret Manager. A secret delivered as an environment variable is
 read when the instance starts, and "If the secret retrieval process fails, the instance doesn't start."
 
@@ -234,11 +241,11 @@ exceeded for a brief period due to circumstances such as traffic spikes."
 
 1. Tests and the evaluation set from <LessonLink id="capstone-evals" /> pass. The evaluation set is what checks
    the agent. The smoke check below does not call the model.
-2. The deploy job builds the image and deploys `shop` with no traffic and the tag `candidate`. Cloud Run's
+2. The deploy job builds the image and deploys `shop` with no traffic and a tag for this run, such as `rel-42`. Cloud Run's
    deployment health check runs, so the startup check and the startup probe from <LessonLink id="cloud-gcp" />
    must pass.
-3. The smoke check runs against the candidate's own URL.
-4. If it passes, the job moves all traffic to the candidate, then deploys the worker pool with the same image.
+3. The smoke check runs against the new revision's own tag URL.
+4. If it passes, the job moves all traffic to that revision, then deploys the worker pool with the same image.
 5. To roll back, send all traffic to the previous revision with `--to-revisions`, and deploy the worker pool with
    the previous image.
 
@@ -297,8 +304,10 @@ test here reaches Google Cloud.
 
 ### The deploy job
 
-The job signs in with Workload Identity Federation, as in <LessonLink id="cloud-gcp" />. These steps follow the
-`deploy-cloudrun` and `setup-gcloud` READMEs. They were not run for this lesson.
+The job signs in with Workload Identity Federation, as in <LessonLink id="cloud-gcp" />. Checking out the code,
+signing in, and building and pushing the image come before the steps below and are left out. These steps follow
+the `deploy-cloudrun` and `setup-gcloud` READMEs and Google's worker pool page. They were not run for this
+lesson.
 
 ```yaml
 - id: deploy
@@ -308,23 +317,36 @@ The job signs in with Workload Identity Federation, as in <LessonLink id="cloud-
     image: REGION-docker.pkg.dev/PROJECT_ID/shop/shop:${{ github.sha }}
     region: REGION
     no_traffic: true
-    tag: candidate
-- name: Smoke check the candidate
+    tag: rel-${{ github.run_number }}
+- name: Smoke check the new revision
   env:
     SERVICE_URL: ${{ steps.deploy.outputs.url }}
+    TAG: rel-${{ github.run_number }}
   run: |
-    TAG_URL="https://candidate---${SERVICE_URL#https://}"
+    TAG_URL="https://$TAG---${SERVICE_URL#https://}"
     ./mvnw -q compile exec:java -Dexec.mainClass=shop.deploy.SmokeCheck \
       -Dexec.args="$TAG_URL RUN-9 9"
 - uses: google-github-actions/setup-gcloud@v3
-- name: Move traffic to the candidate
-  run: gcloud run services update-traffic shop --region REGION --to-tags candidate=100
+- name: Move traffic, then update the worker pool
+  env:
+    TAG: rel-${{ github.run_number }}
+    IMAGE: REGION-docker.pkg.dev/PROJECT_ID/shop/shop:${{ github.sha }}
+  run: |
+    gcloud run services update-traffic shop --region REGION \
+      --to-tags "$TAG=100"
+    gcloud run worker-pools deploy shop-worker --region REGION \
+      --image "$IMAGE"
 ```
 
 The action's `url` output is the service's URL, not the tag's. Google's example shows a tag URL as the service's
 address with the tag and three dashes in front, such as `https://green---myservice-abcdef.a.run.app`, and the job
 builds it the same way. If your service's address looks different, read the tag URL from the revision list in the
-console. If the smoke check fails, the job stops, and the candidate never gets traffic.
+console. If the smoke check fails, the job stops: the new revision never gets traffic, and the worker pool keeps
+its old image.
+
+Each run uses its own tag, so the traffic step always moves traffic to the revision that this run checked. A
+reused tag such as `candidate` would point at a different revision on every run. Remove old tags with
+`update-traffic --remove-tags` once you no longer need them.
 
 ### Teardown, and bringing it back
 
@@ -338,6 +360,12 @@ matching script that brings everything back.
 - **Memorystore:** delete it. Nothing that matters is lost, because it is a cache.
 - **Managed Kafka:** delete the cluster. Events still waiting in the outbox stay in PostgreSQL. Events already in
   Kafka are lost, which a demo can afford.
+
+Bringing it back is not just the same steps in reverse. A new Memorystore instance can have a new address, and a
+new Kafka cluster new bootstrap servers, while the service and the worker pool still hold the old ones. So the
+restore script sets the new `REDIS_HOST` on the service, with `gcloud run services update shop
+--update-env-vars`, and deploys the worker pool with the new `KAFKA_SERVERS`. Each change makes a new revision.
+Then the script runs the smoke check.
 
 The day after, open the billing report and check that each part has stopped costing what it should.
 
