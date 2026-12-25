@@ -1,7 +1,7 @@
 ---
 title: The JVM
 description: Where the JVM keeps memory, how G1 collects garbage, how a container limit sets the heap size, and how to profile a slow service with JDK Flight Recorder instead of guessing.
-lastVerified: 2026-12-24
+lastVerified: 2026-12-25
 sources:
   - title: "The Java Virtual Machine Specification, Java SE 21: Chapter 2, The Structure of the JVM"
     url: https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-2.html
@@ -190,8 +190,8 @@ catalogue in testing, nobody noticed.
 **Profiling it in a test.** The test starts a JFR recording with CPU samples every 10 ms, runs the slow check for a
 second at a time, writes the recording to a file and reads it back, until it has at least 50 samples. A busy CI machine
 can deliver far fewer than one sample per 10 ms, so a fixed one-second run was not always enough. The test checks that
-nearly every sample has `slow()` on its stack, and that the method running in most samples is inside the JDK: the list
-scan, not our own loop.
+nearly every sample has `slow()` on its stack, and the list scan it calls, `ArrayList.indexOf`, too. It does not check
+which method is on top of each sample. [What goes wrong](#what-goes-wrong) shows why.
 
 <JavaExample file="java/jvm/HotMethodsTest.java" region="profile" test />
 
@@ -299,6 +299,33 @@ memory, including customer details and access tokens, so store it and delete it 
 and how many bytes they take. It contains no customer data, but jcmd lists its impact as "High" too, depending on the
 heap's size and content. Two histograms a few minutes apart show which classes keep growing.
 
+**Trusting only the top line of a profile.** Each sample lists the running method first, and that first frame is the
+part we saw go wrong. An earlier version of the profiling test above checked that the running method in most samples
+was inside the JDK. In one CI run it failed, because the hottest method came back as `MissingSkus.slow` itself. In that
+run, `MissingSkusTest` had called `slow()` earlier in the same JVM. In another run of the same code it ran later, and
+the test passed. Making the same calls before the profile on a laptop gave this from `jfr view hot-methods` (trimmed):
+
+```text
+Method                                                          Samples Percent
+--------------------------------------------------------------- ------- -------
+sun.security.jca.ProviderConfig.equals(Object)                       97  93.27%
+```
+
+The loop never calls that method. The whole stack of one of those samples shows what was running:
+
+```text
+sun.security.jca.ProviderConfig.equals(Object) line: 142
+java.util.ArrayList.indexOfRange(Object, int, int) line: 299
+java.util.ArrayList.indexOf(Object) line: 286
+java.util.ArrayList.contains(Object) line: 275
+dev.commercepath.java.jvm.MissingSkus.slow(List, List) line: 18
+```
+
+Line 299 of `ArrayList` is `if (o.equals(es[i]))`, and `o` is always a `String`. Only the first frame is wrong; every
+frame under it is right. So before acting on the hottest method, read a few whole stacks with
+`jfr print --events jdk.ExecutionSample --stack-depth 10 checkout.jfr` (it prints 5 frames unless told otherwise), and
+check that they agree with it.
+
 **Tuning flags before measuring.** Copying collector flags from a blog post before you have a GC log or a profile
 fixes nothing you can see. Measure, change one thing, and measure again.
 
@@ -376,7 +403,8 @@ You are done when:
 2. Changing the list you passed to the constructor afterwards does not change the catalogue.
 3. A JFR profile of `missing` called in a loop for a few seconds, read with `jfr view hot-methods` or with
    `HotMethods`, shows neither `ArrayList.indexOfRange` nor `HashMap.putVal` as the hottest method. The hottest is
-   now the set lookup itself, which is the work that has to happen.
+   now the set lookup itself, which is the work that has to happen, and a few whole stacks printed with `jfr print`
+   agree.
 
 ## Quiz
 
