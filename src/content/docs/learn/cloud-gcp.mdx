@@ -1,0 +1,597 @@
+---
+title: Shipping to GCP
+description: Running a Spring Boot service on Cloud Run, fed by Pub/Sub push. The container contract (the PORT variable, CPU only during requests, 10 seconds to stop), a push endpoint that acks, nacks and skips old events, startup probes, revisions and traffic, secrets and service accounts, and deploying from GitHub Actions without a key.
+lastVerified: 2026-12-25
+sources:
+  - title: "Cloud Run: Container runtime contract"
+    url: https://docs.cloud.google.com/run/docs/container-contract
+    checked: 2026-12-25
+  - title: "Cloud Run: Maximum concurrent requests for services"
+    url: https://docs.cloud.google.com/run/docs/about-concurrency
+    checked: 2026-12-25
+  - title: "Cloud Run: Billing settings for services"
+    url: https://docs.cloud.google.com/run/docs/configuring/billing-settings
+    checked: 2026-12-25
+  - title: "Cloud Run: Configure container health checks for services"
+    url: https://docs.cloud.google.com/run/docs/configuring/healthchecks
+    checked: 2026-12-25
+  - title: "Cloud Run: Optimize Java applications for Cloud Run"
+    url: https://docs.cloud.google.com/run/docs/tips/java
+    checked: 2026-12-25
+  - title: "Cloud Run: Deploy services from source code"
+    url: https://docs.cloud.google.com/run/docs/deploying-source-code
+    checked: 2026-12-25
+  - title: "Cloud Run: Rollbacks, gradual rollouts, and traffic migration"
+    url: https://docs.cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration
+    checked: 2026-12-25
+  - title: "Cloud Run: Configure secrets for services"
+    url: https://docs.cloud.google.com/run/docs/configuring/services/secrets
+    checked: 2026-12-25
+  - title: "Cloud Run: Introduction to service identity"
+    url: https://docs.cloud.google.com/run/docs/securing/service-identity
+    checked: 2026-12-25
+  - title: "Cloud Run: Deployment options and resource model"
+    url: https://docs.cloud.google.com/run/docs/resource-model
+    checked: 2026-12-25
+  - title: "Use Pub/Sub with Cloud Run tutorial"
+    url: https://docs.cloud.google.com/run/docs/tutorials/pubsub
+    checked: 2026-12-25
+  - title: "Pub/Sub: Push subscriptions"
+    url: https://docs.cloud.google.com/pubsub/docs/push
+    checked: 2026-12-25
+  - title: "Pub/Sub: Subscription overview"
+    url: https://docs.cloud.google.com/pubsub/docs/subscription-overview
+    checked: 2026-12-25
+  - title: "Pub/Sub: Exactly-once delivery"
+    url: https://docs.cloud.google.com/pubsub/docs/exactly-once-delivery
+    checked: 2026-12-25
+  - title: "Pub/Sub: Order messages"
+    url: https://docs.cloud.google.com/pubsub/docs/ordering
+    checked: 2026-12-25
+  - title: "Pub/Sub: Subscription retry policy"
+    url: https://docs.cloud.google.com/pubsub/docs/subscription-retry-policy
+    checked: 2026-12-25
+  - title: "Pub/Sub: Dead-letter topics"
+    url: https://docs.cloud.google.com/pubsub/docs/dead-letter-topics
+    checked: 2026-12-25
+  - title: "Pub/Sub: Authentication for push subscriptions"
+    url: https://docs.cloud.google.com/pubsub/docs/authenticate-push-subscriptions
+    checked: 2026-12-25
+  - title: "gcloud reference: gcloud run deploy"
+    url: https://docs.cloud.google.com/sdk/gcloud/reference/run/deploy
+    checked: 2026-12-25
+  - title: "gcloud reference: gcloud pubsub subscriptions create"
+    url: https://docs.cloud.google.com/sdk/gcloud/reference/pubsub/subscriptions/create
+    checked: 2026-12-25
+  - title: "IAM: Configure Workload Identity Federation with deployment pipelines"
+    url: https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines
+    checked: 2026-12-25
+  - title: "google-github-actions/auth README"
+    url: https://github.com/google-github-actions/auth
+    checked: 2026-12-25
+  - title: "google-github-actions/deploy-cloudrun README"
+    url: https://github.com/google-github-actions/deploy-cloudrun
+    checked: 2026-12-25
+  - title: "Spring Boot: Graceful Shutdown"
+    url: https://docs.spring.io/spring-boot/reference/web/graceful-shutdown.html
+    checked: 2026-12-25
+  - title: "Spring Boot: SpringApplication (application availability)"
+    url: https://docs.spring.io/spring-boot/reference/features/spring-application.html
+    checked: 2026-12-25
+  - title: "Docker: Dockerfile reference, ENTRYPOINT"
+    url: https://docs.docker.com/reference/dockerfile/
+    checked: 2026-12-25
+---
+
+import FlowDiagram from '../../../components/diagrams/FlowDiagram.astro';
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+A Spring Boot service that passes every test on a laptop can still lose work on Cloud Run. Cloud Run chooses the
+port. By default it gives the container CPU only while a request is running, and it stops an instance 10 seconds
+after asking it to stop. Pub/Sub, the usual source of events there, delivers each message at least once and in no
+fixed order. Each of these breaks a design that worked somewhere else, which is why interviewers ask about them.
+
+This lesson builds a small service that keeps to those rules, with a test for each one. **No `gcloud` command,
+Dockerfile or workflow on this page was run for this lesson.** The Java and its tests run locally and in this
+site's CI. The commands follow Google's documentation as it was on 25 December 2026.
+
+## Core idea
+
+### Cloud Run in one paragraph
+
+Cloud Run runs a container image as a *service*. Each deploy creates a *revision*: the image and its settings,
+which never change once the revision exists. Cloud Run starts *instances* of a revision when requests arrive,
+sends each HTTPS request to one of them, and stops instances that are idle. By default a service scales down to
+zero instances and up to 100 instances per revision. Each container gets 512 MiB of memory unless you set more, and
+the JVM's heap, thread stacks and metaspace must all fit inside it (see <LessonLink id="java-jvm" />).
+
+There are three common ways to build the image from a Spring Boot project:
+
+- **`gcloud run deploy --source .`** uploads the source and builds it with Cloud Build. "If a Dockerfile is
+  present in the source code directory, the uploaded source code is built using that Dockerfile." If there is
+  none, Google Cloud's buildpacks detect Java and build the image. The image is stored in an Artifact Registry
+  repository named `cloud-run-source-deploy`.
+- **Jib**, a Maven or Gradle plugin, builds an image without a Dockerfile. Google's Java tips recommend it because
+  it also unpacks Spring Boot's jar of nested jars, which starts more slowly.
+- **Your own Dockerfile.** Spring Boot's documentation has a layered example. Use the exec form,
+  `ENTRYPOINT ["java", "-jar", "application.jar"]`. The shell form runs Java under `/bin/sh -c`, "which does not
+  pass signals", so the JVM never sees Cloud Run's SIGTERM and gets no graceful shutdown.
+
+### The container contract, rule by rule
+
+1. **Listen on the port in `PORT`.** "Cloud Run injects the PORT environment variable into the ingress
+   container", and requests go to port 8080 unless you choose another. Spring Boot reads `server.port`, not
+   `PORT`, so map one to the other. The container must listen on 0.0.0.0, not 127.0.0.1, so never set
+   `server.address` to localhost.
+2. **Start within 4 minutes, and say when you are ready.** By default, Cloud Run checks startup with a TCP probe:
+   the instance counts as started once its port accepts a connection. Tomcat opens the port before Spring Boot
+   runs your `ApplicationRunner` beans, and a test below shows requests being served while startup work is still
+   running. An HTTP startup probe calls a path you choose and waits for a 2XX or 3XX reply instead.
+3. **Keep no state on the instance.** Files written inside the container go to an in-memory file system. They use
+   the instance's memory, they are lost when it stops, and writing too much uses up that memory, "which will crash
+   the instance".
+4. **Expect CPU only during requests.** The default is request-based billing, and with it "CPU is only allocated
+   during request processing." Work that runs on its own threads after the response may not run at all: `@Async`
+   methods, `@Scheduled` jobs, metric and trace exporters, and connection pool housekeeping. Google's Java tips say
+   of Kafka, JMS and Pub/Sub pull consumers: "These will not work when your application has no requests."
+   Instance-based billing keeps CPU for the instance's whole life, and you pay for all of that time.
+5. **Expect many requests at once.** A service created with `gcloud` takes up to 80 requests at once per vCPU,
+   and an instance has 1 vCPU by default. Tomcat's default pool is 200 threads, and each thread has its own stack
+   outside the heap. Google's Java tips suggest capping Tomcat's threads to match. Their example uses an old
+   property name, `server.tomcat.max-threads`; Spring Boot 4 reads `server.tomcat.threads.max`.
+6. **Stop within 10 seconds.** Before an instance stops, Cloud Run sends SIGTERM, which starts "a 10 second period
+   before the actual shutdown occurs, at which point Cloud Run sends a SIGKILL signal." Spring Boot's graceful
+   shutdown stops taking new requests and lets running ones finish, but by default it waits up to 30 seconds
+   (`spring.lifecycle.timeout-per-shutdown-phase`). Set it below 10 seconds.
+7. **Expect instances to come and go.** An idle instance can be stopped at any time, and new ones start under
+   load. Anything sized per instance multiplies. Google's Java tips ask you to set the maximum number of instances
+   "so that the maximum instances times connections per instance is less than the maximum connections allowed"
+   by the database.
+
+### Configuration, secrets and identity
+
+Settings that differ between environments go in environment variables, which Spring Boot reads as properties.
+Secrets come from Secret Manager, as environment variables or as files in a mounted volume:
+
+```bash
+gcloud run deploy stock-events --image IMAGE_URL \
+  --set-secrets="SEARCH_API_KEY=search-api-key:3"
+```
+
+A secret in an environment variable is read once, when an instance starts. If that read fails, the instance does
+not start. Google recommends pinning a version number, as above, instead of `latest`. My reasoning for why: with
+`latest`, instances that started before a change and instances that started after it would hold different values.
+
+Every service runs as a service account, and that account's roles decide what the code can reach. Give each
+service its own user-managed service account with only the roles it needs, such as
+`roles/secretmanager.secretAccessor` on the secrets it reads. Without one, Cloud Run uses the Compute Engine
+default service account, which, depending on the organisation's policy, "might automatically be granted the
+Editor role" on the whole project.
+
+### Revisions and traffic
+
+A new revision can be deployed with no traffic, tested at its own URL, and then given traffic:
+
+```bash
+gcloud run deploy stock-events --image IMAGE_URL --no-traffic --tag green
+# Test it at https://green---stock-events-..., then move all traffic to it:
+gcloud run services update-traffic stock-events --to-tags green=100
+```
+
+To roll back, send all traffic to the revision before it with `--to-revisions REVISION=100`. A split you set
+stays: "all subsequent deployments use that traffic split pattern going forward". `--no-traffic` does the same:
+"After a deployment with this flag the LATEST revision will not receive traffic on future deployments." So a new
+revision gets no traffic until you give it some, or go back to `update-traffic --to-latest`.
+
+Each deploy also runs a health check. Cloud Run starts an instance of the new revision and waits for its startup
+probe. "If the health check fails, the revision will be marked as unhealthy and the traffic won't be routed to
+it." So the startup probe should pass only when the service is ready, not as soon as its port is open.
+
+### Events: Pub/Sub push
+
+Pub/Sub is Google Cloud's managed messaging service. A publisher sends messages to a *topic*, and each
+*subscription* to the topic gets its own copy of each message. A *push* subscription POSTs each message to an
+HTTPS endpoint. That fits Cloud Run: each delivery is a request, so the instance has CPU while it handles the
+message, and nothing has to keep running between messages.
+
+<FlowDiagram
+  caption="A stock change on its way to the search index. Any reply other than an ack status sends the message round again."
+  paths={[
+    {
+      label: 'A delivery that succeeds',
+      steps: [
+        { name: 'Stock service', detail: 'publishes StockChanged after each change' },
+        { name: 'Topic stock-changed', via: 'publish' },
+        { name: 'Push subscription', detail: 'adds a signed token for its service account', via: 'a copy' },
+        { name: 'Cloud Run', detail: 'checks the token and the run.invoker role', via: 'HTTPS POST' },
+        { name: 'POST /pubsub/stock', detail: 'stores the level if it is newer, replies 204', via: 'the request' },
+      ],
+    },
+    {
+      label: 'A delivery that fails',
+      steps: [
+        { name: 'POST /pubsub/stock', detail: 'replies 400 or 503, or no reply in time' },
+        { name: 'Retry policy', detail: 'sends it again after 10 seconds, then longer, up to 10 minutes', via: 'a nack' },
+        { name: 'Dead-letter topic', detail: 'after the set number of attempts; its own subscription keeps it to read or replay', via: 'still failing' },
+      ],
+    },
+  ]}
+/>
+
+A push endpoint lives by these rules:
+
+- **The body is wrapped.** Pub/Sub sends a JSON object, and "The message data is in the message.data field and is
+  base64-encoded." The same object carries the message ID, the publish time, any attributes and, when a
+  dead-letter topic is set, a delivery attempt count.
+- **Only the status code counts.** 102, 200, 201, 202 and 204 acknowledge the message. "To send a negative
+  acknowledgment for the message, return any other status code." After a negative acknowledgement (a *nack*),
+  or no reply within the subscription's acknowledgement deadline, Pub/Sub sends the message again.
+- **At least once, in any order.** "Thus, although rare, any message can be redelivered at any time." A
+  redelivery keeps its message ID, but if the publisher retries a publish, the copies get different message IDs.
+  Ordering keys exist, but for push "Pub/Sub supports only one outstanding message for each ordering key at a
+  time", and exactly-once delivery works only with pull subscriptions.
+- **Failures are slowed down for everyone.** The retry policy resends at once by default. With exponential
+  backoff, the defaults are 10 seconds minimum and 600 seconds maximum. Separately, many nacks start a *push
+  backoff* of 100 milliseconds to 60 seconds, and "Push backoff applies to all the messages in a subscription
+  (global)."
+- **A dead-letter topic stops the loop.** After a set number of delivery attempts, between 5 and 100 with 5 as the
+  default, Pub/Sub forwards the message to a dead-letter topic. The count is approximate. Pub/Sub's own service
+  agent needs the publisher role on that topic and the subscriber role on the subscription. Attach a subscription
+  to the dead-letter topic too: that subscription is what keeps the forwarded messages for someone to read.
+- **Only Pub/Sub may call the endpoint.** Deploy the service with `--no-allow-unauthenticated`. Give the
+  subscription a service account (`--push-auth-service-account`) that has `roles/run.invoker` on this service.
+  Pub/Sub then sends a signed token with each push, and "For Cloud Run only, there is a built-in authentication
+  check" of that token and the role.
+
+**Pub/Sub or Kafka?** <LessonLink id="kafka-basics" /> covered Kafka. Its consumers pull messages and record
+their place as offsets. Order is kept within a partition, and old messages can be read again. A consumer is a
+loop that runs all the time, so on Cloud Run it needs instance-based billing or a *worker pool*, "a Cloud Run
+resource specifically designed for non-request workloads, such as pull queues". A push subscription needs no
+running consumer and acknowledges each message on its own, but it keeps no order unless you use ordering keys.
+In my view, push suits events where the newest value wins, like the stock levels below. Kafka suits streams that
+must be read in order or read again, like the order events in <LessonLink id="kafka-patterns" />.
+
+### Deploying from CI without a key
+
+The old way to let a CI job deploy was a service account key: a long-lived JSON file stored as a CI secret,
+which works for anyone who copies it. Workload Identity Federation replaces it. GitHub Actions gives the job a
+short-lived OpenID Connect (OIDC) token, and Google Cloud exchanges that token for short-lived credentials.
+
+Every GitHub repository's tokens come from the same issuer, so the pool's provider must check where a token came
+from. Google's page says "you must use an attribute condition that restricts access to tokens issued by your
+GitHub organization", and shows `assertion.repository_owner=='ORGANIZATION'`. The same page warns that names such
+as `repository_owner` can be claimed by someone else if you delete the repository or organization, so a
+condition on an ID field such as `repository_owner_id` is safer.
+
+```yaml
+permissions:
+  contents: read
+  id-token: write   # lets the job ask GitHub for an OIDC token
+steps:
+  - uses: actions/checkout@v7
+  - uses: google-github-actions/auth@v3
+    with:
+      project_id: PROJECT_ID
+      workload_identity_provider: projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/POOL/providers/PROVIDER
+  - uses: google-github-actions/deploy-cloudrun@v3
+    with:
+      service: stock-events
+      source: ./
+      region: REGION
+      no_traffic: true
+      tag: candidate
+```
+
+The new revision gets no traffic. A later step tests the `candidate` URL and then moves traffic with the same
+action's `tag_traffic` input. <LessonLink id="capstone-deploy" /> builds that check for the capstone. My reading
+of the flag's description: `--no-traffic` hands the traffic to the revision that had it before, and the first
+deploy of a service has no such revision. So deploy the first revision without `no_traffic`, and use this flow
+from the second deploy on.
+
+## Working example
+
+The service is `stock-events`. The stock service publishes a `StockChanged` event to the topic `stock-changed`
+each time a SKU's stock level changes. A push subscription sends each event to this service, which keeps the
+stock level that product search filters by (the search design in <LessonLink id="design-cases" />). Here the
+index is a map; a real one writes to the search store, with the same rule.
+
+### Settings for Cloud Run
+
+<JavaExample file="cloud/gcp/StockEventsApp.java" region="cloud-run" />
+
+These are default properties, so an environment variable or a command-line flag can still override each one.
+`${PORT:8080}` reads the variable Cloud Run sets, and falls back to 8080 on a laptop. Eight seconds leaves
+time for the rest of the shutdown before Cloud Run's SIGKILL. Eighty threads match the 80 requests one vCPU
+takes by default. A new service with 2 vCPUs takes 160 by default, so raise the threads to match.
+
+<JavaExample file="cloud/gcp/StockEventsAppTest.java" region="port-test" test />
+
+### The event, and which one wins
+
+<JavaExample file="cloud/gcp/StockChanged.java" region="event" />
+
+<JavaExample file="cloud/gcp/InMemoryStockIndex.java" region="apply" />
+
+The version is the stock row's version number in the stock service's database, the same kind of column that
+optimistic locking uses in <LessonLink id="data-transactions" />. Every change increases it, so the index can
+compare any two events for a SKU, whatever order they arrive in and however often. A repeat and an old event
+both return `false` and change nothing. `compute` does the comparison and the write as one step for that key, so
+two deliveries handled at the same moment cannot both win (see <LessonLink id="java-collections" />).
+
+### The push endpoint
+
+<JavaExample file="cloud/gcp/StockEventsController.java" region="envelope" />
+
+<JavaExample file="cloud/gcp/StockEventsController.java" region="push" />
+
+There are three outcomes:
+
+- **204 when the event is applied, and also when it is skipped.** Skipping an old or repeated event is a success:
+  the index already holds something at least as new.
+- **400 when the message can never be read**: not JSON, not base64, no data, or no version. Pub/Sub treats it like
+  any other nack and sends it again. The dead-letter topic is what stops it, after the set number of attempts.
+- **503 when the index is down.** That is not the message's fault, so a nack is right, and the retry policy's
+  backoff spaces out the attempts. The attempt count cannot tell a 503 from a 400, though. Set enough attempts to
+  outlast the outages you plan for. With delays capped at 600 seconds, the retry policy alone cannot spread 20
+  attempts over more than about 3 hours. An event that is dead-lettered anyway can be published again later, and
+  the version check makes that safe: if a newer level has arrived since, the old one is skipped.
+
+The endpoint checks no token itself. The service is deployed with `--no-allow-unauthenticated`, so Cloud Run
+turns away any request without a valid token from an account with `roles/run.invoker` before it reaches this code.
+
+The tests send bodies shaped like the ones Pub/Sub sends, with the fields its documentation shows:
+
+<JavaExample file="cloud/gcp/Push.java" region="envelope-test" test />
+
+<JavaExample file="cloud/gcp/StockEventsControllerTest.java" region="push-test" test />
+
+### Stopping within 10 seconds
+
+<JavaExample file="cloud/gcp/StockEventsAppTest.java" region="shutdown-test" test />
+
+Closing the context is what Spring Boot's shutdown hook does when the JVM gets SIGTERM. Tomcat stops taking new
+connections ("Jetty, Reactor Netty, and Tomcat will stop accepting new requests at the network layer"), and the
+request in flight finishes. Meanwhile Cloud Run sends new requests to other instances.
+
+### Telling Cloud Run when startup is done
+
+<JavaExample file="cloud/gcp/StartupProbe.java" region="probe" />
+
+<JavaExample file="cloud/gcp/StartupProbeTest.java" region="probe-test" test />
+
+The test holds back an `ApplicationRunner`, which stands in for startup work such as loading read-only reference
+data, like the list of valid warehouses. While it waits, a TCP connection succeeds, which is all Cloud Run's default probe checks, and a push is
+already being processed. `/startup` returns 503 until the runner finishes, because Spring Boot counts the
+application as ready only "as soon as application and command-line runners have been called". Point an HTTP
+startup probe at it:
+
+```bash
+gcloud run deploy stock-events --image IMAGE_URL \
+  --startup-probe httpGet.path=/startup,periodSeconds=5,failureThreshold=24
+```
+
+Set both numbers. An HTTP probe's defaults are 3 attempts 10 seconds apart, so it allows only about 30 seconds,
+far less than the default TCP probe's 240. Here 24 attempts 5 seconds apart allow 2 minutes. The total "cannot
+exceed 600 seconds". "HTTP health check endpoints are externally accessible", so `/startup` returns a status
+and nothing else.
+
+### Wiring it to Pub/Sub
+
+These commands follow Google's Pub/Sub tutorial, its dead-letter page and the `gcloud` reference, with this
+service's names. They were not run for this lesson.
+
+```bash
+gcloud config set run/region REGION
+SA=PROJECT_ID.iam.gserviceaccount.com
+AGENT=service-PROJECT_NUMBER@gcp-sa-pubsub.iam.gserviceaccount.com
+
+# The service: private, running as its own service account.
+gcloud iam service-accounts create stock-events
+gcloud run deploy stock-events --source . \
+  --no-allow-unauthenticated --service-account stock-events@$SA
+
+# The identity Pub/Sub pushes as. It may call this one service.
+gcloud iam service-accounts create stock-events-pusher
+gcloud run services add-iam-policy-binding stock-events \
+  --member=serviceAccount:stock-events-pusher@$SA \
+  --role=roles/run.invoker
+# Lets Pub/Sub create the token it sends with each push.
+gcloud projects add-iam-policy-binding PROJECT_ID \
+  --member=serviceAccount:$AGENT \
+  --role=roles/iam.serviceAccountTokenCreator
+
+# The topics, and a subscription that keeps what is dead-lettered.
+gcloud pubsub topics create stock-changed
+gcloud pubsub topics create stock-changed-dead
+gcloud pubsub subscriptions create stock-changed-dead-review \
+  --topic stock-changed-dead
+
+# The push subscription: token, deadline, backoff, dead-letter topic.
+gcloud pubsub subscriptions create stock-index --topic stock-changed \
+  --push-endpoint=SERVICE_URL/pubsub/stock \
+  --push-auth-service-account=stock-events-pusher@$SA \
+  --ack-deadline=600 \
+  --min-retry-delay=10s --max-retry-delay=600s \
+  --dead-letter-topic=stock-changed-dead --max-delivery-attempts=20
+
+# Lets Pub/Sub forward to the dead-letter topic and ack the original.
+gcloud pubsub topics add-iam-policy-binding stock-changed-dead \
+  --member=serviceAccount:$AGENT --role=roles/pubsub.publisher
+gcloud pubsub subscriptions add-iam-policy-binding stock-index \
+  --member=serviceAccount:$AGENT --role=roles/pubsub.subscriber
+```
+
+`--ack-deadline` is how long Pub/Sub waits for the reply before it tries again, and a late reply counts as a
+failed attempt. Google's tutorial sets 600 seconds, which leaves room for a cold start of the JVM. The two retry
+flags set an exponential backoff policy, here at its default delays.
+
+## What goes wrong
+
+### Work after the response never runs
+
+A service sends its reply, then starts an `@Async` task to refresh a cache. On a laptop the task runs. On Cloud
+Run with request-based billing, the CPU is taken away once the reply is sent, so the task may run hours later or
+not at all. The same happens to a `@Scheduled` job, a metrics exporter that sends every minute, and a Kafka
+consumer, which stops whenever no requests arrive. Do the work inside the request, let Pub/Sub push it to you as
+a request, or move it to a worker pool or a service with instance-based billing.
+
+### Spring Boot waits 30 seconds, Cloud Run waits 10
+
+<JavaExample file="cloud/gcp/CloudGcpPitfallsTest.java" region="grace-test" test />
+
+When the grace period runs out, Spring Boot stops anyway and the request in flight fails. The log says
+`Graceful shutdown aborted with one or more requests still active`. With Spring Boot's default of 30 seconds, Cloud Run's
+SIGKILL arrives first, at 10 seconds, and nothing else in the shutdown runs either. Set the grace period below 10
+seconds, as `StockEventsApp` does. Then keep requests shorter than it, or let a cut-off request be retried. A push
+request that gets no reply is a nack, so Pub/Sub sends it again.
+
+### Deduplicating by message ID, or not at all
+
+<JavaExample file="cloud/gcp/CloudGcpPitfallsTest.java" region="last-write-test" test />
+
+A map that keeps the last write shows 4 in stock for a SKU that sold out, because the older event arrived second.
+Searches now offer a product that cannot be bought. Keeping a set of seen message IDs would not help: the late
+event has its own ID, and a publisher's retry makes a copy with a new ID too. Compare the producer's version, as
+the index does. <LessonLink id="kafka-patterns" /> makes the same point for Kafka consumers.
+
+### A short outage fills the dead-letter topic with good events
+
+The delivery count does not ask why a delivery failed. With the default policy, which resends at once, and the
+default of 5 attempts, every event that arrives while the search store is down can use up its attempts during one
+short outage. Each one goes to the dead-letter topic, and those SKUs keep a stale stock level until their next
+change. Use a backoff and more attempts, as in the commands above. Then treat the dead-letter subscription as work
+to do: once the store is back, publish the data of those messages to `stock-changed` again. Because of the
+version check, a replayed event that has since been overtaken is skipped.
+
+### One bad message slows every message
+
+An endpoint that returns 400 for a malformed message, with no dead-letter topic, gets it back again and again.
+Each nack adds to the push backoff, and that backoff applies to the whole subscription, so good messages are
+delayed too. Always attach a dead-letter topic and grant its roles. Use 4xx only for messages that will never
+succeed, and watch the dead-letter topic's subscription, because nothing else tells you it is filling.
+
+### A connection pool on every instance
+
+Twenty instances with a pool of 10 connections each need 200 database connections. A traffic spike can start
+many instances quickly, and each opens its pool. Work out the database's limit, then set `--max-instances` so
+that instances times pool size stays below it, with room left for other clients. The same applies to Redis and
+to any paid API with a rate limit (see <LessonLink id="resilience" />).
+
+### A key in CI, or the default service account
+
+A service account key in a CI secret works for anyone who gets a copy, from any machine, until someone deletes
+it. Use Workload Identity Federation with an attribute condition instead. A service left on the Compute Engine
+default service account may run with the Editor role on the project, so one bug in it can change anything there.
+Give every service its own account.
+
+### A public push endpoint
+
+If the service allows unauthenticated calls, anyone who finds the URL can POST a stock level of 0 and hide a
+product from search. Cloud Run's built-in token check runs only when the service requires authentication. A
+service that must also be public needs to check the token itself: Google's page lists the email and audience
+claims to compare with the expected values.
+
+### Files and memory
+
+A service writes each uploaded catalogue file to `/tmp` and never deletes it. On Cloud Run that memory is never
+freed until the instance stops, and one day the instance crashes with out-of-memory errors that a laptop never
+showed. Stream to Cloud Storage instead, or use an in-memory volume with a size limit. Leave room for thread
+stacks too: Google's tips note that each thread's stack defaults to 1 MB, outside the heap.
+
+### A traffic split left behind
+
+After a rollback with `--to-revisions`, the next deploy succeeds and its revision receives no traffic. The team
+thinks the fix is live, but users still get the old revision. After each deploy, check which revision receives
+the traffic, and finish a rollout with `--to-latest` or an explicit `--to-revisions`.
+
+## Interview questions
+
+<details class="qa">
+<summary>What do you change to run a Spring Boot service on Cloud Run?</summary>
+
+Map `server.port` to `PORT`. Set the graceful shutdown timeout below Cloud Run's 10 seconds, because Spring
+Boot waits 30 by default, and make the image start Java in exec form so that SIGTERM reaches the JVM. Size
+Tomcat's threads to the concurrency, and the connection pool to the database's limit divided by the maximum
+number of instances. If startup does real work, add an HTTP startup probe on a readiness endpoint, because the
+default TCP probe passes as soon as the port opens. Finally, do no background work after the response, because
+with request-based billing the CPU is only there during requests.
+
+</details>
+
+<details class="qa">
+<summary>A push subscriber gets the same stock event twice, and an older event after a newer one. How do you design for that?</summary>
+
+Pub/Sub is at-least-once with no order by default, so both will happen. I make handling idempotent and
+order-proof with a version number that the producer puts on each event, such as the stock row's version. The
+consumer stores an event only if its version is higher than the one it holds, in one atomic step per key. Then a
+repeat or a late event changes nothing and is still acknowledged. I would not dedupe by message ID, because a
+publisher's retry creates a copy with a new ID. Exactly-once delivery is only for pull subscriptions, and push
+ordering keys allow one message in flight per key, which is slow.
+
+</details>
+
+<details class="qa">
+<summary>Your Kafka consumer on Cloud Run stops consuming at night. Why, and what do you do?</summary>
+
+With request-based billing, which is the default, an instance has CPU only while it handles a request. A Kafka
+consumer is a background loop, so when no HTTP requests arrive it gets no CPU, and the instance may be stopped
+altogether. Google's Java guide says such receivers "will not work when your application has no requests". I
+would run the consumer in a Cloud Run worker pool, which is built for pull workloads, or in a service with
+instance-based billing and a minimum number of instances. If the events can come from Pub/Sub instead, a push
+subscription turns each message into a request, and the problem disappears.
+
+</details>
+
+<details class="qa">
+<summary>How do you release a new revision safely, and roll it back?</summary>
+
+I deploy it with `--no-traffic` and a tag, so it gets its own URL and no users. Cloud Run's deployment health
+check must pass first: the startup probe has to succeed, or the revision is marked unhealthy and gets no traffic.
+I run a smoke check against the tag URL, then move traffic, all at once or in steps, with `update-traffic`. To
+roll back, I send 100% to the previous revision, which Cloud Run still keeps. Afterwards I return
+to `--to-latest` or pin explicitly, because a split I set stays for every later deploy.
+
+</details>
+
+<details class="qa">
+<summary>How does a GitHub Actions workflow deploy to Google Cloud without a stored key?</summary>
+
+With Workload Identity Federation. The job has `id-token: write` permission, so GitHub gives it a short-lived OIDC
+token whose claims say which repository, owner and branch it came from. The `auth` action exchanges it, through a workload identity
+pool provider, for short-lived Google Cloud credentials. The provider must have an attribute condition that
+accepts only my organization's tokens, because every GitHub repository's tokens come from the same issuer. Nothing
+long-lived is stored, so there is no key to leak or rotate.
+
+</details>
+
+## Exercise
+
+**Share the index between instances.** Each push reaches one instance. With two instances, the in-memory index in
+this lesson would soon hold different levels on each, which breaks rule 3 of the contract. Write
+`JdbcStockIndex`, which keeps the levels in a PostgreSQL table and applies the same rule with one conditional
+write: insert the row if there is none, and otherwise update it only where the stored version is lower. Start
+PostgreSQL with Testcontainers, as in <LessonLink id="java-testing" />.
+
+You are done when:
+
+1. A test starts two application contexts on one database, pushes an event to the first, and reads the new level
+   through the second.
+2. A test sends versions 1 to 50 of one SKU, in shuffled order and at the same time, split between both contexts,
+   and the table ends at version 50.
+3. A test shows that an older version arriving after a newer one is acked with 204 and changes nothing, and that
+   a database that cannot be reached gives 503.
+4. You can explain in two sentences why the conditional write needs no lock and no transaction around a separate
+   read and write.
+
+## Quiz
+
+<Quiz id="cloud-gcp" />
+
+## Sources
+
+<Sources />

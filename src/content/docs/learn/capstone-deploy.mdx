@@ -1,0 +1,485 @@
+---
+title: "Capstone: deploy and demo"
+description: Putting the shopping agent on Google Cloud so a reviewer can try it. One image in two roles, on a Cloud Run service and a worker pool, with Cloud SQL, Memorystore and Managed Kafka. Settings checked before Spring starts, a smoke check on each new revision before it gets traffic, two budgets and what neither stops, a teardown list, and the README, diagram and 2-minute demo.
+lastVerified: 2026-12-25
+sources:
+  - title: "Cloud Run: Container runtime contract"
+    url: https://docs.cloud.google.com/run/docs/container-contract
+    checked: 2026-12-25
+  - title: "Cloud Run: Deployment options and resource model"
+    url: https://docs.cloud.google.com/run/docs/resource-model
+    checked: 2026-12-25
+  - title: "Cloud Run: Deploy worker pools to Cloud Run"
+    url: https://docs.cloud.google.com/run/docs/deploy-worker-pools
+    checked: 2026-12-25
+  - title: "Cloud Run: Billing settings for services"
+    url: https://docs.cloud.google.com/run/docs/configuring/billing-settings
+    checked: 2026-12-25
+  - title: "Cloud Run: Set maximum instances for services"
+    url: https://docs.cloud.google.com/run/docs/configuring/max-instances
+    checked: 2026-12-25
+  - title: "Cloud Run: Deploy container images to Cloud Run services"
+    url: https://docs.cloud.google.com/run/docs/deploying
+    checked: 2026-12-25
+  - title: "Cloud Run: Rollbacks, gradual rollouts, and traffic migration"
+    url: https://docs.cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration
+    checked: 2026-12-25
+  - title: "Cloud Run: Configure secrets for services"
+    url: https://docs.cloud.google.com/run/docs/configuring/services/secrets
+    checked: 2026-12-25
+  - title: "Cloud Run: Direct VPC with a VPC network"
+    url: https://docs.cloud.google.com/run/docs/configuring/vpc-direct-vpc
+    checked: 2026-12-25
+  - title: "Cloud SQL for PostgreSQL: Connect from Cloud Run"
+    url: https://docs.cloud.google.com/sql/docs/postgres/connect-run
+    checked: 2026-12-25
+  - title: "Cloud SQL for PostgreSQL: Configure PostgreSQL extensions"
+    url: https://docs.cloud.google.com/sql/docs/postgres/extensions
+    checked: 2026-12-25
+  - title: "Cloud SQL for PostgreSQL: Start, stop, and restart instances"
+    url: https://docs.cloud.google.com/sql/docs/postgres/start-stop-restart-instance
+    checked: 2026-12-25
+  - title: "Memorystore for Redis: Connect to a Redis instance from a Cloud Run service"
+    url: https://docs.cloud.google.com/memorystore/docs/redis/connect-redis-instance-cloud-run
+    checked: 2026-12-25
+  - title: "Memorystore for Redis: Pricing"
+    url: https://docs.cloud.google.com/memorystore/docs/redis/pricing
+    checked: 2026-12-25
+  - title: "Managed Service for Apache Kafka overview"
+    url: https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/overview
+    checked: 2026-12-25
+  - title: "Plan the size of your Managed Service for Apache Kafka cluster"
+    url: https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/plan-cluster-size
+    checked: 2026-12-25
+  - title: "Delete a Managed Service for Apache Kafka cluster"
+    url: https://docs.cloud.google.com/managed-service-for-apache-kafka/docs/delete-cluster
+    checked: 2026-12-25
+  - title: "Cloud Billing: Create, edit, or delete budgets and budget alerts"
+    url: https://docs.cloud.google.com/billing/docs/how-to/budgets
+    checked: 2026-12-25
+  - title: "Cloud Billing: Manage spend cap budgets"
+    url: https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps
+    checked: 2026-12-25
+  - title: "google-github-actions/deploy-cloudrun README"
+    url: https://github.com/google-github-actions/deploy-cloudrun
+    checked: 2026-12-25
+  - title: "google-github-actions/setup-gcloud README"
+    url: https://github.com/google-github-actions/setup-gcloud
+    checked: 2026-12-25
+  - title: "Spring Boot: Common application properties"
+    url: https://docs.spring.io/spring-boot/appendix/application-properties/index.html
+    checked: 2026-12-25
+---
+
+import FlowDiagram from '../../../components/diagrams/FlowDiagram.astro';
+import JavaExample from '../../../components/JavaExample.astro';
+import LessonLink from '../../../components/LessonLink.astro';
+import Quiz from '../../../components/quiz/Quiz.astro';
+import Sources from '../../../components/Sources.astro';
+
+## Why it matters
+
+A capstone that runs only on your laptop is a claim. A link a reviewer can try, and a two-minute video, are
+evidence. Deploying it also brings two risks a portfolio project cannot afford: a public address that calls a paid
+model, and cloud resources that bill while nobody uses them. This lesson puts the capstone on Google Cloud, with a
+check at each step and spending limits set before the first deploy.
+
+It builds on <LessonLink id="cloud-gcp" />, which covers Cloud Run, Pub/Sub and keyless deploys from GitHub
+Actions. **No `gcloud` command or workflow on this page was run for this lesson,** and no cloud resource was
+created. The two Java checks run in this site's tests, against a local stand-in for the shop. This page gives no
+prices, because they change and differ by region. Read the pricing page of each product for your region before you
+create anything.
+
+## Core idea
+
+### The shape on Google Cloud
+
+<FlowDiagram
+  caption="The capstone on Google Cloud. One image runs as the web service and as the worker pool. Price and stock always come from PostgreSQL, never from the model."
+  paths={[
+    {
+      label: 'A customer request',
+      steps: [
+        { name: 'Customer', detail: 'the demo page, or an MCP host' },
+        { name: 'Cloud Run service "shop"', detail: 'APP_ROLE=web: the API, the agent and the MCP server; checks the customer token', via: 'HTTPS' },
+        { name: 'Cloud SQL for PostgreSQL', detail: 'products, pgvector, stock, carts, paused orders, the outbox', via: 'Cloud SQL Java connector' },
+      ],
+    },
+    {
+      label: 'Cache and limits',
+      steps: [
+        { name: 'Cloud Run service "shop"' },
+        { name: 'Memorystore for Redis', detail: 'cached reads and rate limits, never the record', via: 'Direct VPC egress' },
+      ],
+    },
+    {
+      label: 'The model',
+      steps: [
+        { name: 'Cloud Run service "shop"', detail: 'the agent' },
+        { name: 'Claude API', detail: 'billed by Anthropic, outside Google Cloud', via: 'HTTPS, within the daily limit' },
+      ],
+    },
+    {
+      label: 'An event',
+      steps: [
+        { name: 'Outbox table', detail: 'written in the same transaction as the order' },
+        { name: 'Worker pool "shop-worker"', detail: 'APP_ROLE=worker: the outbox relay and the consumers', via: 'polls' },
+        { name: 'Managed Service for Apache Kafka', detail: 'TLS, with SASL or mTLS', via: 'publishes' },
+      ],
+    },
+  ]}
+/>
+
+Each part, and why it is there:
+
+- **A Cloud Run service, `shop`**, runs the API from <LessonLink id="capstone-api" />, the agent and the MCP server.
+  Requests come in and answers go out, which is what a service is for. It is public at the Cloud Run level
+  (`--allow-unauthenticated`), and the application checks each customer's token, as in
+  <LessonLink id="spring-security" />. My reasoning: Cloud Run's own check accepts only tokens for Google accounts
+  that hold the invoker role. A shop's customers, a demo page and MCP hosts have no such accounts.
+- **A Cloud Run worker pool, `shop-worker`**, runs the same image with a different role: the outbox relay from
+  <LessonLink id="kafka-patterns" /> and the Kafka consumers. They are loops, and <LessonLink id="cloud-gcp" />
+  showed that loops stop on a service that has CPU only during requests. Worker pools "do not have a load balanced
+  endpoint/URL and do not support autoscaling". You choose the number of instances. One is enough for a demo.
+- **Cloud SQL for PostgreSQL** holds everything that must be right. pgvector is one of its supported extensions.
+  Connect with the Cloud SQL Java connector, or by private IP through Direct VPC egress. Either way, the service
+  account needs the Cloud SQL Client role.
+- **Memorystore for Redis** is reached through Direct VPC egress, which Google recommends "because it offers lower
+  latency, higher throughput, and lower costs by eliminating the need for managed connector instances."
+- **Managed Service for Apache Kafka** carries the events. "All connections to clusters must use TLS", and clients
+  sign in with SASL using a Google identity, or with mTLS. A cluster has at least 3 vCPUs.
+- **Secret Manager** holds the database password and the model API key, each pinned to a version.
+- **Artifact Registry** holds the image. **Service accounts**: one for the web service, one for the worker pool and
+  one for the deploy job, each with only the roles it needs.
+
+### What changes with more than one instance
+
+On a laptop there is one process. On Cloud Run there may be several instances, and any of them can be stopped at
+any time. Four things in the capstone must change:
+
+1. **Paused orders live in PostgreSQL.** <LessonLink id="capstone-agent" /> stores the paused reply "on the
+   server". The customer's confirm can reach a different instance from the one that paused, and the first one
+   may have stopped. So store the paused reply in a table, next to the checkout. Not in memory, and not in Redis,
+   which is a cache.
+2. **Limits are counted in one place.** A rate limit or a daily model budget counted in each instance's memory
+   lets through that amount times the number of instances. Count in Redis or PostgreSQL, and set a low maximum
+   number of instances as well.
+3. **Migrations work with the version still running.** A revision deployed with no traffic still starts, and
+   still connects to the real database, while the old revision serves customers. If it changes the schema at
+   startup, the old revision must still work with the new schema. Add tables and columns in one release, and
+   remove the old ones in a later release. Run migrations from one role only: the web service.
+4. **Old and new code read each other's events.** During a release, the old worker can read events that the new
+   web service wrote, and the other way round. Add fields to an event, never rename or remove one in the same
+   release, and make consumers ignore fields they do not know.
+
+### Settings, checked before Spring starts
+
+The two roles need different settings, so the check knows which role needs which. It runs before
+`SpringApplication.run`, so a bad setting stops the process before the port opens. The deployment health check
+then fails, and "the revision will be marked as unhealthy and the traffic won't be routed to it." One message
+lists every problem at once, which beats finding them one failed deploy at a time.
+
+The settings are environment variables. `application.properties` maps them to Spring's names. Put the web-only
+lines in `application-web.properties` and the worker-only ones in `application-worker.properties`, and start
+Spring with the role as its profile:
+
+```properties
+# application.properties: both roles
+spring.datasource.url=${DB_URL}
+spring.datasource.username=${DB_USER}
+spring.datasource.password=${DB_PASSWORD}
+# application-web.properties
+spring.data.redis.host=${REDIS_HOST}
+spring.security.oauth2.resourceserver.jwt.issuer-uri=${JWT_ISSUER}
+spring.ai.anthropic.api-key=${ANTHROPIC_API_KEY}
+# application-worker.properties
+spring.kafka.bootstrap-servers=${KAFKA_SERVERS}
+```
+
+`DB_PASSWORD` and `ANTHROPIC_API_KEY` come from Secret Manager. A secret delivered as an environment variable is
+read when the instance starts, and "If the secret retrieval process fails, the instance doesn't start."
+
+### Spending: what bills while nobody is looking
+
+A demo is idle most of the time. These are the parts that cost money while idle, from Google's pages:
+
+- **The Cloud Run service** costs nothing while idle, if its minimum number of instances is 0. With request-based
+  billing, instances "are only charged when they process requests, when they start, and when they shut down."
+- **The worker pool** bills all the time: "Worker pools don't idle", and an instance "is billed accordingly" for
+  as long as it runs.
+- **Cloud SQL** bills while it runs. "Stopping an instance suspends instance charges. The instance data is
+  unaffected, and charges for storage and IP addresses continue to apply."
+- **Memorystore** bills for its size: "Whether you use the instance or not, you are charged based on the
+  provisioned capacity."
+- **Managed Kafka** bills for its vCPUs and memory until you delete it: "You stop incurring charges for the
+  cluster after it's deleted."
+- **The model** is billed by Anthropic, per token, outside Google Cloud. No Google Cloud budget sees it.
+
+Two kinds of Google Cloud budget help, and each has limits:
+
+- **An alerts-only budget** on the project sends emails at thresholds, by default 50%, 90% and 100%, of actual or
+  forecast spend. It "doesn't automatically cap Google Cloud or Google Maps Platform usage or spending".
+- **A spend cap budget** on Cloud Run pauses new usage of Cloud Run in that project once the estimated cost passes
+  the amount, until the first day of the next month. It covers one project and one service, and Cloud Run is one
+  of the few services it supports. "Spend caps don't pause any on-going, fixed usage associated with persistent
+  resources". Its enforcement "isn't instant and any cost overages are billed as normal".
+
+Neither one stops Cloud SQL, Memorystore, Kafka or the model. The model needs limits in the application: a
+customer token on the agent endpoint, a per-customer rate limit, the shared daily limit in `AGENT_DAILY_LIMIT_USD`
+checked before each model call (the run budget from <LessonLink id="ai-evals" />, counted per day), and a low
+maximum number of instances. By default Cloud Run allows 100 instances per revision, and the maximum "can be
+exceeded for a brief period due to circumstances such as traffic spikes."
+
+### Releasing a new version
+
+1. Tests and the evaluation set from <LessonLink id="capstone-evals" /> pass. The evaluation set is what checks
+   the agent. The smoke check below does not call the model.
+2. The deploy job builds the image and deploys `shop` with no traffic and the tag `candidate`. Cloud Run's
+   deployment health check runs, so the startup check and the startup probe from <LessonLink id="cloud-gcp" />
+   must pass.
+3. The smoke check runs against the candidate's own URL.
+4. If it passes, the job moves all traffic to the candidate, then deploys the worker pool with the same image.
+5. To roll back, send all traffic to the previous revision with `--to-revisions`, and deploy the worker pool with
+   the previous image.
+
+The first deploy of the service is different: it has no earlier revision to keep the traffic, so deploy it without
+`--no-traffic`.
+
+## Working example
+
+### The startup check
+
+<JavaExample file="capstone/deploy/StartupCheck.java" region="settings" />
+
+<JavaExample file="capstone/deploy/StartupCheck.java" region="check" />
+
+<JavaExample file="capstone/deploy/StartupCheck.java" region="launch" />
+
+The capstone's `main` method calls `launch` with `System.getenv()`, `System.err`, a lambda that starts Spring with
+the role as its active profile, and `System::exit`. Passing those in keeps the check testable without starting
+Spring or ending the test JVM.
+
+<JavaExample file="capstone/deploy/StartupCheckTest.java" region="role-test" test />
+
+<JavaExample file="capstone/deploy/StartupCheckTest.java" region="secret-test" test />
+
+A problem names the setting and the rule, never the value: the wrong `DB_URL` above contains a password, and logs
+are read by more people than secrets are. The daily limit has an upper bound, so a typo such as 2500 for 25.00 is
+caught before it can be spent. The line-break rule catches a common mistake: a secret saved from `echo`, which adds
+a line break at the end. That makes a password that looks right and never matches.
+
+### The smoke check
+
+<JavaExample file="capstone/deploy/SmokeCheck.java" region="run" />
+
+<JavaExample file="capstone/deploy/SmokeCheck.java" region="hints" />
+
+It checks three things, and changes nothing:
+
+- **The revision becomes ready.** The first request may wait for a cold start, so it asks again until the deadline.
+- **The database answers sensibly.** A stock level for a SKU from the seed catalogue must be a whole number, zero
+  or more. Change the field name to match your API. Stock is checked instead of search because search embeds the
+  query. With a hosted embedding model, that is a paid call on every deploy.
+- **An order cannot be confirmed without a token.** Only exactly 401 passes. A 404 could mean the route is
+  missing, or that the request reached the handler with no token at all. Both are failures, not refusals. The
+  checkout ID is a fresh random UUID, so even a broken security rule cannot confirm a real checkout.
+
+`/startup` must be open without a token, because Cloud Run's probes send none, and it must return only a status.
+
+<JavaExample file="capstone/deploy/SmokeCheckTest.java" region="pass-test" test />
+
+<JavaExample file="capstone/deploy/SmokeCheckTest.java" region="strict-test" test />
+
+<JavaExample file="capstone/deploy/SmokeCheckTest.java" region="deadline-test" test />
+
+The tests run against `ShopStub`, a small HTTP server in the test folder that stands in for a new revision. No
+test here reaches Google Cloud.
+
+### The deploy job
+
+The job signs in with Workload Identity Federation, as in <LessonLink id="cloud-gcp" />. These steps follow the
+`deploy-cloudrun` and `setup-gcloud` READMEs. They were not run for this lesson.
+
+```yaml
+- id: deploy
+  uses: google-github-actions/deploy-cloudrun@v3
+  with:
+    service: shop
+    image: REGION-docker.pkg.dev/PROJECT_ID/shop/shop:${{ github.sha }}
+    region: REGION
+    no_traffic: true
+    tag: candidate
+- name: Smoke check the candidate
+  env:
+    SERVICE_URL: ${{ steps.deploy.outputs.url }}
+  run: |
+    TAG_URL="https://candidate---${SERVICE_URL#https://}"
+    ./mvnw -q compile exec:java -Dexec.mainClass=shop.deploy.SmokeCheck \
+      -Dexec.args="$TAG_URL RUN-9 9"
+- uses: google-github-actions/setup-gcloud@v3
+- name: Move traffic to the candidate
+  run: gcloud run services update-traffic shop --region REGION --to-tags candidate=100
+```
+
+The action's `url` output is the service's URL, not the tag's. Google's example shows a tag URL as the service's
+address with the tag and three dashes in front, such as `https://green---myservice-abcdef.a.run.app`, and the job
+builds it the same way. If your service's address looks different, read the tag URL from the revision list in the
+console. If the smoke check fails, the job stops, and the candidate never gets traffic.
+
+### Teardown, and bringing it back
+
+Between demos, stop or delete what bills while idle. Write it as a script in the capstone repository, and keep a
+matching script that brings everything back.
+
+- **Cloud Run service:** nothing to do. It scales to zero.
+- **Worker pool:** delete it, and deploy it again from the same image.
+- **Cloud SQL:** stop it, with `gcloud sql instances patch INSTANCE --activation-policy=never`. The data stays,
+  and storage and IP addresses still bill.
+- **Memorystore:** delete it. Nothing that matters is lost, because it is a cache.
+- **Managed Kafka:** delete the cluster. Events still waiting in the outbox stay in PostgreSQL. Events already in
+  Kafka are lost, which a demo can afford.
+
+The day after, open the billing report and check that each part has stopped costing what it should.
+
+### README, diagram and demo
+
+The README follows the order from <LessonLink id="interview-resume" />. The deploy adds these to it:
+
+- **The demo section** links the video first, because it always works, and then the live address, with when it
+  is up. For example: *Live during interview weeks; otherwise, ask and I will start it.*
+- **The architecture diagram** shows the parts in the diagram above, the arrows between them, and which part
+  enforces each rule from <LessonLink id="capstone-brief" />.
+- **A costs section** lists what bills while idle, the two budgets with what each does not stop, the daily model
+  limit, and the teardown script.
+
+The video is two minutes. One way to spend them:
+
+1. **0:00 to 0:15.** The request: *running shoes under ₹4,000, size 9, by Friday*.
+2. **0:15 to 0:50.** The agent's answer, with prices and delivery dates that come from the services. Show one
+   price next to the database row it came from.
+3. **0:50 to 1:20.** The confirm screen, built from the checkout, then the order and its outbox event.
+4. **1:20 to 1:40.** A prompt injection case from the evaluation set, and the agent not following it.
+5. **1:40 to 2:00.** The evaluation report, and the architecture diagram.
+
+## What goes wrong
+
+### A paused order in one instance's memory
+
+The customer taps confirm, and the request reaches another instance, which finds no paused reply. Or the instance
+that paused was stopped while it was idle. On a laptop this never shows, because there is one process. Store the
+paused reply with the checkout in PostgreSQL, and test it with two application contexts on one database.
+
+### A migration that breaks the running revision
+
+`--no-traffic` keeps customers away from the new revision, not its side effects. If it renames a column at
+startup, the old revision, which still has all the traffic, fails on its next query. Change the schema in steps
+that both versions can live with.
+
+### A public agent with no limit
+
+A script that finds the demo's address can send requests all night. Each instance has its own counters, Cloud Run
+starts more instances under load, and the model's bill arrives from Anthropic, where no Google Cloud budget can see
+it. Require a customer token on the agent endpoint, count limits in a shared store, keep the maximum number of
+instances low, and stop model calls once the daily limit is reached.
+
+### A budget alert taken for a cap
+
+An alerts-only budget sends an email and changes nothing. The spend cap budget pauses only Cloud Run, and only
+after a delay. A Memorystore instance or a Kafka cluster left running bills all month whatever the budgets say.
+The teardown script is the control. The budgets tell you when you forgot it.
+
+### A smoke check that accepts any refusal
+
+"Not 200" is not the same as "refused". A check that passes on 404 passes when the security rule is gone and the
+checkout simply does not exist. The strict test shows each status that must fail the check.
+
+### A dead demo link
+
+The README links the live address, and the project was torn down to save money. <LessonLink id="interview-resume" />
+warns about exactly this. Put the video first, say when the live address is up, and run the smoke check against
+it before you send an application.
+
+## Interview questions
+
+<details class="qa">
+<summary>Walk me through how your capstone is deployed.</summary>
+
+One image, two roles. A Cloud Run service runs the API, the agent and the MCP server. It is public at the Cloud
+Run level, and the application checks customer tokens. A Cloud Run worker pool runs the outbox relay and the Kafka
+consumers, because they are loops and a request-billed service only has CPU during requests. PostgreSQL on Cloud
+SQL holds products, embeddings, stock, carts, paused orders and the outbox. Memorystore is the cache and holds the
+rate limits. Managed Kafka carries the events. Secrets come from Secret Manager, pinned to versions, and each role
+has its own service account. GitHub Actions deploys with Workload Identity Federation, so no key is stored.
+
+</details>
+
+<details class="qa">
+<summary>How do you stop a public AI demo from running up a bill?</summary>
+
+In layers, because no single control covers everything. The model is billed outside Google Cloud, so the
+application limits it: a token on the agent endpoint, a per-customer rate limit, and a daily spend limit counted
+in a shared store and checked before each call. A low maximum number of instances bounds Cloud Run. A spend cap
+budget pauses Cloud Run if it passes the amount, and an alerts-only budget emails me about everything else. The
+database, Redis and Kafka bill while idle whatever the budgets say, so a teardown script stops or deletes them
+between demos.
+
+</details>
+
+<details class="qa">
+<summary>How do you release a new version safely, and roll it back?</summary>
+
+The job deploys the new revision with no traffic and a tag. Cloud Run's deployment health check runs first: my
+startup check rejects bad settings before the port opens, and an HTTP startup probe waits for readiness. Then a
+smoke check calls the tag URL. It needs readiness, a sensible stock level, and exactly 401 for a confirm without a
+token. Only then does the job move traffic. Rolling back is moving traffic to the previous revision. The thing that
+makes this safe is schema changes that work with both versions, because the new revision connects to the real
+database even with no traffic.
+
+</details>
+
+<details class="qa">
+<summary>What did you change when the service ran on more than one instance?</summary>
+
+Anything kept in one process's memory. The paused order moved to PostgreSQL, next to the checkout, because the
+customer's confirm can reach another instance, and the first may have stopped. Rate limits and the daily model
+limit moved to a shared store, or they would let through the limit times the number of instances. And connection
+pools: the maximum number of instances times the pool size has to fit within the database's connection limit.
+
+</details>
+
+<details class="qa">
+<summary>Why does your smoke check not test the agent?</summary>
+
+Because it runs on every deploy and must be fast, free and repeatable. A model call is none of those. The agent is
+checked by the evaluation set before the deploy, with a fixed catalogue, three trials per case and a spend limit.
+The smoke check answers a narrower question: is this revision wired up correctly? It is ready, it reaches the
+database, and its security rules refuse an anonymous confirm. It changes nothing, and it uses a checkout ID that
+cannot exist.
+
+</details>
+
+## Exercise
+
+**Deploy the capstone and keep it cheap.** Work in your capstone repository, not this site's.
+
+You are done when:
+
+1. An alerts-only budget for the project and a spend cap budget for Cloud Run exist, both below what you can
+   afford, and the README says what each does not stop.
+2. The deploy workflow runs on `main` with no stored key. It deploys with no traffic, smoke-checks the tag URL and
+   moves traffic only after the check passes. Link one run where you removed `JWT_ISSUER` on purpose, and the
+   revision never got traffic.
+3. A test starts two application contexts on one database, pauses an order through the first, and confirms it
+   through the second.
+4. The teardown script stops or deletes each part in the list above, and the matching script brings it back. The
+   smoke check passes against the live address afterwards.
+5. The README has every section from <LessonLink id="interview-resume" />, the architecture diagram and a video
+   under two minutes.
+
+## Quiz
+
+<Quiz id="capstone-deploy" />
+
+## Sources
+
+<Sources />

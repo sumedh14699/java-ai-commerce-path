@@ -103,7 +103,7 @@ export const phases: readonly Phase[] = [
 ];
 
 const P = 'published' as const;
-const PLANNED = 'planned' as const;
+// A lesson not written yet gets status: 'planned', and has no page until it is finished.
 
 /** Main-track lessons in study order. */
 const mainLessons: readonly Lesson[] = [
@@ -227,7 +227,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['design-method'],
   },
   {
-    id: 'cloud-gcp', track: 'main', phase: 3, week: 11, hours: 5, status: PLANNED,
+    id: 'cloud-gcp', track: 'main', phase: 3, week: 11, hours: 5, status: P,
     title: 'Shipping to GCP',
     summary: 'Containers, Cloud Run, Pub/Sub and CI/CD.',
     prerequisites: ['spring-rest'],
@@ -359,7 +359,7 @@ const mainLessons: readonly Lesson[] = [
     prerequisites: ['design-cases'],
   },
   {
-    id: 'capstone-deploy', track: 'main', phase: 6, week: 20, hours: 5, status: PLANNED,
+    id: 'capstone-deploy', track: 'main', phase: 6, week: 20, hours: 5, status: P,
     title: 'Capstone: deploy and demo',
     summary: 'Cloud Run, a budget alert, a README, an architecture diagram and a 2-minute demo.',
     prerequisites: ['capstone-evals', 'cloud-gcp'],
