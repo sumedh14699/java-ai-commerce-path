@@ -28,6 +28,8 @@ const BOOK_PATH = `${BASE}/__book__/`;
 
 /** The printable width of A4 with 15 mm side margins, in CSS pixels. */
 const PRINT_WIDTH_PX = Math.round(((210 - 30) / 25.4) * 96);
+/** The printable height of A4 with 14 mm and 16 mm margins, in CSS pixels. */
+const PRINT_HEIGHT_PX = Math.round(((297 - 30) / 25.4) * 96);
 /** Blocks taller than this may break across pages, so short pages do not end in big gaps. */
 const LONG_BLOCK_PX = 320;
 
@@ -520,7 +522,7 @@ async function buildBook(data: BookData): Promise<BuildResult> {
 const BOOK_CSS = `
 @page { size: A4; margin: 14mm 15mm 16mm; }
 html { font-size: 14px; background: #fff; }
-body.book { margin: 0; color: var(--sl-color-text); background: #fff; font-family: var(--__sl-font); line-height: 1.55; }
+body.book { font-variant-emoji: text; margin: 0; color: var(--sl-color-text); background: #fff; font-family: var(--__sl-font); line-height: 1.55; }
 .book a { color: var(--sl-color-text-accent); }
 .book-kicker { font-size: 0.85rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--sl-color-gray-3); margin: 0 0 0.3rem; }
 .book-cover { min-height: 230mm; display: flex; flex-direction: column; justify-content: center; }
@@ -571,10 +573,12 @@ body.book { margin: 0; color: var(--sl-color-text); background: #fff; font-famil
 
 /* Tables and diagrams must not scroll on paper. */
 .book .sl-markdown-content table { display: table !important; width: 100%; overflow: visible !important; font-size: 0.85rem; }
-.book .sl-markdown-content :is(td, th) { overflow-wrap: anywhere; }
-.book .sl-markdown-content :is(td, th) code { white-space: normal; overflow-wrap: anywhere; }
+/* Wrap between words, never inside one; a table that is still too wide gets book-tight. */
+.book .sl-markdown-content :is(td, th), .book .sl-markdown-content :is(td, th) * { overflow-wrap: break-word !important; }
+.book .sl-markdown-content :is(td, th) code { white-space: normal; }
+.book .sl-markdown-content table.book-tight :is(td, th) code { overflow-wrap: anywhere !important; }
 .book .sl-markdown-content tr { break-inside: avoid; }
-.book :is(.table-scroll, .scroll-box, [data-scroll-box], figure, .diagram) { overflow: visible !important; max-width: 100%; }
+.book :is([data-scrollbox], .viz-panel__body, figure, .diagram) { overflow: visible !important; max-width: 100%; }
 .book .diagram, .book .flow { break-inside: avoid; }
 
 /* Quiz and answers. */
@@ -596,7 +600,7 @@ body.book { margin: 0; color: var(--sl-color-text); background: #fff; font-famil
 .book-note { border-left: 3px solid var(--jacp-dsa-border, #a8650a); padding: 0.4rem 0.8rem; background: var(--jacp-dsa-bg, #fbf0dc); }
 .book-viz { margin: 1rem 0; border: 1px solid var(--sl-color-gray-5); padding: 0.6rem; break-inside: avoid; zoom: 0.7; }
 .book-viz__label { font-size: 0.85rem; font-weight: 600; margin-bottom: 0.5rem; }
-.book-viz :is(.viz__stage, .viz__code, .scroll-box, ol, table) { overflow: visible !important; max-height: none !important; }
+.book-viz :is(.viz__stage, .viz__code, [data-scrollbox], .viz-panel__body, ol, table) { overflow: visible !important; max-height: none !important; }
 .book-viz .viz__body { grid-template-columns: minmax(0, 1fr) !important; }
 `;
 
@@ -679,8 +683,33 @@ async function main() {
       }
     }, LONG_BLOCK_PX);
 
+    // Fit the layout to the page: a table that is still too wide may break its
+    // code anywhere, and a diagram or frame near a page tall is scaled down.
+    const fitted = await page.evaluate((pageHeight) => {
+      let tight = 0;
+      let scaled = 0;
+      const right = document.body.getBoundingClientRect().right;
+      for (const table of document.querySelectorAll('.book table')) {
+        if (table.getBoundingClientRect().right > right + 1) {
+          table.classList.add('book-tight');
+          tight++;
+        }
+      }
+      // Leave room for the heading that must stay with the figure.
+      const target = pageHeight * 0.8;
+      for (const el of document.querySelectorAll<HTMLElement>('.book-viz, .diagram')) {
+        const height = el.getBoundingClientRect().height;
+        if (height <= target) continue;
+        const zoom = Number(getComputedStyle(el).zoom) || 1;
+        el.style.zoom = String(zoom * Math.max(0.55, target / height));
+        scaled++;
+      }
+      return { tight, scaled };
+    }, PRINT_HEIGHT_PX);
+    console.log(`Fitted: ${fitted.tight} wide tables may break code anywhere; ${fitted.scaled} tall figures scaled down`);
+
     const checks = await page.evaluate(
-      ({ host }) => {
+      ({ host, pageHeight }) => {
         const issues: string[] = [];
         const ids = new Set([...document.querySelectorAll('[id]')].map((el) => el.id));
         for (const a of document.querySelectorAll('a[href]')) {
@@ -688,25 +717,66 @@ async function main() {
           if (href.startsWith('#') && !ids.has(decodeURIComponent(href.slice(1)))) issues.push(`missing anchor ${href}`);
           if (/localhost|127\.0\.0\.1/.test(href) || href.includes(host)) issues.push(`local link ${href}`);
         }
-        const wide: string[] = [];
-        for (const el of document.querySelectorAll<HTMLElement>('pre, table, figure, .viz__stage, .viz__body, .diagram')) {
-          if (el.scrollWidth > el.clientWidth + 1) {
-            const chapter = el.closest('.book-chapter')?.id ?? 'front';
-            wide.push(`${chapter}: <${el.tagName.toLowerCase()} class="${el.className}"> ${el.scrollWidth}px in ${el.clientWidth}px`);
+        const where = (el: Element) => {
+          const cls = typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/).join('.')}` : '';
+          return `${el.closest('.book-chapter')?.id ?? 'front'}: ${el.tagName.toLowerCase()}${cls}`;
+        };
+        const hidden = '.visually-hidden, .sr-only';
+        // Wrapped code keeps its spaces, and a space at the end of a line hangs
+        // past the box without being drawn. Measure to the last visible character.
+        const inkRight = (el: Element, box: DOMRect) => {
+          if (!el.closest('.ec-line')) return box.right;
+          let last: Text | null = null;
+          let at = 0;
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const i = (node.textContent ?? '').search(/\S\s*$/);
+            if (i >= 0) {
+              last = node as Text;
+              at = i;
+            }
+          }
+          if (!last) return -Infinity;
+          const range = document.createRange();
+          range.setStart(last, at);
+          range.setEnd(last, at + 1);
+          return range.getBoundingClientRect().right;
+        };
+        const right = document.body.getBoundingClientRect().right;
+        const pastEdge: string[] = [];
+        const clipped: string[] = [];
+        for (const el of document.body.querySelectorAll('*')) {
+          const box = el.getBoundingClientRect();
+          if (box.width <= 1 || box.height <= 1) continue;
+          if (box.right > right + 1 && !el.closest(hidden) && inkRight(el, box) > right + 1) {
+            const sample = (el.closest('.ec-line, p, li, td') ?? el).textContent?.trim().slice(0, 120) ?? '';
+            pastEdge.push(`${where(el)} ends ${Math.round(box.right - right)}px past the edge: "${sample}"`);
+          }
+          if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && getComputedStyle(el).overflowX !== 'visible') {
+            clipped.push(`${where(el)} shows ${el.clientWidth}px of ${el.scrollWidth}px`);
           }
         }
-        return { issues, wide, duplicateIds: document.querySelectorAll('[id]').length - ids.size };
+        const tall = [...document.querySelectorAll('.book-viz, .diagram')]
+          .filter((el) => el.getBoundingClientRect().height > pageHeight)
+          .map((el) => `${where(el)} is ${Math.round(el.getBoundingClientRect().height)}px tall`);
+        return { issues, pastEdge, clipped, tall, duplicateIds: document.querySelectorAll('[id]').length - ids.size };
       },
-      { host: new URL(origin).host },
+      { host: new URL(origin).host, pageHeight: PRINT_HEIGHT_PX },
     );
 
     console.log('Counts:', JSON.stringify(result.counts));
     const problems = [...result.problems, ...checks.issues];
     if (checks.duplicateIds > 0) problems.push(`${checks.duplicateIds} duplicate ids`);
     if (result.counts.codeBlocksIn !== result.counts.codeBlocksOut) problems.push('code blocks were lost');
-    if (checks.wide.length > 0) {
-      console.log(`Wider than the page (${checks.wide.length}):`);
-      for (const w of checks.wide) console.log(`  ${w}`);
+    for (const [name, list] of [
+      ['past the right edge', checks.pastEdge],
+      ['clipped by a scroll box', checks.clipped],
+      ['taller than a page', checks.tall],
+    ] as const) {
+      if (list.length === 0) continue;
+      problems.push(`${list.length} elements ${name}`);
+      console.log(`Elements ${name} (${list.length}):`);
+      for (const line of list.slice(0, 30)) console.log(`  ${line}`);
     }
     if (problems.length > 0) {
       console.error(`Problems (${problems.length}):`);
