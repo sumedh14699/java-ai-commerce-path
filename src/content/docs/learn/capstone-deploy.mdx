@@ -102,9 +102,21 @@ create anything.
       steps: [
         { name: 'Customer', detail: 'the demo page, or an MCP host' },
         { name: 'Cloud Run service "shop"', detail: 'APP_ROLE=web: the API, the agent and the MCP server; checks the customer token', via: 'HTTPS' },
-        { name: 'Memorystore for Redis', detail: 'cache and rate limits, never the record', via: 'Direct VPC egress' },
         { name: 'Cloud SQL for PostgreSQL', detail: 'products, pgvector, stock, carts, paused orders, the outbox', via: 'Cloud SQL Java connector' },
-        { name: 'Claude API', detail: 'billed by Anthropic, outside Google Cloud', via: 'the agent, within its daily limit' },
+      ],
+    },
+    {
+      label: 'Cache and limits',
+      steps: [
+        { name: 'Cloud Run service "shop"' },
+        { name: 'Memorystore for Redis', detail: 'cached reads and rate limits, never the record', via: 'Direct VPC egress' },
+      ],
+    },
+    {
+      label: 'The model',
+      steps: [
+        { name: 'Cloud Run service "shop"', detail: 'the agent' },
+        { name: 'Claude API', detail: 'billed by Anthropic, outside Google Cloud', via: 'HTTPS, within the daily limit' },
       ],
     },
     {
@@ -289,24 +301,24 @@ The job signs in with Workload Identity Federation, as in <LessonLink id="cloud-
 `deploy-cloudrun` and `setup-gcloud` READMEs. They were not run for this lesson.
 
 ```yaml
-      - id: deploy
-        uses: google-github-actions/deploy-cloudrun@v3
-        with:
-          service: shop
-          image: REGION-docker.pkg.dev/PROJECT_ID/shop/shop:${{ github.sha }}
-          region: REGION
-          no_traffic: true
-          tag: candidate
-      - name: Smoke check the candidate
-        env:
-          SERVICE_URL: ${{ steps.deploy.outputs.url }}
-        run: |
-          TAG_URL="https://candidate---${SERVICE_URL#https://}"
-          ./mvnw -q compile exec:java -Dexec.mainClass=shop.deploy.SmokeCheck \
-            -Dexec.args="$TAG_URL RUN-9 9"
-      - uses: google-github-actions/setup-gcloud@v3
-      - name: Move traffic to the candidate
-        run: gcloud run services update-traffic shop --region REGION --to-tags candidate=100
+- id: deploy
+  uses: google-github-actions/deploy-cloudrun@v3
+  with:
+    service: shop
+    image: REGION-docker.pkg.dev/PROJECT_ID/shop/shop:${{ github.sha }}
+    region: REGION
+    no_traffic: true
+    tag: candidate
+- name: Smoke check the candidate
+  env:
+    SERVICE_URL: ${{ steps.deploy.outputs.url }}
+  run: |
+    TAG_URL="https://candidate---${SERVICE_URL#https://}"
+    ./mvnw -q compile exec:java -Dexec.mainClass=shop.deploy.SmokeCheck \
+      -Dexec.args="$TAG_URL RUN-9 9"
+- uses: google-github-actions/setup-gcloud@v3
+- name: Move traffic to the candidate
+  run: gcloud run services update-traffic shop --region REGION --to-tags candidate=100
 ```
 
 The action's `url` output is the service's URL, not the tag's. Google's example shows a tag URL as the service's
