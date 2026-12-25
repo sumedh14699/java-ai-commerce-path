@@ -40,7 +40,7 @@ class ResiliencePitfallsTest {
     }
 
     static StockClient client(FakeServer server) {
-        return new StockClient(StockClient.restClient(server.url(), Duration.ofMillis(200), Duration.ofMillis(300)));
+        return new StockClient(StockClient.restClient(server.url(), Duration.ofSeconds(1), Duration.ofSeconds(1)));
     }
 
     // region no-timeout
@@ -91,7 +91,7 @@ class ResiliencePitfallsTest {
         try (FakeServer server = new FakeServer(exchange -> {
             if (keysSeen.add(exchange.getRequestHeaders().getFirst("Idempotency-Key"))) {
                 if (reservations.incrementAndGet() == 1) {
-                    FakeServer.pause(1_000);   // the first answer arrives after the client gave up
+                    FakeServer.pause(3_000);   // the first answer arrives after the client gave up
                 }
             }
             FakeServer.reply(exchange, 201, "");

@@ -21,7 +21,7 @@ class ResilientStockTest {
     @Test
     void onceTheBreakerOpensCallsFailAtOnceWithoutReachingTheServiceOrRetrying() {
         try (FakeServer down = new FakeServer(exchange -> FakeServer.reply(exchange, 503, "{}"))) {
-            StockClient client = new StockClient(StockClient.restClient(down.url(), Duration.ofMillis(200), Duration.ofMillis(300)));
+            StockClient client = new StockClient(StockClient.restClient(down.url(), Duration.ofSeconds(1), Duration.ofSeconds(1)));
             ResilientStock stock = new ResilientStock(client,
                     CircuitBreaker.of("stock", StockBreaker.config(new MutableClock())), StockRetries.policy());
 

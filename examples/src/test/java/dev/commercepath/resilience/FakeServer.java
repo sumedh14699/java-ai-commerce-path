@@ -59,8 +59,8 @@ final class FakeServer implements AutoCloseable {
     }
 
     /**
-     * The first HTTP call in a JVM pays for class loading and can take about a second. Tests that time calls
-     * against a 300 ms limit make one call first, in @BeforeAll, so that cost cannot use up a timeout.
+     * The first HTTP call in a JVM pays for class loading and can take about a second, more on a busy machine.
+     * Tests that time calls against a limit make one call first, in @BeforeAll, so that cost cannot use up a timeout.
      */
     static void warmUp() {
         try (FakeServer server = new FakeServer(exchange -> reply(exchange, 200, "1"))) {
