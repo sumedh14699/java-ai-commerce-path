@@ -29,3 +29,6 @@ Thumbs.db
 # logs
 npm-debug.log*
 *.log
+
+# printed book (npm run book)
+book/

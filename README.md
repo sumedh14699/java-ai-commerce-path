@@ -36,6 +36,7 @@ npm run dev          # local site at http://localhost:4321/java-ai-commerce-path
 | `npm run check:links` | Internal link check over `dist/`, including the base path |
 | `npm run preview` | Serve the build with the GitHub Pages base path |
 | `npm run verify` | Everything CI runs, in the same order |
+| `npm run book` | Print every lesson as one A4 PDF into `book/` (gitignored), after `npm run build` |
 
 Before the first `npm run test:e2e`, install the browser once with `npx playwright install chromium`.
 

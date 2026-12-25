@@ -28,6 +28,7 @@ npm run build        # production build
 npm run check:links  # internal link check over the build, with the base path
 npm run preview      # serve the build with the Pages base path
 npm run verify       # everything CI runs
+npm run book         # print every lesson into book/java-ai-commerce-path.pdf (after build)
 ```
 
 Run `npm run verify` before saying a phase is finished. Report failures as they are; do not skip or weaken a test to get a pass.
