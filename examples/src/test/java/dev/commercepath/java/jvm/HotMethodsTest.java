@@ -75,13 +75,24 @@ class HotMethodsTest {
         }
         assertThat(mine).hasSizeGreaterThan(10);
 
-        long inSlow = mine.stream()
-                .filter(s -> s.frames().contains("dev.commercepath.java.jvm.MissingSkus.slow"))
-                .count();
-        assertThat(inSlow).isGreaterThanOrEqualTo(mine.size() * 8L / 10);   // nearly all the time is under slow()
+        // Nearly every sample is under slow(), inside the list scan it calls.
+        long inSlow =
+                onStack(mine, "dev.commercepath.java.jvm.MissingSkus.slow");
+        long inScan = onStack(mine, "java.util.ArrayList.indexOf");
+        List<Count> top = HotMethods.self(mine, 3);   // shown if a check fails
+        assertThat(inSlow).as("self time: %s", top)
+                .isGreaterThanOrEqualTo(mine.size() * 8L / 10);
+        assertThat(inScan).as("self time: %s", top)
+                .isGreaterThanOrEqualTo(mine.size() * 8L / 10);
+        // Not checked: the method on top of each sample. It changed with
+        // what this JVM had run before; the frames under it did not.
+    }
 
-        String hottest = HotMethods.self(mine, 1).get(0).method();
-        assertThat(hottest).startsWith("java.");   // the list scan inside the JDK, not our loop
+    /** How many samples have the method anywhere on their stack. */
+    private static long onStack(List<Sample> samples, String method) {
+        return samples.stream()
+                .filter(s -> s.frames().contains(method))
+                .count();
     }
     // endregion profile
 
