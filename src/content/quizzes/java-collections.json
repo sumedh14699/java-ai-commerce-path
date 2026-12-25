@@ -4,34 +4,34 @@
       "question": "How many elements does each set hold after this code runs?",
       "code": "var a = new BigDecimal(\"499.0\");\nvar b = new BigDecimal(\"499.00\");\nvar hash = new HashSet<>(List.of(a, b));\nvar tree = new TreeSet<>(List.of(a, b));",
       "options": [
-        "hash has 2, tree has 1",
-        "hash has 1, tree has 1",
         "hash has 1, tree has 2",
+        "hash has 1, tree has 1",
+        "hash has 2, tree has 1",
         "hash has 2, tree has 2"
       ],
-      "answer": 0,
+      "answer": 2,
       "explanation": "BigDecimal.equals compares the scale, so 499.0 and 499.00 are different to a HashSet. TreeSet uses compareTo, which ignores the scale, so it sees one value. Normalise the scale before using amounts as keys."
     },
     {
       "question": "A map will hold exactly 100 entries. Which line creates it so that it never resizes while you fill it?",
       "options": [
         "new HashMap<>(100)",
-        "new HashMap<>()",
         "HashMap.newHashMap(100)",
+        "new HashMap<>()",
         "new HashMap<>(75)"
       ],
-      "answer": 2,
+      "answer": 1,
       "explanation": "The constructor argument is the capacity, not the number of entries. new HashMap<>(100) gets 128 buckets and a threshold of 96, so it resizes before the 100th entry. HashMap.newHashMap(100), new in Java 19, allows for the 0.75 load factor."
     },
     {
       "question": "A HashMap key's hashCode uses a field that you change after calling put. What does map.get(key) usually return afterwards?",
       "options": [
-        "The value, because it is the same object",
+        "null, because the map looks in the bucket for the new hash code",
         "It throws ConcurrentModificationException",
         "It throws IllegalStateException",
-        "null, because the map looks in the bucket for the new hash code"
+        "The value, because it is the same object"
       ],
-      "answer": 3,
+      "answer": 0,
       "explanation": "The entry stays in the bucket chosen from the old hash code. The lookup computes the new hash code and searches a different bucket, so it returns null. The entry is still in the map but cannot be reached. Use immutable keys such as records."
     },
     {
@@ -50,10 +50,10 @@
       "options": [
         "An ArrayList, removing the oldest item when it is full",
         "A HashSet, sorted when it is read",
-        "A LinkedHashMap in access order, with removeEldestEntry returning size() > 20",
-        "A TreeMap keyed by product name"
+        "A TreeMap keyed by product name",
+        "A LinkedHashMap in access order, with removeEldestEntry returning size() > 20"
       ],
-      "answer": 2,
+      "answer": 3,
       "explanation": "In access order, a LinkedHashMap moves an entry to the end whenever it is used, and removeEldestEntry drops the least recently used one. A repeat view moves the product instead of duplicating it. An ArrayList would need a linear search for duplicates, and a HashSet has no order."
     }
   ]

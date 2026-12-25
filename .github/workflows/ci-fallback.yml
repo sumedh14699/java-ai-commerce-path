@@ -1,9 +1,12 @@
 name: Start CI when a push did not
 
-# GitHub has not started a workflow from any push or pull request in this
-# repository (checked on 25 December 2026); only manual runs start. Until that
-# is fixed, this job looks at main's newest commit and starts CI for it if no
+# Until 09:41 UTC on 25 December 2026, no push or pull request in this
+# repository started a workflow; only manual runs did. Pushes have started CI
+# since then, and the cause of the earlier gap is not known. As a safety net,
+# this job looks at main's newest commit once a day and starts CI for it if no
 # CI run exists for that commit. CI then tests it and, on main, deploys it.
+# A manual run on 25 December 2026 worked. The schedule had not yet been seen
+# to fire in this repository at that point.
 #
 # A run started with GITHUB_TOKEN can start another workflow only through
 # workflow_dispatch, which is what `gh workflow run` uses.
@@ -13,7 +16,7 @@ name: Start CI when a push did not
 
 on:
   schedule:
-    - cron: '*/10 * * * *'   # temporary: proving that schedules fire here
+    - cron: '41 2 * * *'   # 02:41 UTC, 08:11 in India
   workflow_dispatch:
 
 permissions:

@@ -16,21 +16,21 @@
       "options": [
         "The order is reopened and marked paid",
         "The payment is ignored, because the order is cancelled",
-        "The order stays cancelled, and a refund of that payment is saved as an effect",
-        "The order is refused and nothing is saved"
+        "The order is refused and nothing is saved",
+        "The order stays cancelled, and a refund of that payment is saved as an effect"
       ],
-      "answer": 2,
+      "answer": 3,
       "explanation": "The money is the customer's and must go back. The order stays cancelled, because its stock may be gone. The payment's reference is saved, so a repeated report is ignored and the refund happens once."
     },
     {
       "question": "Why does the order book save a refund as a row in order_effects instead of calling the provider in the same transaction?",
       "options": [
-        "Because a refund cannot be rolled back, so it must happen only after the change is committed",
-        "Because JdbcTemplate cannot call HTTP services",
         "Because the provider refuses calls made during a transaction",
+        "Because JdbcTemplate cannot call HTTP services",
+        "Because a refund cannot be rolled back, so it must happen only after the change is committed",
         "Because rows are faster than HTTP calls"
       ],
-      "answer": 0,
+      "answer": 2,
       "explanation": "If the transaction failed after the call, the money would be back with the customer while the order still said paid. The runner makes the call after the commit, with an idempotency key so a repeat is safe."
     },
     {
@@ -47,12 +47,12 @@
     {
       "question": "In a saga, what undoes a payment that was taken before a later step found the stock gone?",
       "options": [
-        "A database rollback of the whole saga",
-        "A two-phase commit with the payment provider",
         "A compensating step: a refund, saved and carried out like any other effect",
+        "A two-phase commit with the payment provider",
+        "A database rollback of the whole saga",
         "Nothing: once taken, a payment cannot be undone"
       ],
-      "answer": 2,
+      "answer": 0,
       "explanation": "Each step of a saga is its own local transaction. A step that cannot be rolled back has a compensating step that undoes it in business terms, here a refund."
     }
   ]

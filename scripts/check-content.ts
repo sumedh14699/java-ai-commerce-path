@@ -7,8 +7,10 @@
  *   questions and a quiz; DSA lessons have a registered visualizer and a
  *   2/3/1 practice ladder; all imported Java exists and has a test.
  * Pages: no pasted Java, no links that skip the base path, no placeholders.
+ * Quizzes: no quiz has every answer in the same position.
  * Warnings, which do not fail the check: lessons whose lastVerified date is
- *   older than src/lib/freshness.ts allows.
+ *   older than src/lib/freshness.ts allows, and quiz answers that can be
+ *   guessed by position or because they are the longest option.
  *
  *   npm run check
  */
@@ -232,13 +234,45 @@ for (const file of docFiles) {
 }
 
 // ---------------------------------------------------------------- quizzes
+// A test-wise learner should not be able to pass by position or by length.
+const answerAt = [0, 0, 0, 0, 0];
+let oneLongest = 0;
+let longestIsAnswer = 0;
 for (const file of walk(quizDir).filter((f) => f.endsWith('.json'))) {
   const id = file.split(sep).pop()?.replace(/\.json$/, '') ?? '';
   if (!ids.has(id)) fail(`Quiz ${id}.json does not match any lesson ID`);
+  const { questions } = JSON.parse(readFileSync(file, 'utf8')) as {
+    questions: { options: string[]; answer: number }[];
+  };
+  if (questions.length >= 3 && new Set(questions.map((q) => q.answer)).size === 1) {
+    fail(`Quiz ${id}.json: every answer is option ${(questions[0]?.answer ?? 0) + 1}. Spread them out.`);
+  }
+  for (const { options, answer } of questions) {
+    answerAt[answer] = (answerAt[answer] ?? 0) + 1;
+    const lengths = options.map((o) => o.length);
+    const longest = Math.max(...lengths);
+    if (lengths.filter((l) => l === longest).length === 1) {
+      oneLongest++;
+      if (lengths[answer] === longest) longestIsAnswer++;
+    }
+  }
+}
+const answered = answerAt.reduce((a, b) => a + b, 0);
+const QUIZ_CUE_LIMIT = 0.35;
+answerAt.forEach((count, position) => {
+  if (answered > 0 && count / answered > QUIZ_CUE_LIMIT) {
+    warnings.push(`quizzes: ${count} of ${answered} answers are option ${position + 1}; aim for an even spread`);
+  }
+});
+if (oneLongest > 0 && longestIsAnswer / oneLongest > QUIZ_CUE_LIMIT) {
+  warnings.push(
+    `quizzes: the longest option is the answer in ${longestIsAnswer} of ${oneLongest} questions ` +
+      `(${Math.round((100 * longestIsAnswer) / oneLongest)}%). Make wrong options as specific as the right one.`,
+  );
 }
 
 if (warnings.length > 0) {
-  console.warn(`Warning: ${warnings.length} lesson(s) are due for a fact check:\n`);
+  console.warn(`Warnings (${warnings.length}); these do not fail the check:\n`);
   for (const w of warnings) console.warn(`  - ${w}`);
   console.warn('');
 }

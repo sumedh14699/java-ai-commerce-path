@@ -4,46 +4,46 @@
       "question": "A controller calls orderService.placeAll(ids) with three IDs. How many transactions start?",
       "code": "@Service\npublic class OrderService {\n    public void placeAll(List<String> ids) {\n        ids.forEach(this::place);\n    }\n\n    @Transactional\n    public void place(String id) { /* save the order */ }\n}",
       "options": [
-        "Three, one for each call to place",
+        "None, because the calls to place go through this, not through the proxy",
         "One for the whole list",
         "It depends on the propagation setting of place",
-        "None, because the calls to place go through this, not through the proxy"
+        "Three, one for each call to place"
       ],
-      "answer": 3,
+      "answer": 0,
       "explanation": "The transaction is started by the proxy, and only calls that come in through the proxy are intercepted. placeAll is not transactional, and its calls to place go to the real object through this, so no transaction starts. Move place to another bean, or use TransactionTemplate."
     },
     {
       "question": "A @Transactional method saves an order, then the payment client throws a checked PaymentException that the method declares. With default settings, what happens to the saved order?",
       "options": [
         "It is rolled back, because any exception that leaves the method rolls back",
-        "It is committed, because by default only a RuntimeException or an Error rolls back",
         "It is rolled back only if the exception is caught inside the method",
+        "It is committed, because by default only a RuntimeException or an Error rolls back",
         "Spring refuses to start, because @Transactional methods may not throw checked exceptions"
       ],
-      "answer": 1,
+      "answer": 2,
       "explanation": "Spring's default rollback rule covers RuntimeException and Error. A checked exception ends the method and the transaction still commits. Set rollbackFor = Exception.class, or a specific exception type, when that is wrong."
     },
     {
       "question": "CheckoutPage is a singleton. How many Basket objects do 1,000 shoppers using it share?",
       "code": "@Bean\n@Scope(\"prototype\")\nBasket basket() { return new Basket(); }\n\n@Bean\nCheckoutPage checkoutPage(Basket basket) {\n    return new CheckoutPage(basket);\n}",
       "options": [
-        "One, created when CheckoutPage was built, so every shopper shares it",
+        "None, because a prototype cannot be injected into a singleton",
         "1,000, one per shopper",
         "One per request thread",
-        "None, because a prototype cannot be injected into a singleton"
+        "One, created when CheckoutPage was built, so every shopper shares it"
       ],
-      "answer": 0,
+      "answer": 3,
       "explanation": "The singleton is built once, so its constructor argument is requested once. Prototype scope means a new object per request of the bean, not per use of the singleton. Inject ObjectProvider<Basket> and call getObject() when a new one is needed."
     },
     {
       "question": "A library's auto-configuration declares a PriceRounding bean with @ConditionalOnMissingBean. Your application declares its own PriceRounding bean as well. What happens at startup?",
       "options": [
         "Startup fails with NoUniqueBeanDefinitionException",
-        "Both beans are created, and you must mark one @Primary",
         "Only your bean is created; the auto-configured one backs away",
+        "Both beans are created, and you must mark one @Primary",
         "The auto-configured bean replaces yours, because auto-configuration runs last"
       ],
-      "answer": 2,
+      "answer": 1,
       "explanation": "Boot evaluates @ConditionalOnMissingBean on auto-configuration after the application's own bean definitions are added, so it sees yours and skips its default. Start with --debug to see the conditions report that shows this decision."
     },
     {
@@ -51,11 +51,11 @@
       "code": "private final List<String> placed = new CopyOnWriteArrayList<>();\n\npublic final int placedCount() {\n    return placed.size();\n}",
       "options": [
         "It returns the right count, just without a transaction",
-        "It throws NullPointerException, because the call runs on the proxy object, whose fields were never set",
+        "It returns zero, because the proxy keeps its own empty copy of the list",
         "Spring refuses to start, because proxied classes may not have final methods",
-        "It returns zero, because the proxy keeps its own empty copy of the list"
+        "It throws NullPointerException, because the call runs on the proxy object, whose fields were never set"
       ],
-      "answer": 1,
+      "answer": 3,
       "explanation": "The proxy is a subclass, and a subclass cannot override a final method, so the call runs on the proxy object itself. Spring creates that object without running the constructor or field initialisers, so placed is null. Spring only logs a warning at startup."
     }
   ]

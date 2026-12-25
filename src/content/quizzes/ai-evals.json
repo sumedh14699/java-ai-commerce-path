@@ -15,22 +15,22 @@
       "question": "A case expects the reader to refuse with \"no product category\". The reader returns NotUnderstood(\"the model did not finish: max_tokens\"). How should the grader score it?",
       "options": [
         "Pass: the reader refused, as the case expects",
-        "Fail: it refused for another reason, so the case did not show what it tests",
         "Skip it, because a cut-off answer is not the model's fault",
+        "Fail: it refused for another reason, so the case did not show what it tests",
         "Pass, but mark the case as flaky"
       ],
-      "answer": 1,
+      "answer": 2,
       "explanation": "A cut-off answer and a bad JSON answer are also NotUnderstood. Graded on the type alone, a refusal case would pass on a broken reply. Grade the reason."
     },
     {
       "question": "Spring AI 2.1.1's RelevancyEvaluator asks the judge model for YES or NO. The judge replies \"Yes.\" What is the result?",
       "options": [
-        "A pass, with the judge's reply as feedback",
-        "A pass with a score of 1",
         "A fail with empty feedback, because only a bare \"yes\" counts",
+        "A pass with a score of 1",
+        "A pass, with the judge's reply as feedback",
         "An exception, because the reply is not JSON"
       ],
-      "answer": 2,
+      "answer": 0,
       "explanation": "The evaluator passes only when the whole stripped reply equals \"yes\", ignoring case. \"Yes.\" fails, and the feedback is an empty string, so a judge that agreed looks the same as one that said no."
     },
     {
@@ -38,10 +38,10 @@
       "options": [
         "The guard checks the limit before each round",
         "The guard records only the last round's tokens",
-        "The guard records all three rounds, but checked the limit only once, before the first",
-        "The tool loop is refused because the guard is outside it"
+        "The tool loop is refused because the guard is outside it",
+        "The guard records all three rounds, but checked the limit only once, before the first"
       ],
-      "answer": 2,
+      "answer": 3,
       "explanation": "An advisor before ToolCallingAdvisor runs once per call. The tool calling advisor adds up every round's usage on the final response, so the guard records the whole loop, but one call can go well past the limit. Put a per-round check after the tool calling advisor."
     },
     {
@@ -49,10 +49,10 @@
       "options": [
         "The right total",
         "Only the input tokens",
-        "Twice the real number, because there are input, output and total series",
-        "Nothing, because the counter is a timer"
+        "Nothing, because the counter is a timer",
+        "Twice the real number, because there are input, output and total series"
       ],
-      "answer": 2,
+      "answer": 3,
       "explanation": "Spring AI records input, output and total tokens as separate series of the same counter, told apart by gen_ai.token.type. Summing all of them counts every token twice. Filter on the token type."
     }
   ]

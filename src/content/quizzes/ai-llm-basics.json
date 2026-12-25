@@ -16,10 +16,10 @@
       "options": [
         "Parse it, because HTTP 200 means success",
         "Parse it and fill the missing fields with nulls",
-        "Treat it as incomplete: do not parse it, and retry with a higher limit or report a failure",
-        "Ask the same model to finish the JSON in a second call with the same max_tokens"
+        "Ask the same model to finish the JSON in a second call with the same max_tokens",
+        "Treat it as incomplete: do not parse it, and retry with a higher limit or report a failure"
       ],
-      "answer": 2,
+      "answer": 3,
       "explanation": "max_tokens means the answer was cut off. Parsing it gives broken or partial JSON. Thinking tokens also count toward max_tokens, so the limit needs room for them."
     },
     {
@@ -37,22 +37,22 @@
       "question": "A team wants the same answer every time, so it sets temperature to 0 on a Claude Opus 5.6 request with API version 2026-10-21. What happens?",
       "options": [
         "The answers become fully deterministic",
-        "The API returns a 400 error, because temperature is no longer accepted",
         "The temperature is ignored with a warning",
+        "The API returns a 400 error, because temperature is no longer accepted",
         "Only the first answer is cached and reused"
       ],
-      "answer": 1,
+      "answer": 2,
       "explanation": "API version 2026-10-21 removed temperature, top_p and top_k; sending any of them returns a 400 on every model. Even where temperature 0 is accepted, Anthropic's glossary says results are not fully deterministic. Frameworks differ: Spring AI ignores the option, LangChain4j sends it."
     },
     {
       "question": "A daily spend limit resets when LocalDate.now(ZoneOffset.UTC) changes. The shop is in India. When does the limit reset for its customers?",
       "options": [
         "At midnight in India",
-        "At 5:30 am in India",
+        "It never resets",
         "At 6:30 pm in India",
-        "It never resets"
+        "At 5:30 am in India"
       ],
-      "answer": 1,
+      "answer": 3,
       "explanation": "India is 5 hours 30 minutes ahead of UTC, so the UTC date changes at 5:30 am Indian time. A limit reached late at night stays blocked until then. Use the zone the business runs in, such as Asia/Kolkata."
     }
   ]

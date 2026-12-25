@@ -70,9 +70,11 @@ claims against the official documentation and update `lastVerified`.
    **Deploy to GitHub Pages** workflow, which builds that commit and publishes it. Pull requests and other branches
    are checked but never deployed.
 
-In this repository, pushes have not started the **CI** workflow so far: every run up to 2026-12-25 was started by
-hand. After a push, check the **Actions** tab. If no CI run appears within a minute, run **CI** on that branch
-by hand (**Run workflow**).
+Until 25 December 2026, pushes to this repository did not start the **CI** workflow, and every run was started by
+hand. Pushes have started it since 09:41 UTC that day; the cause of the earlier gap is not known. After a push,
+check the **Actions** tab. If no CI run appears within a minute, run **CI** on that branch by hand
+(**Run workflow**). For `main`, the **Start CI when a push did not** workflow also checks once a day and starts CI
+for the newest commit if it has no run. A manual run of it worked; its schedule had not yet been seen to fire.
 
 To redeploy without a new commit, run **CI** on `main` from the **Actions** tab (**Run workflow**). You can also run
 **Deploy to GitHub Pages** by hand. It deploys only if CI has already passed for that exact commit.

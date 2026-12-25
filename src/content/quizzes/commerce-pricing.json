@@ -3,23 +3,23 @@
     {
       "question": "A price arrives as the double 19.99. What does (long) (19.99 * 100) give in Java?",
       "options": [
-        "1999, because 19.99 * 100 is exactly 1999",
         "1998, because the product is 1998.9999999999998 and the cast cuts off the fraction",
+        "1999, because 19.99 * 100 is exactly 1999",
         "2000, because the cast rounds to the nearest whole number",
         "It throws an ArithmeticException"
       ],
-      "answer": 1,
+      "answer": 0,
       "explanation": "19.99 has no exact binary form, so the double is slightly below it. Multiplying gives 1998.9999999999998, and a cast to long drops the fraction. Keep prices as whole paise, or build BigDecimal from text."
     },
     {
       "question": "A ₹100 coupon is split across three lines of equal price with the largest remainder method. What are the shares?",
       "options": [
         "₹33.33, ₹33.33 and ₹33.33",
-        "₹33.34, ₹33.33 and ₹33.33",
+        "₹33.34, ₹33.34 and ₹33.32",
         "₹33.33, ₹33.33 and ₹33.34",
-        "₹33.34, ₹33.34 and ₹33.32"
+        "₹33.34, ₹33.33 and ₹33.33"
       ],
-      "answer": 1,
+      "answer": 3,
       "explanation": "Each line first gets the whole paise of its exact share, ₹33.33. One paisa is left over, and all three lost the same fraction, so the tie goes to the first line. The shares then add up to exactly ₹100."
     },
     {
@@ -48,11 +48,11 @@
       "question": "A sale for 25 December is stored as midnight to midnight in UTC. When does it start for a shopper in India?",
       "options": [
         "At midnight on 25 December, India time",
-        "At 05:30 on 25 December, India time",
         "At 18:30 on 24 December, India time",
+        "At 05:30 on 25 December, India time",
         "It depends on the shopper's browser"
       ],
-      "answer": 1,
+      "answer": 2,
       "explanation": "India is five and a half hours ahead of UTC, so midnight UTC is 05:30 in India. The sale misses the early morning and runs until 05:30 on 26 December. Turn the shop's calendar days into instants with the Asia/Kolkata time zone."
     }
   ]

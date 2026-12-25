@@ -3,12 +3,12 @@
     {
       "question": "Some orders are guest checkouts with customer_id NULL. What does SELECT email FROM customers WHERE id NOT IN (SELECT customer_id FROM orders) return?",
       "options": [
-        "Every customer who has never ordered",
         "No rows at all",
+        "Every customer who has never ordered",
         "Every customer, because NULL matches nothing",
         "An error, because the subquery contains NULL"
       ],
-      "answer": 1,
+      "answer": 0,
       "explanation": "With a NULL in the list, NOT IN is unknown rather than true for every customer who has no matching order, and WHERE keeps only rows whose condition is true. NOT EXISTS gives the intended answer."
     },
     {
@@ -25,23 +25,23 @@
     {
       "question": "You run EXPLAIN ANALYZE DELETE FROM carts WHERE updated_at < '2026-01-01' on production to see the plan. What happens?",
       "options": [
-        "The old carts are deleted, because ANALYZE executes the statement",
-        "Only the plan is shown and nothing is deleted",
         "PostgreSQL refuses to analyse a DELETE",
+        "Only the plan is shown and nothing is deleted",
+        "The old carts are deleted, because ANALYZE executes the statement",
         "The rows are deleted and then restored automatically"
       ],
-      "answer": 0,
+      "answer": 2,
       "explanation": "ANALYZE runs the statement for real so it can report actual row counts and times. To analyse a write safely, run it inside BEGIN and ROLLBACK, or use plain EXPLAIN."
     },
     {
       "question": "A keyset page query uses WHERE (placed_at, id) < (?, ?) ORDER BY placed_at DESC, id DESC. Why is id there?",
       "options": [
         "Because PostgreSQL cannot compare timestamps on their own",
-        "To make the query use the primary key index instead",
         "Two orders can share a placed_at, and id gives every row exactly one place in the order",
+        "To make the query use the primary key index instead",
         "So that the database can jump to any page number"
       ],
-      "answer": 2,
+      "answer": 1,
       "explanation": "Without a unique tie-breaker, orders with the same time could be skipped or shown twice at a page boundary. Keyset pagination cannot jump to an arbitrary page; that is its trade-off."
     },
     {

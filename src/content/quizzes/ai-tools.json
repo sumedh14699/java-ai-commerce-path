@@ -4,33 +4,33 @@
       "question": "A tool is declared as placeOrder(String customerId, long totalRupees). What is wrong with it?",
       "options": [
         "Nothing, as long as the description is clear",
-        "The model fills in both arguments, so a customer could talk it into another customer's id or a lower total",
         "Tools cannot take more than one argument",
+        "The model fills in both arguments, so a customer could talk it into another customer's id or a lower total",
         "long is not allowed in a tool schema"
       ],
-      "answer": 1,
+      "answer": 2,
       "explanation": "Every argument in a tool's schema is chosen by the model. Take the customer from the authenticated request through the tool context, which is not sent to the model, and work out the total in the shop's own code."
     },
     {
       "question": "With Spring AI's built-in loop, the model calls a tool marked requiresConfirmation = true, and the code calls .call().content(). What does it get?",
       "options": [
         "An exception that says approval is needed",
-        "The tool's result",
         "The paused reply's text, which is often empty, with no sign that the loop paused",
+        "The tool's result",
         "A message asking the customer to approve"
       ],
-      "answer": 2,
+      "answer": 1,
       "explanation": "The pause is an ordinary response. content() gives only its text. Read the reply with chatResponse() and check ToolCallDecisions.awaitingDecision(response) to find the calls that wait for a decision."
     },
     {
       "question": "A customer's app sends back the paused reply it was shown, with an 'approved' flag, and the server resumes from it. What is the risk?",
       "options": [
         "None, if the connection uses HTTPS",
-        "The app can edit the reply and run any tool with any arguments, then approve it itself",
+        "The model will see the approval twice",
         "The reply may be too large to send",
-        "The model will see the approval twice"
+        "The app can edit the reply and run any tool with any arguments, then approve it itself"
       ],
-      "answer": 1,
+      "answer": 3,
       "explanation": "The manager runs the tool calls of the reply it is given. Keep the paused reply on the server and give the client only an approval id. Then check who is approving, and make sure an approval works once."
     },
     {

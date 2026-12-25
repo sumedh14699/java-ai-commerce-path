@@ -3,12 +3,12 @@
     {
       "question": "Which of these steps should the model do, rather than code?",
       "options": [
-        "Decide whether size 9 is in stock",
         "Turn \"running shoes under ₹4,000, size 9, by Friday\" into filters",
+        "Decide whether size 9 is in stock",
         "Work out the price after promotions",
         "Place the order once the customer confirms"
       ],
-      "answer": 1,
+      "answer": 0,
       "explanation": "The model reads free text and explains choices. Stock, prices, dates and orders are decided by code, so a model that ignores its instructions cannot produce a wrong price or an unapproved order. Its filters are still checked like any input."
     },
     {
@@ -25,23 +25,23 @@
     {
       "question": "The brief reads \"under ₹4,000\" as at most ₹4,000 for each pair. Why write this down?",
       "options": [
-        "Because the search filter, the acceptance check and the evaluation set must agree on one right answer",
         "Because Java cannot compare prices without a written rule",
+        "Because the search filter, the acceptance check and the evaluation set must agree on one right answer",
         "Because the model needs it in the system prompt",
         "It does not need writing down; everyone reads it the same way"
       ],
-      "answer": 0,
+      "answer": 1,
       "explanation": "\"Under\" can be read as strictly less or as at most, and per pair or per cart. Each evaluation case needs one right answer, and an interviewer will ask which you chose and why."
     },
     {
       "question": "Nothing matches all of the customer's constraints. What should the agent do?",
       "options": [
         "Put the closest product in the cart and say nothing",
-        "Raise the budget by 10% and search again",
         "Say nothing fits, and offer the nearest alternatives with the constraint each one breaks",
+        "Raise the budget by 10% and search again",
         "Place an order for the cheapest product so the customer does not leave empty-handed"
       ],
-      "answer": 2,
+      "answer": 1,
       "explanation": "Relaxing a constraint quietly breaks the customer's trust even when they might have accepted the alternative. Saying what each option breaks, such as \"₹4,299\" or \"arrives Monday\", lets the customer decide."
     },
     {
@@ -49,10 +49,10 @@
       "options": [
         "Because models cannot read JSON",
         "Because Spring AI does not allow a second model call",
-        "Because code is always better than a model at every kind of judgement",
-        "Because the rules are exact, so code checks them the same way every time, for free, and a test proves the check is right"
+        "Because the rules are exact, so code checks them the same way every time, for free, and a test proves the check is right",
+        "Because code is always better than a model at every kind of judgement"
       ],
-      "answer": 3,
+      "answer": 2,
       "explanation": "Budgets, sizes, dates and prices are exact rules. A model checking a model costs money, can repeat the same misreading, and varies between runs. A model as judge is for what code cannot check, and even then it needs comparing with people."
     }
   ]

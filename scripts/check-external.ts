@@ -340,12 +340,24 @@ if (due.length > 0) {
 console.log(`\n${summary}`);
 
 const attention = broken.length + anchors.length + home.length + due.length > 0;
+const problemsUnchecked = problems.filter((p) => problemResults.get(p.url)?.kind === 'unchecked').length;
+const notes: string[] = [];
+if (problems.length > 0 && problemsUnchecked === problems.length) {
+  notes.push(
+    `LeetCode turned away all ${problems.length} practice-problem checks from this machine, so none of them was ` +
+      'checked. Run `npm run check:external` on your own machine to check them.',
+  );
+}
+if (!attention) {
+  notes.push(
+    unchecked.length > 0
+      ? `Nothing is broken, but ${unchecked.length} links could not be checked. Open them in a browser.`
+      : 'Nothing needs attention.',
+  );
+}
+for (const note of notes) console.log(note);
 if (reportFile) {
-  const sections = [
-    `# Freshness report, ${today}`,
-    summary,
-    attention ? '' : 'Nothing needs attention.',
-  ];
+  const sections = [`# Freshness report, ${today}`, summary, ...notes];
   const add = (title: string, intro: string, body: string) => sections.push(`## ${title}`, intro, body);
   if (broken.length > 0) {
     add('Broken links', 'Fix or replace these links.', table(broken));

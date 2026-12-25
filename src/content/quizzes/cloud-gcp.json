@@ -4,11 +4,11 @@
       "question": "A Spring Boot 4 service runs on Cloud Run with Spring Boot's default shutdown settings. Cloud Run sends SIGTERM while a 20-second request is running. What happens to the request?",
       "options": [
         "It finishes, because Spring Boot's graceful shutdown waits up to 30 seconds",
-        "It is cut off: Cloud Run sends SIGKILL 10 seconds after SIGTERM, before Spring Boot's 30-second wait ends",
         "It finishes, because Cloud Run waits for every running request before it stops an instance",
+        "It is cut off: Cloud Run sends SIGKILL 10 seconds after SIGTERM, before Spring Boot's 30-second wait ends",
         "Spring Boot rejects it at once with a 503"
       ],
-      "answer": 1,
+      "answer": 2,
       "explanation": "Cloud Run's SIGTERM starts a 10-second period that ends in SIGKILL. Spring Boot's spring.lifecycle.timeout-per-shutdown-phase defaults to 30 seconds, so the process is killed first. Set the timeout below 10 seconds and keep requests shorter than it."
     },
     {
@@ -16,21 +16,21 @@
       "options": [
         "Drops the message, because a 4xx status means the request was wrong",
         "Acknowledges it, because the endpoint replied",
-        "Treats it as a negative acknowledgement and sends it again; with a dead-letter topic set, it forwards the message there after about the configured number of attempts",
-        "Returns the message to the publisher"
+        "Returns the message to the publisher",
+        "Treats it as a negative acknowledgement and sends it again; with a dead-letter topic set, it forwards the message there after about the configured number of attempts"
       ],
-      "answer": 2,
+      "answer": 3,
       "explanation": "Only 102, 200, 201, 202 and 204 acknowledge a push. Every other status is a nack, 4xx included. Without a dead-letter topic the message keeps coming back, and the nacks add to a push backoff that slows the whole subscription."
     },
     {
       "question": "Which value lets a push subscriber recognise a repeat or a late, older stock event reliably?",
       "options": [
-        "The Pub/Sub message ID",
-        "The publish time",
         "A version number that the producer puts in the event, such as the stock row's version",
+        "The publish time",
+        "The Pub/Sub message ID",
         "The deliveryAttempt field"
       ],
-      "answer": 2,
+      "answer": 0,
       "explanation": "A redelivery keeps its message ID, but a publisher's retry creates a copy with a new ID, and an older event has its own ID anyway. Publish time says when Pub/Sub received it, not which change is newer. A version that rises with every change orders any two events for the same key."
     },
     {
@@ -47,12 +47,12 @@
     {
       "question": "A service needs 90 seconds to load its index at startup. You replace the default TCP startup probe with an HTTP startup probe on /startup and set only the path. What happens?",
       "options": [
-        "It works, because a startup probe allows 240 seconds by default",
+        "The HTTP probe's defaults allow 3 attempts 10 seconds apart, about 30 seconds, so the container is shut down before it is ready",
         "It works, because Cloud Run always waits 4 minutes",
         "The probe passes as soon as the port opens",
-        "The HTTP probe's defaults allow 3 attempts 10 seconds apart, about 30 seconds, so the container is shut down before it is ready"
+        "It works, because a startup probe allows 240 seconds by default"
       ],
-      "answer": 3,
+      "answer": 0,
       "explanation": "The 240 seconds belong to the default TCP probe. A probe you configure uses failureThreshold 3 and periodSeconds 10 unless you set them, and a probe that has not succeeded within failureThreshold times periodSeconds shuts the container down. Set both numbers to cover the load time."
     }
   ]
