@@ -225,17 +225,22 @@ dropped without an error. The tests here never call the real API, so this lesson
 keeps. Do not send a request whose meaning depends on that: in this version, choose the schema or a custom effort,
 not both, and check the raw body after every upgrade.
 
+With a schema in the request, Claude Opus 5.6 can also end a response with the stop reason
+`schema_enforcement_failed`: an HTTP 200 whose JSON may be cut off or may not match the schema. The stop-reasons
+test above sends both kinds, and the reader rejects both. Cut-off JSON fails to parse inside `extract()`, and JSON
+that parses arrives as `OTHER`, not `STOP`.
+
 ### Setting a temperature
 
 <JavaExample file="ai/langchain4j/Lc4jModelsTest.java" region="temperature" test />
 
 Unlike Spring AI 2.1.1, LangChain4j's Anthropic builder still sends a temperature you set. The Claude Opus 5.6
 migration guide lists sampling parameters among the settings to remove, and the API returns `400` for them on this
-model. The fake server in these tests checks every request against the rules this model enforces: no sampling
-parameters, no thinking setting other than adaptive, no forced tool choice, no prefill, no schema keywords outside
-JSON Schema, and thinking blocks sent back unchanged after a tool call. This test reads the problem it expects. Any
-other test whose request broke a rule would fail. A fake can still only check the rules someone wrote into it, so run
-a small check against the real API before a release.
+model. The fake server in these tests checks every request against a few of the rules in that guide: no sampling
+parameters, no thinking setting other than adaptive, no forced tool choice, no prefill, no `nullable` in a strict
+tool or output schema, and thinking blocks sent back unchanged after a tool call. This test reads the problem it
+expects. Any other test whose request broke one of these rules would fail. A fake checks only the rules someone
+wrote into it, so run a small check against the real API before a release.
 
 ### Two chat models in one application
 

@@ -84,7 +84,7 @@ public final class Stacks {
      * O(n): the largest rectangle under a bar chart whose bars are 1 wide.
      * The stack holds bars of strictly rising height. A bar is popped when a
      * bar no taller arrives; that bar is its right edge, and the bar under it
-     * on the stack is its left edge. Everything between was taller.
+     * on the stack is its left edge. Every bar between was at least as tall.
      */
     public static long largestRectangle(int[] heights) {
         for (int height : heights) {

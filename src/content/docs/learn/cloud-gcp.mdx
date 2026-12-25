@@ -388,9 +388,10 @@ and nothing else.
 
 These commands follow Google's Pub/Sub tutorial, its dead-letter page and the `gcloud` reference, with this
 service's names. They were not run against a Google Cloud project for this lesson. On 25 December 2026, every
-`gcloud` command on this page was run through gcloud CLI 596.0.2 with no account signed in. gcloud reads every
-flag and value before it asks for an account, so that checks that each command, flag and value is accepted. It
-does not show what Google Cloud would do with them.
+`gcloud` command on this page was run through gcloud CLI 596.0.2 with no account signed in. That checks that each
+command and flag exists, and the format of many values, such as `KEY=VALUE` lists, traffic percentages and
+durations. It does not check every value: a malformed `--member` or an `--ack-deadline` out of range got as far as
+asking for an account. And it does not show what Google Cloud would do with any of them.
 
 ```bash
 gcloud config set run/region REGION

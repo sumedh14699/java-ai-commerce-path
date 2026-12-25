@@ -97,7 +97,7 @@ of bars, with the lowest bar in the range setting the height. That is O(n²).
 **The better idea.** The best rectangle has the full height of its lowest bar, and it stretches left and right until
 a lower bar stops it. A stack of bars with strictly rising heights finds both edges at once. When a bar arrives that
 is no taller than the top, the top bar has found its right edge. Its left edge is the bar just under it on the stack:
-every bar between those two was taller, and was popped earlier. A height of 0 after the last bar pops whatever is
+every bar between those two was at least as tall, and was popped earlier. A height of 0 after the last bar pops whatever is
 left, so no bar is forgotten.
 
 <JavaExample file="dsa/stack/Stacks.java" region="largest-rectangle" />
@@ -144,7 +144,8 @@ Each item is pushed once and popped at most once. Count pushes and pops, not loo
 - **Getting the comparison wrong in a monotonic stack.** `<` and `<=` give different answers when values repeat.
   Decide whether an equal value counts as "higher" before you write the loop.
 - **Taking a popped bar's own position as its left edge.** In the largest rectangle, the rectangle starts just after
-  the bar under it on the stack. The bars in between were taller and were popped earlier, but they still count.
+  the bar under it on the stack. The bars in between were at least as tall and were popped earlier, but they still
+  count.
 - **Iterating the stack in the wrong order.** Iterating an `ArrayDeque` used as a stack goes from top to bottom.
   `java.util.Stack` iterates from bottom to top.
 
