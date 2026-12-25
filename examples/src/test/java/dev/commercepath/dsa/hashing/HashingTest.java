@@ -1,8 +1,10 @@
 package dev.commercepath.dsa.hashing;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.commercepath.dsa.hashing.Hashing.Pair;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
@@ -126,6 +128,79 @@ class HashingTest {
                 }
                 assertThat(Hashing.countRunsWithSum(values, target)).isEqualTo(brute);
             }
+        }
+    }
+
+    /** The second worked problem. It has no visualizer. */
+    @Nested
+    class DivisiblePairs {
+
+        private long bruteForce(int[] values, int k) {
+            long pairs = 0;
+            for (int i = 0; i < values.length; i++) {
+                for (int j = i + 1; j < values.length; j++) {
+                    if (((long) values[i] + values[j]) % k == 0) {
+                        pairs++;
+                    }
+                }
+            }
+            return pairs;
+        }
+
+        @Test
+        void countsPairsIncludingNegativeValues() {
+            // 7+13, 7+8, 2+13, 2+8, -3+13 and -3+8. With % instead of floorMod, -3 finds no partner.
+            assertThat(Hashing.pairsDivisibleBy(new int[] {7, 2, 13, 8, -3}, 5)).isEqualTo(6);
+        }
+
+        @Test
+        void handlesEmptyAndOne() {
+            assertThat(Hashing.pairsDivisibleBy(new int[] {}, 5)).isZero();
+            assertThat(Hashing.pairsDivisibleBy(new int[] {10}, 5)).isZero();   // a value cannot pair with itself
+        }
+
+        @Test
+        void handlesDuplicatesAndTheHalfwayRemainder() {
+            assertThat(Hashing.pairsDivisibleBy(new int[] {5, 5, 5, 5}, 5)).isEqualTo(6);
+            assertThat(Hashing.pairsDivisibleBy(new int[] {3, 3, 3}, 6)).isEqualTo(3);   // remainder 3 pairs with 3
+            assertThat(Hashing.pairsDivisibleBy(new int[] {1, 2, 3, 4}, 1)).isEqualTo(6);   // every pair
+        }
+
+        @Test
+        void handlesTheExtremeIntValues() {
+            assertThat(Hashing.pairsDivisibleBy(new int[] {Integer.MIN_VALUE, Integer.MAX_VALUE}, 1)).isEqualTo(1);
+            assertThat(Hashing.pairsDivisibleBy(new int[] {Integer.MAX_VALUE, 0}, Integer.MAX_VALUE)).isEqualTo(1);
+            // MIN_VALUE + 1 is -MAX_VALUE, a multiple of MAX_VALUE.
+            assertThat(Hashing.pairsDivisibleBy(new int[] {Integer.MIN_VALUE, 1}, Integer.MAX_VALUE)).isEqualTo(1);
+        }
+
+        @Test
+        void rejectsAKThatIsNotPositive() {
+            assertThatThrownBy(() -> Hashing.pairsDivisibleBy(new int[] {1}, 0))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> Hashing.pairsDivisibleBy(new int[] {1}, -3))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        void agreesWithBruteForceOnRandomInput() {
+            Random random = new Random(17);
+            for (int trial = 0; trial < 2_000; trial++) {
+                int[] values = random.ints(random.nextInt(20), -50, 51).toArray();
+                int k = 1 + random.nextInt(12);
+                assertThat(Hashing.pairsDivisibleBy(values, k)).isEqualTo(bruteForce(values, k));
+            }
+        }
+
+        @Test
+        void countsMorePairsThanAnIntHolds() {
+            int[] values = new int[200_000];
+            Arrays.setAll(values, i -> 3 * i);
+            long n = values.length;
+            assertThat(Hashing.pairsDivisibleBy(values, 3))
+                    .isEqualTo(n * (n - 1) / 2)
+                    .isEqualTo(19_999_900_000L)
+                    .isGreaterThan(Integer.MAX_VALUE);
         }
     }
 }

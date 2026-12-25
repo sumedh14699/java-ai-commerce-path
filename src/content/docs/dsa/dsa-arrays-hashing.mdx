@@ -90,6 +90,32 @@ For anagrams, that is the sorted letters.
 The tests cover empty input, one element, duplicates, negatives, overflow, a 200,000-element input and random
 inputs checked against the brute force.
 
+### Second worked problem: hash a derived key
+
+Count the pairs of values whose sum is a multiple of `k`. The brute force tries every pair, so it is O(n²).
+
+The key in a map does not have to be the value itself. Two values add up to a multiple of `k` exactly when their
+remainders after dividing by `k` add up to 0 or to `k`. So the map holds remainder → how many values so far had it.
+Each value looks up its partner remainder first, then stores its own. That is Two Sum's "look up, then store", with
+a derived key, and a count instead of an index.
+
+<JavaExample file="dsa/hashing/Hashing.java" region="divisible-pairs" />
+
+Two details make it correct:
+
+- **`Math.floorMod`, not `%`.** In Java, `-3 % 5` is `-3`: the result of `%` takes the sign of the left side.
+  `Math.floorMod(-3, 5)` is 2, the same remainder as 7 and 2. With `%`, the values `[7, 2, 13, 8, -3]` and `k = 5`
+  give 4 pairs instead of 6, because -3 never finds its partners 13 and 8.
+- **Count in `long`.** n values make n(n − 1)/2 pairs. For 200,000 values that are all multiples of 3, that is
+  19,999,900,000 pairs, far more than an `int` holds. One of the tests checks exactly this case.
+
+A remainder of 0 pairs with 0, and when `k` is even, a remainder of `k / 2` pairs with itself. Looking up before
+storing handles both, and it stops a value pairing with itself. The map holds at most `k` keys. When `k` is small, an
+`int[k]` array of counts does the same job and is faster.
+
+Its tests cover empty input, one value, repeats, the halfway remainder, the smallest and largest `int` values, a `k`
+that is not positive, 200,000 values, and random input checked against trying every pair.
+
 ## Complexity
 
 | Method | Time | Space |
@@ -98,6 +124,7 @@ inputs checked against the brute force.
 | Two Sum with a map | O(n) expected | O(n) |
 | First repeat with a set | O(n) expected | O(n) |
 | Runs adding up to `target` | O(n) expected | O(n) |
+| Pairs with a sum divisible by `k` | O(n) expected | O(min(n, k)) |
 
 "Expected" because map operations are constant time on average, when hash codes spread well. If memory is tight and
 the input can be sorted, sorting plus <LessonLink id="dsa-two-pointers" /> gives O(n log n) time with O(1) extra
@@ -112,6 +139,8 @@ space instead.
 - **Storing before checking.** In Two Sum, adding `values[i]` before looking up its partner lets a value pair with
   itself: `[5]`, target 10, would wrongly succeed.
 - **Overflow in `target - value`.** With values near `Integer.MAX_VALUE`, compute in `long`.
+- **Using `%` for a remainder key.** Java's `%` keeps the sign of the left side, so `-3 % 5` is `-3`, not 2. Equal
+  remainders then land under different keys. Use `Math.floorMod`.
 - **Forgetting the empty prefix.** Without `prefixCount.put(0L, 1)`, runs that start at index 0 are missed.
 - **Mutable or badly defined keys.** A key whose `hashCode` changes, or a class with `equals` but no `hashCode`,
   loses entries. See the pitfalls in <LessonLink id="java-collections" />.
@@ -151,6 +180,7 @@ Explain it aloud in 60 seconds, without notes:
 3. How prefix sums count runs adding up to k, and why that works with negative values.
 4. What "expected O(1)" depends on.
 5. How a consumer drops duplicate events, and why an in-memory filter is not enough on its own.
+6. Why the divisible-pairs count keys its map on remainders, and why it uses `Math.floorMod` and a `long`.
 
 Then run the visualizer with your own values and a target, and say at which step it will find the pair, or that it
 will not, before you press End.

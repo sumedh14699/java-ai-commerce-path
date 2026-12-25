@@ -82,4 +82,26 @@ public final class Hashing {
         return runs;
     }
     // endregion prefix-count
+
+    // region divisible-pairs
+    /**
+     * O(n) on average: how many pairs i < j have a sum divisible by k. Two
+     * values pair up when their remainders add up to 0 or k, so the map
+     * holds remainder -> how many values seen so far had it.
+     */
+    public static long pairsDivisibleBy(int[] values, int k) {
+        if (k <= 0) {
+            throw new IllegalArgumentException("k must be positive: " + k);
+        }
+        Map<Integer, Integer> seen = new HashMap<>();
+        long pairs = 0;                       // up to n(n-1)/2: too big for int
+        for (int value : values) {
+            int remainder = Math.floorMod(value, k);    // 0 to k-1, never < 0
+            int partner = remainder == 0 ? 0 : k - remainder;
+            pairs += seen.getOrDefault(partner, 0);     // look up, then store
+            seen.merge(remainder, 1, Integer::sum);
+        }
+        return pairs;
+    }
+    // endregion divisible-pairs
 }

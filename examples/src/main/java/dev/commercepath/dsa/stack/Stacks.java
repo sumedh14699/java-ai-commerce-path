@@ -78,4 +78,34 @@ public final class Stacks {
         return wait;                                    // days left on the stack stay 0
     }
     // endregion monotonic
+
+    // region largest-rectangle
+    /**
+     * O(n): the largest rectangle under a bar chart whose bars are 1 wide.
+     * The stack holds bars of strictly rising height. A bar is popped when a
+     * bar no taller arrives; that bar is its right edge, and the bar under it
+     * on the stack is its left edge. Everything between was taller.
+     */
+    public static long largestRectangle(int[] heights) {
+        for (int height : heights) {
+            if (height < 0) {
+                throw new IllegalArgumentException("negative height");
+            }
+        }
+        Deque<Integer> rising = new ArrayDeque<>();     // indices
+        long best = 0;
+        for (int right = 0; right <= heights.length; right++) {
+            // A height of 0 after the last bar pops everything left.
+            int height = right < heights.length ? heights[right] : 0;
+            while (!rising.isEmpty() && heights[rising.peek()] >= height) {
+                int bar = rising.pop();
+                int left = rising.isEmpty() ? -1 : rising.peek();
+                long width = right - left - 1;
+                best = Math.max(best, width * heights[bar]);
+            }
+            rising.push(right);
+        }
+        return best;
+    }
+    // endregion largest-rectangle
 }
